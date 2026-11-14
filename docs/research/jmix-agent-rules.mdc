@@ -1,0 +1,38 @@
+---
+description: "Jmix 3.x: неочевидные ограничения и дешёвая проверка изменений"
+globs: "**/*.java,**/*.xml,**/*.properties,**/*.gradle,**/*.gradle.kts"
+alwaysApply: false
+---
+
+# Jmix 3.x: минимум для агента
+
+## Сначала контекст
+- Узнай exact Jmix minor, owner module и действующий layout. При наличии Navigator возьми context/Diagnostics; иначе читай соседний рабочий пример. Не навязывай `entity/service/view` поверх domain packages. Core не импортирует FlowUI; ресурсы принадлежат своему module.
+- Незнакомый Jmix API/XML attribute сверяй с resolved version: локальный пример → нужный API/XSD/JAR. Один lookup на сомнение, затем reuse; не запрашивай MCP для каждого известного символа. Новейший JAR в cache не равен зависимости проекта.
+
+## Проверка по риску, один раз на связный batch
+- Java: incremental compile затронутого module; при изменении поведения один релевантный class/method: `./gradlew :module:test --tests 'package.Class.method'`. Для composite выбери реальный build root. Не запускай `clean`, `build`, полный `test`, `--no-daemon` по привычке.
+- Только XML/messages: parse и проверка изменённых refs/keys/bindings; Java compile и suite не нужны. Изменена семантика UI — один targeted UiTest/smoke. Для schema/add-on wiring — targeted context/migration test на disposable DB нужного dialect, не всех stores подряд.
+- Полная suite — интеграционный checkpoint при широком impact/по CI, не после каждого edit. Очистка — только при доказанном stale artifact. Не добавляй Actuator ради readiness; используй существующий сигнал. Не перезапускай чужое приложение, не удаляй `.jmix/conf`/user settings и не убивай процесс по порту автоматически.
+- Сообщи что реально проверено, что skipped/unverified и почему; compile не доказывает корректность XML, permissions или browser rendering. Кэшированный/UP-TO-DATE test обозначай cached, а не новым прогоном.
+
+## Модель и persistence
+- Создавай Jmix entities через Metadata/DataManager/DataContext, не `new`. Не заменяй framework-managed collections пустыми Java collections. Сохраняй существующие ids, inherited columns и table names; не добавляй второй id/version поверх base class.
+- EnumClass: persisted id type согласован с entity field и DDL; сохраняй принятую stable-id convention. Required reference: `optional=false` и `@JoinColumn(nullable=false)`. Default вне UI нужен, только если предусмотрен бизнес-контрактом; не выдумывай значения для всех `@NotNull`.
+- После `save()` продолжай с возвращённой instance; если reload не нужен — `saveWithoutReload()`. Не рассчитывай на JPA dirty checking у DataManager entities. У `_base` проверь зависимости instance name; неполные scalar/nested plans проверяй на реальном read path. Fetch plan не security boundary.
+
+## Flow UI
+- Сверяй controller↔descriptor, ids, containers и refs actions. Не создавай дубликаты runtime views: Jmix 3 templates могут дать list/detail без отдельных файлов.
+- Enum → comboBox/select, entity reference → entityComboBox/entityPicker. Для itemsQuery нужны nested query, searchString и подходящий format; это не обычный loader. У loader main query с произвольным `:param` auto-coordinator НЕ вызывает load: выставь param и загрузи при готовности.
+- Property-bound child collection: без class/query/loader, с property в parent plan. Parent DataContext/composition определяет отложенный save; обычный detail dialog сохраняет независимо, Cancel opener его не откатит.
+- Fragment: content root соответствует generic; provided container совпадает с host id; fragmentDataLoadCoordinator не дублируется ручным loadAll. Подписка на host event должна успеть до события.
+
+## Messages, security, migrations
+- Bundles UTF-8, ключи `package/Class.attr`, enum `package/Enum.VALUE`. `msg://key` использует view group, `msg://group/key` явную, `msg:///key` без group. Проверяй changed keys/locales и дополнительные bundles; не перечитывай/переводи все локали из-за одного ключа.
+- View grant нужен и dialog detail; menu grant — для реального menu item, не автоматически каждой view. Для UI-create нужны effective MODIFY grants редактируемых attrs; оценивай композицию additive resource roles, не расширяй каждую роль. JPQL row policy — root, predicate — также nested entities; проверяй как целевой user, не только admin.
+- Изменение persistent schema требует reachable changelog; DTO — нет. Учитывай inherited columns и add-on includes. Applied changeset не переписывай; validCheckSum ANY не разрешение. Для soft-delete uniqueness нужна dialect-aware стратегия, например PostgreSQL partial unique index; обычный UNIQUE может блокировать повторное использование значения.
+
+## Background и side effects
+- Background path требует осознанной authentication boundary: проксируемый Authenticated/service либо узкий SystemAuthenticator; self-call обходит proxy. Не повышай непроверенный input до system user механически. Тестируй entry без auth вокруг самого вызова, иначе дефект скрыт.
+- В EntityChangedEvent используй id/changes; deleted entity уже не загрузить. Внешние необратимые эффекты — после commit с retry/outbox; перед DB cascade сохрани данные для cleanup, не удаляй файл заранее. Rollback unit/integration tests допустимы; commit/event path проверяй отдельно.
+- Экспорт context/rules соблюдает `.cursorignore` и согласованную profile-aware masking policy; `${...}` не разрешать. Это не запрет local/dev значений и не требование менять хранение secrets.
