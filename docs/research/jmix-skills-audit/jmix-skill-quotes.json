@@ -1,0 +1,230 @@
+[
+  {
+    "skill": "jmix-verify-bootrun",
+    "fragment": "./gradlew --no-daemon clean test",
+    "start": 29,
+    "end": 29
+  },
+  {
+    "skill": "jmix",
+    "fragment": "Gate 2 is `clean test`.",
+    "start": 100,
+    "end": 100
+  },
+  {
+    "skill": "jmix",
+    "fragment": "For EACH artifact, READ the matching skill",
+    "start": 26,
+    "end": 26
+  },
+  {
+    "skill": "jmix",
+    "fragment": "Where they disagree, the skill wins",
+    "start": 69,
+    "end": 69
+  },
+  {
+    "skill": "jmix-ide-static-analysis",
+    "fragment": "Run it regardless — it is cheap",
+    "start": 118,
+    "end": 118
+  },
+  {
+    "skill": "jmix-ide-static-analysis",
+    "fragment": "Run it on EVERY file, not a sample",
+    "start": 171,
+    "end": 171
+  },
+  {
+    "skill": "jmix-ide-static-analysis",
+    "fragment": "Check a file with a known diagnostic in the intended project.",
+    "start": 36,
+    "end": 36
+  },
+  {
+    "skill": "jmix-verify-bootrun",
+    "fragment": "Gate 3 — render walk (REQUIRED for every view/role you created or changed)",
+    "start": 107,
+    "end": 107
+  },
+  {
+    "skill": "jmix-verify-bootrun",
+    "fragment": "Jmix projects do NOT bundle Actuator by default — add the dependency and",
+    "start": 134,
+    "end": 134
+  },
+  {
+    "skill": "jmix-verify-bootrun",
+    "fragment": "curl --retry-connrefused --retry 40 --retry-delay 2 -sf -m 5",
+    "start": 178,
+    "end": 178
+  },
+  {
+    "skill": "jmix-add-i18n-keys",
+    "fragment": "Read each such `messages_<locale>.properties` file complete, not only the lines",
+    "start": 149,
+    "end": 149
+  },
+  {
+    "skill": "jmix-verify-api-symbol",
+    "fragment": "Skip it only when you can point at the same exact symbol",
+    "start": 26,
+    "end": 26
+  },
+  {
+    "skill": "jmix-verify-api-symbol",
+    "fragment": "A verification check takes ~1 second;",
+    "start": 131,
+    "end": 131
+  },
+  {
+    "skill": "jmix-create-test",
+    "fragment": "Run the single class twice back-to-back",
+    "start": 341,
+    "end": 341
+  },
+  {
+    "skill": "jmix-create-test",
+    "fragment": "No `@Transactional` on the test class or methods",
+    "start": 340,
+    "end": 340
+  },
+  {
+    "skill": "jmix-verify-bootrun",
+    "fragment": "kill whatever holds it",
+    "start": 202,
+    "end": 202
+  },
+  {
+    "skill": "jmix-verify-bootrun",
+    "fragment": "Remove the entire `.jmix/conf/` directory if it exists.",
+    "start": 212,
+    "end": 212
+  },
+  {
+    "skill": "jmix-migrate-theme-to-aura",
+    "fragment": "Ask the user for a reference Aura project",
+    "start": 52,
+    "end": 52
+  },
+  {
+    "skill": "jmix-migrate-theme-to-aura",
+    "fragment": "Those paths are gitignored, so deleting them by hand is safe.",
+    "start": 142,
+    "end": 142
+  },
+  {
+    "skill": "jmix-create-list-view",
+    "fragment": "clear the stored settings for that view (`FLOWUI_USER_SETTINGS`) before verifying.",
+    "start": 285,
+    "end": 285
+  },
+  {
+    "skill": "jmix-add-dialog-detail-flow",
+    "fragment": "A manual-`:param` loader (anything not `:container_*`/`:component_*`) placed under `<dataLoadCoordinator auto=\"true\"/>` — it fires unbound at view open and throws.",
+    "start": 295,
+    "end": 295
+  },
+  {
+    "skill": "jmix-add-i18n-keys",
+    "fragment": "createOrderButton.text=Create order",
+    "start": 75,
+    "end": 75
+  },
+  {
+    "skill": "jmix-create-composition-detail-view",
+    "fragment": "separately created view — controller + XML",
+    "start": 14,
+    "end": 14
+  },
+  {
+    "skill": "jmix-configure-fetch-plan",
+    "fragment": ".add(\"customer\")                   // WRONG for a reference: EMPTY nested plan",
+    "start": 67,
+    "end": 67
+  },
+  {
+    "skill": "jmix-create-service",
+    "fragment": "returns the fresh managed copy",
+    "start": 53,
+    "end": 53
+  },
+  {
+    "skill": "jmix-create-liquibase-changelog",
+    "fragment": "Every index in a changelog must also exist as an `@Index`",
+    "start": 119,
+    "end": 119
+  },
+  {
+    "skill": "jmix-create-liquibase-changelog",
+    "fragment": "- Missing `VERSION`.",
+    "start": 312,
+    "end": 312
+  },
+  {
+    "skill": "jmix-create-resource-role",
+    "fragment": "Apply this to EVERY role consistently.",
+    "start": 43,
+    "end": 43
+  },
+  {
+    "skill": "jmix-create-liquibase-changelog",
+    "fragment": "That marker is there so the baseline can be APPENDED TO in place",
+    "start": 259,
+    "end": 260
+  },
+  {
+    "skill": "jmix-ide-static-analysis",
+    "fragment": "Any BOM, whitespace, or stray content before the first `<` is a defect",
+    "start": 139,
+    "end": 140
+  },
+  {
+    "skill": "jmix-ide-static-analysis",
+    "fragment": "head -1 \"$f\" | grep -q '^package '",
+    "start": 145,
+    "end": 145
+  },
+  {
+    "skill": "jmix-create-list-view",
+    "fragment": "The wrong event type fails `compileJava` with an argument type mismatch",
+    "start": 134,
+    "end": 134
+  },
+  {
+    "skill": "jmix-add-entity-event-listener",
+    "fragment": "belongs AFTER commit, however required it is.",
+    "start": 117,
+    "end": 117
+  },
+  {
+    "skill": "jmix-add-entity-event-listener",
+    "fragment": "BEFORE the parent delete is requested (load the children, clean up, then remove the parent,",
+    "start": 154,
+    "end": 154
+  },
+  {
+    "skill": "jmix-style-ui",
+    "fragment": "JAR=$(find ~/.gradle/caches -name 'vaadin-aura-theme-*.jar' | grep -v sources | tail -1)",
+    "start": 147,
+    "end": 147
+  },
+  {
+    "skill": "jmix-verify-bootrun",
+    "fragment": "Gate 3 (optional)",
+    "start": 3,
+    "end": 3
+  },
+  {
+    "skill": "jmix-verify-bootrun",
+    "fragment": "it is NOT optional when you created or changed one.",
+    "start": 110,
+    "end": 110
+  },
+  {
+    "skill": "jmix-create-entity",
+    "fragment": "Spring Boot 3 uses `jakarta.*`, never `javax.*`",
+    "start": 249,
+    "end": 249
+  }
+]

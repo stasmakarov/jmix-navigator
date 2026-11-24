@@ -1,0 +1,55 @@
+[
+  {
+    "skill": "aura-theme",
+    "metadata_chars": 490,
+    "entry_chars": 19291,
+    "reference_chars": 30892,
+    "references": {
+      "aura-theme/references/components.md": 4716,
+      "aura-theme/references/cozy-paper.css": 867,
+      "aura-theme/references/fresh-mint.css": 1381,
+      "aura-theme/references/monochrome.css": 1068,
+      "aura-theme/references/night-operator.css": 1980,
+      "aura-theme/references/preset-sunset-glass.css": 954,
+      "aura-theme/references/property-values.md": 19926
+    }
+  },
+  {
+    "skill": "vaadin-browserless-testing",
+    "metadata_chars": 749,
+    "entry_chars": 10690,
+    "reference_chars": 15711,
+    "references": {
+      "vaadin-browserless-testing/references/beyond-the-browser.md": 6882,
+      "vaadin-browserless-testing/references/story-tests.md": 8829
+    }
+  },
+  {
+    "skill": "vaadin-form-layout",
+    "metadata_chars": 836,
+    "entry_chars": 5899,
+    "reference_chars": 25139,
+    "references": {
+      "vaadin-form-layout/references/compact-labels-aside-form-example.md": 5610,
+      "vaadin-form-layout/references/compact-single-section-form-example.md": 8036,
+      "vaadin-form-layout/references/horizontal-sections-form-example.md": 5640,
+      "vaadin-form-layout/references/vertical-sections-three-column-form-example.md": 5853
+    }
+  },
+  {
+    "skill": "vaadin-frontend-design",
+    "metadata_chars": 567,
+    "entry_chars": 18038,
+    "reference_chars": 4519,
+    "references": {
+      "vaadin-frontend-design/references/design-patterns.md": 4519
+    }
+  },
+  {
+    "skill": "vaadin-usage-review",
+    "metadata_chars": 954,
+    "entry_chars": 21780,
+    "reference_chars": 0,
+    "references": {}
+  }
+]

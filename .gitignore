@@ -6,3 +6,6 @@ out/
 coverage/
 .jmix-navigator/cache/
 .DS_Store
+
+# third-party skill copies (license)
+docs/research/vendor-skills/evidence/

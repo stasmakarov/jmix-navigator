@@ -1,0 +1,116 @@
+[
+  {
+    "path": "skills/aura-theme/SKILL.md",
+    "git_blob_sha1": "f181de696cc706c99bde3e12ebec0473cd259233",
+    "chars": 19291,
+    "bytes": 19335
+  },
+  {
+    "path": "skills/aura-theme/references/components.md",
+    "git_blob_sha1": "b2994b99495fcf229e4545cc470e45f154761bb0",
+    "chars": 4716,
+    "bytes": 4768
+  },
+  {
+    "path": "skills/aura-theme/references/cozy-paper.css",
+    "git_blob_sha1": "5fb00436c73ef9302d061f47f8d7b150f6863fee",
+    "chars": 867,
+    "bytes": 867
+  },
+  {
+    "path": "skills/aura-theme/references/fresh-mint.css",
+    "git_blob_sha1": "cfcd116119d1db85b49143b501db255b067a4bed",
+    "chars": 1381,
+    "bytes": 1381
+  },
+  {
+    "path": "skills/aura-theme/references/monochrome.css",
+    "git_blob_sha1": "874b772146e5655e5e6a6d777f36f1b1dfad20bf",
+    "chars": 1068,
+    "bytes": 1068
+  },
+  {
+    "path": "skills/aura-theme/references/night-operator.css",
+    "git_blob_sha1": "e68144bd4cbe831f8f5c6a61f4c88dcc4f5a505a",
+    "chars": 1980,
+    "bytes": 1980
+  },
+  {
+    "path": "skills/aura-theme/references/preset-sunset-glass.css",
+    "git_blob_sha1": "aa9c525d965e7889740205d52ccc3817303e95ad",
+    "chars": 954,
+    "bytes": 954
+  },
+  {
+    "path": "skills/aura-theme/references/property-values.md",
+    "git_blob_sha1": "45e3d8c4e5a5b82c1b8b6b71a564515355735001",
+    "chars": 19926,
+    "bytes": 19966
+  },
+  {
+    "path": "skills/vaadin-browserless-testing/SKILL.md",
+    "git_blob_sha1": "1ef15b51db5cf92d908a91741ce455da31db8e50",
+    "chars": 10690,
+    "bytes": 10760
+  },
+  {
+    "path": "skills/vaadin-browserless-testing/references/beyond-the-browser.md",
+    "git_blob_sha1": "a93f77dbad658b29c41bfefb1767ecfa13655f19",
+    "chars": 6882,
+    "bytes": 6956
+  },
+  {
+    "path": "skills/vaadin-browserless-testing/references/story-tests.md",
+    "git_blob_sha1": "856dc2645725e2789dcb8275c4192caa0f6aa2da",
+    "chars": 8829,
+    "bytes": 8833
+  },
+  {
+    "path": "skills/vaadin-form-layout/SKILL.md",
+    "git_blob_sha1": "9da831ae72cb27b2043ae78524ef506f1561d165",
+    "chars": 5899,
+    "bytes": 5935
+  },
+  {
+    "path": "skills/vaadin-form-layout/references/compact-labels-aside-form-example.md",
+    "git_blob_sha1": "c344c9acaadf3235787961270cc80ffcd7d7c7cb",
+    "chars": 5610,
+    "bytes": 5634
+  },
+  {
+    "path": "skills/vaadin-form-layout/references/compact-single-section-form-example.md",
+    "git_blob_sha1": "73c2adc7b47676a831d77a6071f8ae67c4471a39",
+    "chars": 8036,
+    "bytes": 8076
+  },
+  {
+    "path": "skills/vaadin-form-layout/references/horizontal-sections-form-example.md",
+    "git_blob_sha1": "cad109ddb7a446c373b64129fa61af60248e943c",
+    "chars": 5640,
+    "bytes": 5657
+  },
+  {
+    "path": "skills/vaadin-form-layout/references/vertical-sections-three-column-form-example.md",
+    "git_blob_sha1": "6a858e0335928a05cf9265db10bd44c6c9634dc5",
+    "chars": 5853,
+    "bytes": 5869
+  },
+  {
+    "path": "skills/vaadin-frontend-design/SKILL.md",
+    "git_blob_sha1": "14615f52200138f7f5c3bc2c0f83e4d2832b4e18",
+    "chars": 18038,
+    "bytes": 18120
+  },
+  {
+    "path": "skills/vaadin-frontend-design/references/design-patterns.md",
+    "git_blob_sha1": "0e9b71ad372de08d9d2710434ca1def90ddfb9ee",
+    "chars": 4519,
+    "bytes": 4519
+  },
+  {
+    "path": "skills/vaadin-usage-review/SKILL.md",
+    "git_blob_sha1": "975245f8fcfca9cd3c7d732bf512689a263478fc",
+    "chars": 21780,
+    "bytes": 21924
+  }
+]
