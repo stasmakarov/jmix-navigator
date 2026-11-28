@@ -1,7 +1,8 @@
 # Jmix Navigator — дизайн-документ
 
 **Автор:** Станислав Макаров · **Статус:** проект решения, до реализации  
-**Дата:** 11 ноября 2026, Europe/Moscow (UTC+3) · **Целевая версия:** MVP 0.1
+**Дата:** 11 ноября 2026, Europe/Moscow (UTC+3) · **Целевая версия:** MVP 0.1  
+**Дополнено:** 28 ноября 2026 — многомодульная визуализация и модель связей (§4.2, §7.5).
 
 ## 1. Назначение и границы
 
@@ -16,28 +17,30 @@ Jmix Navigator — расширение VS Code/Cursor с предметным �
 | P-1 · Пре-MVP | Сканер сущностей/экранов/enum + дерево по типам + Copy entity context, проверка на 3 проектах ([ROADMAP.md](ROADMAP.md)) | PARITY | Проверить парсер и модель до вложений в фичи. |
 | P0 · MVP | By-type дерево: Entity/View/Role/Enum/Liquibase/Messages/Menu, переходы | PARITY | Минимальная опора, не цель сама по себе. |
 | P0 · MVP | Toggle By type ↔ By feature: entity/business slice | NEW vs Studio | Дешёвая вторая проекция уже построенного графа, сразу видна польза. |
-| P0 · MVP | Entity card: атрибуты/связи/views/roles/locales/gaps | NEW vs Studio | Единый паспорт вместо обхода разных групп. |
+| P0 · MVP | Entity card: атрибуты/связи/views/roles/locales/gaps; блок «Где живёт» текстом | NEW vs Studio | Единый паспорт вместо обхода разных групп. Модуль-владелец, `@ReplaceEntity`, view по модулям — без графа. |
 | P0 · MVP | Core Diagnostics: missing message key; не найдено описание колонки в XML changelog | NEW vs Studio | Предметная обратная связь человеку и Cursor Agent после правки. |
 | P0 · MVP | Из карточки Preview/Send context, Copy как гарантированный путь | NEW vs Studio | Тот же паспорт становится контекстом агента без MCP-сервера. |
 | P1 · MVP+1 | Табличный редактор messages по всем локалям + missing translations | PARITY | Studio умеет локализацию; удобная bundle-таблица в Cursor решает отдельную боль. |
 | P1 · MVP+1 | Read-only stdio MCP над общим npm core | NEW vs Studio | После проверки модели предоставить её агенту как tools, без нового сканера. |
 | P1 · MVP+1 | Headless CLI для внешнего бота: context / check / tasks / map (§9.9) | NEW vs Studio | Тот же core без VS Code; бот пишет задания по фактам и принимает результат по проверкам. |
 | P1 · MVP+1 | Журнал заданий для агента: статус из git, цепочки доработок, хвосты (§9.8) | NEW vs Studio | Дешёвый (frontmatter + git), закрывает реальную боль цикла «бот пишет → Cursor исполняет». |
-| P2 · Фаза 1, первой story | Архитектурная карта builds/modules/add-ons + explicit contexts config/docs | NEW vs Studio | Установить ownership до новых rules/сервисных queries; не расширять MVP+1 редактора/MCP. |
-| P2 · Фаза 1 | Architecture Diagnostics по BEST-PRACTICES + service/consumer view + restructuring plan | NEW vs Studio | Предотвратить неправильную генерацию/перенос core↔flowui, не выполнять рефакторинг. |
+| P2 · Фаза 1, первой story (ROADMAP 3a) | Карта модулей с типами связей: webview + экспорт Mermaid; appClosure; конфликт view/menu id без вердикта | NEW vs Studio | Первый вид многомодульного проекта (§7.5). Ownership и доказательства рёбер до contexts/rules. |
+| P2 · Фаза 1 (ROADMAP 3a–3b) | Contexts config/docs + Architecture Diagnostics по BEST-PRACTICES, в том числе core→flowui и разные BOM в composite; service/consumer view; restructuring plan | NEW vs Studio | Предотвратить неправильную генерацию/перенос core↔flowui, не выполнять рефакторинг. |
 | P2 · Фаза 1 | Spring Profiles tree/matrix/picker/opt-in launch | PARITY | Переиспользует grid, но добавляет сложные precedence/launch semantics. |
 | P2 · Фаза 1 | Role heat matrix | NEW vs Studio | Использует готовые policies, даёт обзор доступа по всему проекту. |
 | P2 · Фаза 1 | Git overlay на дереве/карточке и следующих views | NEW vs Studio | Review результата агента; не просто стандартный SCM file badge. |
 | P2 · Фаза 1 | Остальные checks: role/menu gaps; Search/Quartz nodes | NEW vs Studio (checks); PARITY (nodes) | Не задерживать MVP ради полной копии Studio. |
 | P2 · Фаза 1 | `.cursor/rules` project map export | NEW vs Studio | Статический counterpart к уже работающему MCP, не нужен для первого цикла. |
-| P3 · Фаза 2 | Интерактивный entity relationship graph + entity usage map | NEW vs Studio | Раскрываемый разнородный граф, не только ER; сначала проверить queries на карточке. |
-| P3 · Фаза 2 | Mermaid ER — только статический экспорт | PARITY | Дополнение к графу, не замена интерактивному исследованию. |
+| P3 · Фаза 2 (ROADMAP 4) | Срез сущности по модулям (второй вид) + граф связей с группировкой | NEW vs Studio | Соседи свёрнуты по (модуль × роль); фильтр «межмодульные»; полный граф без группировки не показывать. |
+| P3 · Фаза 2 (ROADMAP 4) | Mermaid-экспорт карты модулей, среза сущности и ER | PARITY | Тот же срез, что в webview; не замена интерактивному виду. |
 | P3 · Фаза 2 | UI navigation map + кандидаты недостижимых views | NEW vs Studio | Требует новых evidence-рёбер навигации, не выводится из одних containers. |
 | P3 · Фаза 2 | DB schema timeline по таблицам/changesets | NEW vs Studio | Требует корректной семантики порядка миграций, не сортировки id как даты. |
 | P3 · Фаза 2 | YAML write, config consistency, rename literal message usages | PARITY | Более дорогие редакторские/semantic гарантии, отдельные acceptance tests. |
 | P4 · Backlog без срока | Architecture metrics: coupling/fan-in/fan-out/cycle trends | NEW vs Studio | После устойчивого ownership/import graph; без ложной «оценки качества» по неполному анализу. |
 | P4 · Backlog без срока | Runtime bridge / Dynamic Model snapshot | NEW vs Studio | Новый source↔runtime обзор относительно дерева; нужен отдельный защищённый API. |
 | P4 · Backlog без срока | IntelliJ adapter | PARITY | Перенос возможностей, не преимущество первого Cursor-релиза. |
+
+**Нумерация фаз.** В этом документе «MVP / MVP+1 / фаза 1 / фаза 2» — внутренние имена этапов. Соответствие [ROADMAP.md](ROADMAP.md): Пре-MVP = фаза 0; MVP = фаза 1; MVP+1 = фаза 2; «фаза 1» здесь (§4.1, §7.4, §9.3, §9.6, DoD фазы 1) = ROADMAP фаза 3; «фаза 2» здесь (§7.3 графы) = ROADMAP фаза 4. Подфаза ROADMAP 3a — карта модулей, первый вид архитектурного слоя.
 
 **Цели:**
 - Работать сразу после открытия исходников: без сборки, JVM, Java LSP и запущенного приложения.
@@ -100,12 +103,12 @@ flowchart LR
     G --> P[Profiles: config matrix / beans / configurable masking — фаза 1]
     P --> W
     P --> L[Выбор следующего запуска: opt-in bootRun / Java debug]
-    G --> ARCH[Builds / modules / contexts / services / docs — фаза 1]
+    G --> ARCH[Карта модулей / contexts / services / docs — фаза 1]
     ARCH --> RULES[Architecture rules + restructuring plan — фаза 1]
     RULES --> K
     RULES --> C
     G --> A[Role matrix / Git overlay — фаза 1]
-    G --> B[Interactive graph / UI map / DB timeline — фаза 2]
+    G --> B[Срез сущности / граф с группировкой / UI map / DB timeline — фаза 2]
     T --> N[Открыть source range]
 ```
 
@@ -114,7 +117,7 @@ flowchart LR
 - `core/scanner`: чистая функция `parse(snapshot, config) → FileFacts`; `java-parser` строит **CST**, из него visitor извлекает только нужные факты. XML — `fast-xml-parser`. Полные деревья разбора не храним.
 - `core/resolver`: разрешение ссылок, наследование из доступных исходников, вычисление зависимых рёбер.
 - `host/vscode`: discovery, FileSystemWatcher, чтение/открытие документов, worker, команды, настройки, TreeDataProvider.
-- `core/architecture` (фаза 1): BuildMap/ModuleMap, config schema `jmix-navigator.yml`, contexts ownership, import/bean-use facts и rule evaluator; queries/plan builder без IDE/codegen.
+- `core/architecture` (фаза 1): BuildMap/ModuleMap, `ModuleCoupling`/`appClosure`, config schema `jmix-navigator.yml`, contexts ownership, import/bean-use facts и rule evaluator; queries/plan builder без IDE/codegen. Карта модулей — webview host + Mermaid из того же запроса.
 - `core/queries`, `core/checks`, `core/context`: запросы к снимку, единые consistency checks и сборщик контекстного пакета; без IDE-зависимостей. `core/config` добавляет ordered config documents/profile expressions, bounded static resolution и общую profile-aware masking policy для таблицы/MCP/chat и `.cursorignore` export filter (§9.6).
 - `host/cli` (MVP+1): headless CLI `jmix-navigator` для внешних ботов и облачных агентов — `summary/find/context/check/map/tasks/mcp`, `--json` с `schemaVersion` и `--md`; только чтение, те же privacy-фильтры (§9.9).
 - `core/tasks` (MVP+1): парсер frontmatter и `## Итог`, цепочки по `parent`, вычисление статуса через интерфейс `GitFacts`; без vscode (§9.8).
@@ -127,7 +130,7 @@ flowchart LR
 
 ## 4. Модель проекта
 
-Граф хранится в памяти, дерево — только его проекция. В фазе 1 архитектурный слой (§7.4) различает Gradle build/project, Jmix module и business context; не переиспользовать один ModuleId для всех этих понятий. Контекст проекта (`ProjectInfo`, модули, source/resource roots, зависимости, stores) хранится отдельно от предметных узлов.
+Граф хранится в памяти, дерево — только его проекция. В фазе 1 (ROADMAP фаза 3) архитектурный слой (§7.4) различает Gradle build/project, Jmix module и business context; не переиспользовать один ModuleId для всех этих понятий. Контекст проекта (`ProjectInfo`, модули, source/resource roots, зависимости, stores) хранится отдельно от предметных узлов.
 
 **Идентичность:** сущность — workspace/module + FQN; атрибут — id владельца + имя; view — module + FQN контроллера либо id шаблона; role/enum/index/job — module + FQN. Jmix entity name, view id, role code — отдельные индексируемые символы: совпадения не должны затирать узлы. Changeset: changelog logical path + author + id; message: bundle + locale + key; menu: descriptor + структурный путь/id. Переименование символа — удаление/добавление с переразрешением потребителей.
 
@@ -181,7 +184,7 @@ interface NodeData {
   Entity: { fqn: string; entityName?: string;
             flavor: 'jpa' | 'jmix' | 'mappedSuperclass' | 'embeddable';
             table?: { store: string; schema?: string; name: string };
-            extends?: Ref; attributes: Attribute[] };
+            extends?: Ref; replaces?: Ref; attributes: Attribute[] };
   View: { viewId?: string; controllerFqn?: string; descriptor?: Ref;
           route?: string; mode: 'list' | 'detail' | 'read' | 'other';
           containers: { id: string; entity: Ref; collection: boolean }[];
@@ -213,12 +216,15 @@ interface NodeData {
   SpringBean: { fqn: string; method?: string; profileExpressions: string[];
     enclosingConfig?: Ref; registration: 'component' | 'beanMethod' |
     'configuration' | 'configurationProperties'; conditional: boolean };
+  ExternalType: { fqn: string; coordinates?: string;
+    kind?: 'entity' | 'view' | 'interface' | 'other' };
 
 }
 type NodeKind = keyof NodeData;
 type ProjectNode = { [K in NodeKind]: {
   id: NodeId; kind: K; moduleId: ModuleId; label: string;
   origin: 'source' | 'generated' | 'runtime';
+  sourceSet?: 'main' | 'test';       // тестовые факты не смешиваются с production
   sources: SourceRange[];            // Java + XML, если есть
   ownerUri: string;                  // владелец факта/жизненного цикла
   health: 'ok' | 'partial' | 'stale';
@@ -229,7 +235,9 @@ interface Edge {
   kind: 'extends' | 'relatesTo' | 'edits' | 'lists' | 'reads' | 'uses' |
         'grants' | 'restricts' | 'touches' | 'labels' | 'opens' | 'indexes' |
         'declaresProperty' | 'overrides' | 'activates' | 'requiresProfile' |
-        'navigatesTo' | 'opensDialog'; // фаза 2, не call graph MVP
+        'navigatesTo' | 'opensDialog' | // фаза 2 (ROADMAP 4), не call graph MVP
+        'replacesEntity' | 'overridesView' | 'implements' | 'listensTo';
+        // overrides — только профили конфигурации, не view/entity
   from: NodeId;
   target: Ref;
   ownerUri: string;                  // файл, породивший ссылку
@@ -255,9 +263,9 @@ Profile id = module + name; ConfigDocument = URI + ordinal логическог�
 
 Карточка/feature-tree используют общий `EntityContext` query DTO: entity/attributes, related node ids и evidence edges, role policy summaries, messages-by-locale, changesets/menu и findings для одной modelRevision. DTO — проекция, не новый source node; MCP и Markdown serializer переиспользуют её. Для UI map в фазе 2 добавить `navigatesTo`/`opensDialog` edges с `sourceKind` (Java call / action / renderer), openMode и certainty. Git overlay хранится отдельно от source graph: base/head/worktree refs + node/range status, чтобы одна модель не зависела от выбранной ветки сравнения.
 
-Индексы: `profilesByModule`, `configDocumentsByUri`, `propertiesByKey`, `beansByProfileExpression` и `nodesById`, `nodesByKind`, `symbols`, `factsByFile`, `outgoing`, `incoming`, `referencesBySymbol`, `dependentsByFile`, `tableColumns`, `messagesByBundleLocale`. Состояние unresolved — часть модели, не исключение. Узел с наследованием из аддона остаётся полезным, даже если базовый тип недоступен.
+Индексы: `profilesByModule`, `configDocumentsByUri`, `propertiesByKey`, `beansByProfileExpression` и `nodesById`, `nodesByKind`, `symbols`, `factsByFile`, `outgoing`, `incoming`, `referencesBySymbol`, `dependentsByFile`, `tableColumns`, `messagesByBundleLocale`. Состояние unresolved — часть модели, не исключение. Узел с наследованием из аддона остаётся полезным, даже если базовый тип недоступен. `Ref.state = external` может указывать на `ExternalType`.
 
-### 4.1. Архитектурная проекция — фаза 1
+### 4.1. Архитектурная проекция — фаза 1 (ROADMAP фаза 3)
 
 Эскиз дополняет ProjectInfo; `ModuleId` предметных узлов ссылается на Gradle project внутри build, а Jmix module ids и contexts хранятся отдельно. Это не четыре одинаковых вида «модулей».
 
@@ -271,6 +279,8 @@ interface GradleModuleInfo {
   id: ModuleId; buildId: string; projectPath: string; buildFile?: SourceRange;
   sourceRoots: string[]; resourceRoots: string[]; coordinates?: string;
   role: 'core' | 'flowui' | 'integration' | 'starter' | 'app' | 'unknown';
+  // role — по зависимостям (flowui-starter, @JmixModule dependsOn FlowuiConfiguration),
+  // не по суффиксу имени модуля; coordinates = group + archivesName (подмена includeBuild)
 }
 interface JmixModuleInfo {
   id: string; owner: ModuleId; configFqn: string; source: SourceRange;
@@ -291,19 +301,27 @@ interface ArchitectureEdge {
 
 SpringBean из общей модели расширяется `stereotype`, `declaredType`, bean names/qualifiers и factory source; consumers — отдельные evidence edges. Module/context ownership — индекс по source root/package, не угадывание из Maven group. Profiles и service map используют один bean index; архитектурные nodes/edges входят в ту же atomic revision, но Gradle/Jmix/import edges не смешиваются в один DAG.
 
+### 4.2. Многомодульные связи и проекции
+
+`replacesEntity` — `@ReplaceEntity`, отдельно от `extends` (часто есть оба). `overridesView` — два и более View с одним `viewId` или route внутри одного `appClosure`; ребро идёт вдоль известного `extends`. `implements` — класс реализует интерфейс, в том числе SPI (объявлен в модуле A, реализация в B). `listensTo` — `@EventListener` / `@TransactionalEventListener` → тип события или сущность.
+
+**Не определяется статически.** Какой view «победит» при одинаковом id и как Jmix склеит несколько `menu.xml` с одним id — решает рантайм, исходников платформы для этого недостаточно. Показывать все кандидаты (`Ref.state = ambiguous`, `candidates[]`, без выбранного `targetId`) как **конфликт без вердикта**, не угадывать победителя.
+
+`appClosure(module)` — производный запрос, не узел: замыкание Gradle-зависимостей модуля с `role: app` плюс он сам. Дубли view id / route / menu id / entity name — конфликт только внутри одного замыкания; копии в другом приложении того же composite не смешиваются. `ModuleCoupling{from,to,countsByKind,evidence[]}` — такой же запрос, как `EntityContext`: данные для карты модулей (§7.5), не отдельные source-nodes. `sourceSet` отсекает test от production-связей и ложных дублей.
+
 ## 5. Правила сканирования
 
 ### 5.1. Проект, модули и Java
 
 Discovery MVP — перечисление roots, не полная архитектурная карта (§7.4). Читает `settings.gradle(.kts)`, `build.gradle(.kts)`, `gradle.properties`, application properties и стандартные source/resource roots. `include`/`includeBuild` с литеральными путями позволяют обнаружить обычные multi-module/composite проекты. Локальные доступные модули разрешаются; бинарные аддоны — только координаты зависимости и внешние ссылки. Не скачивать JAR и исходники автоматически.
 
-Gradle не исполняется: распознаём ограниченные декларативные формы plugin/BOM/dependencies и простые ссылки на свойства. `group` **не равен** базовому Java-пакету. Пакеты берём из `package` исходников, конфигурацию сканирования — из явно распознанных аннотаций/настроек. Для сложной build logic, version catalog, нестандартных roots — настройки пользователя и статус частичного discovery, без догадок. `application-*.properties` читаются как варианты; неизвестный активный профиль не даёт права выбрать единственную эффективную конфигурацию. YAML-конфигурация не входит в первый MVP; в фазе 1 profiles добавляет чтение YAML с source ranges, запись YAML остаётся отдельной поздней задачей (§9.6).
+Gradle не исполняется: распознаём ограниченные декларативные формы plugin/BOM/dependencies и простые ссылки на свойства. Межбилдовые зависимости composite идут по координатам: сопоставлять `group` + `base.archivesName` с included build, не только `project(...)`. Файлы `._*` (AppleDouble) пропускать. `group` **не равен** базовому Java-пакету. Пакеты берём из `package` исходников, конфигурацию сканирования — из явно распознанных аннотаций/настроек. Для сложной build logic, version catalog, нестандартных roots — настройки пользователя и статус частичного discovery, без догадок. `application-*.properties` читаются как варианты; неизвестный активный профиль не даёт права выбрать единственную эффективную конфигурацию. YAML-конфигурация не входит в первый MVP; в фазе 1 profiles добавляет чтение YAML с source ranges, запись YAML остаётся отдельной поздней задачей (§9.6).
 
 Java resolver учитывает package, явные imports, FQN, типы в том же пакете и доступные локальные символы. Wildcard imports и наследование разрешаются только при однозначности. Поддержать строковые/числовые литералы, class literals, enum constants и простые константы `static final` из доступных файлов (например `Role.CODE`), с защитой от циклов. Вычисления методов, Spring runtime и reflection не интерпретировать.
 
 ### 5.2. Сущности и перечисления
 
-- Находить `@JmixEntity`, Jakarta `@Entity`, `@MappedSuperclass`, `@Embeddable`; сохранять FQN, явные имена, `@Table`, `@Column`, id, inheritance, datastore, признаки transient и composition.
+- Находить `@JmixEntity`, Jakarta `@Entity`, `@MappedSuperclass`, `@Embeddable`; сохранять FQN, явные имена, `@Table`, `@Column`, id, inheritance / `@DiscriminatorColumn`, datastore, признаки transient и composition. `@ReplaceEntity` даёт ребро `replacesEntity` (и обычно `extends`); совпадение таблицы с заменяемой сущностью — ожидаемо, узлы не сливать.
 - Читать field/property access: аннотированные getters тоже могут быть атрибутами. Унаследованные поля показывать ссылками на объявляющий тип, не копировать как собственные.
 - Связи: `@ManyToOne`, `@OneToMany`, `@OneToOne`, `@ManyToMany`, `@Embedded`/`@EmbeddedId`, class/generic target и `mappedBy`. Не путать коллекцию скаляров с entity relation.
 - Не угадывать физические имена таблиц/колонок через неизвестную naming strategy. Неизвестное имя блокирует уверенную проверку схемы, а не порождает ложную ошибку.
@@ -311,7 +329,7 @@ Java resolver учитывает package, явные imports, FQN, типы в �
 
 ### 5.3. Views и XML
 
-- `@ViewController` задаёт идентификатор; `@Route` необязателен (экран может открываться диалогом). Отсутствие `@ViewDescriptor` не удаляет программно созданный view из дерева.
+- `@ViewController` задаёт идентификатор; `@Route` необязателен (экран может открываться диалогом). Отсутствие `@ViewDescriptor` не удаляет программно созданный view из дерева. Одинаковый view id / route в нескольких модулях: сохранить все узлы, связать `overridesView` вдоль `extends`, состояние `ambiguous` — конфликт без вердикта, не выбирать победителя.
 - `@ViewDescriptor("x.xml")` ищется в resource-пакете контроллера; абсолютный путь с `/` — от корня ресурсов. Сохранять Java- и XML-позиции отдельно.
 - XML containers `instance`/`collection` с `class`, вложенные containers с `property`: разрешать через тип владельца. `@EditedEntityContainer` определяет `edits`; остальные контейнеры дают `uses`, а не автоматически `lists`.
 - Для `lists` учитывать `StandardListView<T>` и привязку lookup/dataGrid к collection container; `StandardDetailView<T>` и primary-аннотации — дополнительные свидетельства. Несовпадения сохранять как конфликт, не выбирать молча.
@@ -326,7 +344,7 @@ Java resolver учитывает package, явные imports, FQN, типы в �
 
 ### 5.5. Liquibase
 
-Найти корневые changelog по явно заданным свойствам, а при их отсутствии предложить найденные кандидаты (не объявлять один из них активным). Разбирать XML `include`/`includeAll`, `relativeToChangelogFile`, logical paths, циклы и отсутствующие ресурсы. Для XML — `createTable`, `addColumn`, `rename*`, `drop*`, constraints и индексы; связи `touches` несут тип операции, store, schema, table, column.
+Найти корневые changelog по явно заданным свойствам, а при их отсутствии предложить найденные кандидаты (не объявлять один из них активным). Разбирать XML `include`/`includeAll`, `relativeToChangelogFile`, logical paths, циклы и отсутствующие ресурсы. Для XML — `createTable`, `addColumn`, `renameTable` / прочие `rename*`, `drop*`, constraints и индексы; связи `touches` несут тип операции, store, schema, table, column. `renameTable` обновляет identity таблицы (иначе «не создана» после переименования). Владелец таблицы — модуль `createTable` / `renameTable` в новое имя; `alter` из другого модуля — отдельный finding.
 
 Не выполнять миграции, SQL, preconditions и substitution внешних переменных. SQL/YAML/JSON changelog, custom changes и SQL-блоки в XML — видимые opaque-ресурсы с отметкой «семантика не разобрана». Порядок, contexts, labels, rollback и удаления исключают простое правило «колонка где-то упомянута — значит существует».
 
@@ -334,7 +352,7 @@ Java resolver учитывает package, явные imports, FQN, типы в �
 
 - `messages*.properties` и дополнительные bundles из `@MessageSourceBasenames`: UTF-8, Java properties escapes/continuations, Unicode escapes, separator rules, позиции ключей и дубликаты. Идентичность включает module/bundle/locale/key; дополнительный lossless index хранит comments, blank lines, separator и raw spans для редактора (§9.5), не только dictionary значений. Fallback и наличие явного перевода — разные признаки.
 - `labels`: entity/attribute/enum по соглашениям Jmix и явные `msg://` ссылки из Java/XML/menu. Произвольные строки не объявлять обязательными локализуемыми ключами. Динамическая сборка ключа — unknown.
-- `menu.xml` и явно настроенные menu descriptors: сохранять вложенность, порядок, id, title и view target; действия bean/URL показывать без ложного `opens View`. Меню аддонов и merge-конфигурация могут быть недоступны; не изображать статическое дерево как точное runtime-меню.
+- `menu.xml` и явно настроенные menu descriptors: сохранять вложенность, порядок, id, title и view target; действия bean/URL показывать без ложного `opens View`. Меню аддонов и merge-конфигурация могут быть недоступны; не изображать статическое дерево как точное runtime-меню. Одинаковый menu id в аддоне и приложении внутри одного `appClosure` — конфликт без вердикта, не угадывать результат склейки.
 
 ### 5.7. Search и Quartz
 
@@ -405,6 +423,8 @@ Tree item — ссылка на node/attribute/edge, а не копия моде
 
 Команда `jmixNavigator.openEntityCard` открывает read-only webview «паспорт»: FQN/entity name/table/store; attributes с Java types/columns; declared/inherited relations; views/controller/XML; roles с явно заявленными CRUD и attribute VIEW/MODIFY; translations per locale; связанные changesets/menu. Gap panel показывает два core findings, missing/empty locale cells и unresolved/partial отдельно — «нет данных» не превращается в «нет доступа/миграции». Это не редактор сущности, не runtime permission calculator и не интерактивный граф.
 
+Блок «Где живёт» (MVP, текстом): модуль-владелец, `@ReplaceEntity` и база, view и меню по модулям, таблица и какие changelog её создают или меняют. Кандидаты с одним view id — списком, без выбранного победителя. Интерактивный срез по модулям — §7.5, не MVP.
+
 Один `EntityContext` DTO/revision используется карточкой, Markdown bundle и будущим MCP. Экспорт применяет `.cursorignore` и согласованную masking policy; исключённые секции явно обозначаются, локальная карточка не обязана скрывать доступные локальные файлы. В MVP — простая таблица/ссылки и badge, без graph layout/inline editing. Webview без CDN, с CSP/экранированием исходных строк и валидацией navigation messages. Из карточки — Preview / Send context / Copy (§9.4); это обязательный агентный сценарий MVP, не отложенная MCP-функция.
 
 ### 7.3. Новые структуры/визуализации — backlog поверх графа
@@ -413,10 +433,12 @@ Tree item — ссылка на node/attribute/edge, а не копия моде
 |---|---|---|
 | Role heat matrix | Фаза 1 · NEW vs Studio | Roles × Entity/View; entity cells содержат отдельные C/R/U/D индикаторы, view cells — VIEW grant (у view нет CRUD). Цвет + текст/legend, фильтр scope, inherited/wildcard evidence, клик → policy source. Unknown, no-known-grant и row-level restriction различны; не эффективные права пользователя. |
 | Git change overlay | Фаза 1 · NEW vs Studio | Общий toggle для by-type/feature дерева, карточки, matrix и следующих graph/maps: added/modified/deleted с range→node mapping. Branch diff относительно выбранного base/merge-base, staged/unstaged/unsaved — отдельные слои, не один «modified». Нет Git/base — без overlay, не ошибка модели. Удалённые узлы — временные ghosts из baseline, не живые source nodes. Цель — review кода агента, не автоматический commit. |
-| Interactive entity relationship graph | Фаза 2 · NEW vs Studio | Webview, кандидат renderer — Cytoscape.js: entity в центре, соседи Entity/View/Role/MenuItem, expand/collapse по запросу, типы рёбер/filters, node click → passport/source. Query depth, node/edge cap, сохранение focus/layout и cancellation обязательны; начинать с одного hop, не рисовать весь проект сразу. |
+| Карта модулей с типами связей | Фаза 1a (ROADMAP 3a) · NEW vs Studio | Первый вид многомодульного проекта (§7.5). Узлы — Gradle projects (starter'ы можно свернуть). Рёбра типизированы: gradleDependsOn, replacesEntity, extends, overridesView, implements, listensTo, menu→view. Клик по ребру — список evidence. Webview + экспорт Mermaid. Gradle не исполняется. |
+| Срез сущности по модулям | Фаза 2 (ROADMAP 4) · NEW vs Studio | Второй вид: соседи одной сущности, свёрнутые по (модуль × роль). Replace, view, меню, таблица/FK/alter, SPI. Текст уже в карточке; граф — здесь. |
+| Interactive entity relationship graph | Фаза 2 (ROADMAP 4) · NEW vs Studio | Webview, кандидат renderer — Cytoscape.js. Только с группировкой по модулям и фильтром «межмодульные» / «вокруг сущности». Полный граф проекта без группировки не показывать: на ~100 сущностях он нечитаем. Query depth, node/edge cap, cancellation обязательны; начинать с одного hop. |
 | UI navigation map | Фаза 2 · NEW vs Studio | Menu → list → detail плюс view→view переходы; различать navigation/dialog и explicit/derived/unknown targets. Собственный resolver evidence из Java calls, actions/renderers; детали ниже. |
 | DB schema timeline | Фаза 2 · NEW vs Studio | Таблица/store/schema → ordered XML changesets и операции create/add/rename/drop; рядом поля Entity без найденного column declaration. Основная ось — порядок changelog/includes, **не лексический id и не выдуманное время выполнения**. Режим «по времени» возможен по optional Git commit dates с provenance (не дата применения в БД); дат нет — только порядок. Contexts/labels/preconditions/SQL opaque означают partial, не точный replay production DB. |
-| Mermaid ER export | Фаза 2 · PARITY | Статический `.mmd`/Markdown export Entity/relations из выбранного среза; не основной interactive view. Local rendering, escaping, тот же unresolved/provenance и export filter. |
+| Mermaid export | Фаза 1a / 2 · PARITY | Статический `.mmd`/Markdown той же проекции, что webview: карта модулей (1a), срез сущности и ER (фаза 2). Local rendering, escaping, тот же unresolved/provenance и export filter. Не замена интерактивному виду. |
 
 **Проверенные механизмы UI Jmix 3.0:** `ViewNavigators.view(...).navigate()`, `.listView(...)`, `.detailView(...)` — navigation; `DialogWindows.view(...).open()`, `.lookup(...)`, `.detail(...)` — dialogs; классы и методы подтверждены API **3.0** [22–23]. Сохранять literal class/viewId и `withViewClass`/`withViewId`, выводить entity default target только по проверенной convention/primary-аннотации и помечать derived. Не выполнять код builder и не строить полный call graph.
 
@@ -426,11 +448,11 @@ XML `list_create` открывает создание в entity detail, `list_ed
 
 Все новые представления — read-only queries к той же revision. Фильтрация по business slice и Git overlay независима от renderer; role matrix/graph/timeline не добавляют скрытые повторные сканеры. Дополнительные acceptance tests — воспроизводимые edges/source ranges, caps/virtualization, accessibility и отсутствие секретов/ignored snippets в экспорте по согласованной политике.
 
-### 7.4. Архитектурный слой — NEW vs Studio, фаза 1
+### 7.4. Архитектурный слой — NEW vs Studio, фаза 1 (ROADMAP фаза 3)
 
 **Основание:** [BEST-PRACTICES.md](BEST-PRACTICES.md), правила BP-01…BP-10; это opt-in convention команды, не обязательный стандарт Jmix. Single-module приложение валидно: предложить структуру и показывать нарушения только явно включённых правил, не требовать дробления ради «чистоты».
 
-**Первый уровень навигации.** В фазе 1 над обеими проекциями дерева появляется оболочка `Workspace → Build → Gradle project → Context → by-type / feature slice`, плюс ссылки Jmix modules/add-ons/starter activation/dependencies и Docs. Для простого приложения лишние уровни свёрнуты. Например `domus-repo` содержит четыре included **build**, а common внутри — functional/starter **projects**; это не один уровень четырёх Jmix modules. `Architecture → Dependencies` показывает отдельно compile, Jmix hierarchy и package-import links, с переходами к settings/build/config line. В MVP/MVP+1 остаётся простой module/package grouping §7.1; полноценная карта — не скрытая зависимость editor/MCP релиза.
+**Первый уровень навигации.** В фазе 1 (ROADMAP 3) над обеими проекциями дерева появляется оболочка `Workspace → Build → Gradle project → Context → by-type / feature slice`, плюс ссылки Jmix modules/add-ons/starter activation/dependencies и Docs. Для простого приложения лишние уровни свёрнуты. Например `domus-repo` содержит четыре included **build**, а common внутри — functional/starter **projects**; это не один уровень четырёх Jmix modules. `Architecture → Dependencies` показывает отдельно compile, Jmix hierarchy и package-import links, с переходами к settings/build/config line. В MVP/MVP+1 остаётся простой module/package grouping §7.1. Первый визуальный вид слоя — карта модулей с типами связей (подфаза 3a, §7.5), не скрытая зависимость editor/MCP релиза.
 
 **Discovery без исполнения Gradle.** Читать `settings.gradle(.kts)`: literal `include`, `includeBuild`, `rootProject.name`, простые `projectDir`/`buildFileName`; в частности LLM repo задаёт `<project.name>.gradle`, agentic включает соседний LLM build. Из build files — declared `project(...)`/coordinates, literal version/BOM и распознанное `apply from` внутри разрешённых roots; sourceSets/build logic неизвестны → partial/manual override, не запуск Groovy/Kotlin. `includeBuild` — наличие build, а не доказательство runtime dependency; substitution по coordinates/version/name помечается inferred до подтверждения. Dedupe/cycle guard по realpath; roots вне workspace/sibling — external, до явного добавления не обходить автоматически.
 
@@ -465,10 +487,12 @@ rules:
 
 **Auto-draft:** по команде предложить module roles и candidate contexts из Gradle roots/domain packages **рядом с** `entity/service/view/security/repository`; имена этих технических слоёв и package `common` не объявлять business contexts автоматически. Legacy layout вроде `entity/Task` + `service/TaskService` + `view/task` допускает явные patterns/точечные ownership overrides; не делить неоднозначный файл молча. Draft помечен inferred, требует preview/подтверждения, не перезаписывает имеющийся YAML. В фазе 1 этот файл становится каноническим: он выше legacy `featureGroups`; при конфликте setting игнорируется с объяснением и предлагается migration preview, без двух конкурирующих maps.
 
-**Architecture Diagnostics — lightweight ArchUnit, не JVM ArchUnit.** Единый checks engine/`DiagnosticCollection`, видимый Cursor Agent и MCP `check_consistency`; без compiler/LSP/runtime. Core subset фазы 1:
-- BP-02/04/06: запрещённый core→UI/adapter dependency/import, известный цикл между Gradle projects/explicit Jmix configs или контекстами; static imports/FQN/local types разрешаются в доступных sources. Wildcards, reflection/DI selection и внешние types дают uncertainty, не выдуманный target.
+**Architecture Diagnostics — lightweight ArchUnit, не JVM ArchUnit.** Единый checks engine/`DiagnosticCollection`, видимый Cursor Agent и MCP `check_consistency`; без compiler/LSP/runtime. Роль модуля (`core` / `flowui` / …) выводится из зависимостей и `@JmixModule dependsOn`, не из суффикса имени: модуль без `-flowui` в имени может зависеть от Flow UI.
+
+Core subset фазы 1 (ROADMAP 3):
+- BP-02/04/06: запрещённый core→UI/adapter dependency/import, в том числе import `io.jmix.flowui` / зависимость от `flowui-starter` из модуля без UI-роли; известный цикл между Gradle projects/explicit Jmix configs или контекстами; static imports/FQN/local types разрешаются в доступных sources. Wildcards, reflection/DI selection и внешние types дают uncertainty, не выдуманный target.
 - BP-01/08: файл вне выбранного owner/context, нарушение **настроенного** package/layer contract, overlapping mappings; single-module style сам по себе не defect.
-- BP-05/07/09: известные starter/config/imports/PropertySource name/id несоответствия, duplicate module ids, неоднозначный resource owner, несовместимые явно заявленные plugin/BOM versions; inherited/transitive/AllModules не трактовать как отсутствующий dependsOn. Changelog root/include и message groups проверяются общими checks, не повторным валидатором.
+- BP-05/07/09: известные starter/config/imports/PropertySource name/id несоответствия, duplicate module ids, неоднозначный resource owner, **разные явно заявленные plugin/BOM versions в included builds одного composite**; inherited/transitive/AllModules не трактовать как отсутствующий dependsOn. Changelog root/include и message groups проверяются общими checks, не повторным валидатором. Дубли view id / route / menu id / entity name — finding только внутри одного `appClosure`, как конфликт без вердикта.
 Каждый finding содержит rule id BP-xx, source evidence и предлагаемый следующий шаг. Пресет не способен доказать отсутствие бизнес-логики в controller по названию метода, полные security guarantees или все implicit type dependencies. Проверка conformance к BEST-PRACTICES — это исполняемые выбранные правила, **не LLM-оценка текста документа**.
 
 **Service layer view.** `Context → Services → Bean → Dependencies / Known consumers / Docs` с line navigation; `@Service/@Component/@Repository/@Configuration` и `@Bean`, constructor/field/setter injection, literal `@Qualifier`/bean names, локальные type references. Profile conditions используют общий bean index §9.6. Meta-annotations/factories/conditional/autoconfiguration/proxies при недоступных исходниках — partial; injection edge ≠ вызов метода, consumer list ≠ полный runtime call graph. Request не требует Java debugger или запущенного Spring.
@@ -478,6 +502,16 @@ rules:
 **«План реструктуризации» → Cursor, не codegen.** Команда из module/context открывает read-only Markdown preview: текущая структура и evidence → target core/flowui/adapters → candidate moves и причины → dependency/starter/config/resource changes → сохраняемые entity/view/role ids, table и Liquibase logical identity → tests/checkpoints/rollback → unknown/manual decisions. План рекомендует, не применяет WorkspaceEdit/Gradle/package rename и не генерирует Java/XML; передача через тот же Send/Prepare/Copy. Для Domus отдельно отметить HTTP/deployment boundary: разделение in-process core/flowui не должно незаметно заменить REST клиент прямым доступом к backend entities. Все exports соблюдают действующую `.cursorignore`/masking policy; никаких новых правил secret storage.
 
 **Архитектурные метрики — backlog без даты:** size/coupling, fan-in/fan-out, SCC/cycle trends и ownership coverage по известному static graph. В ответе обязательны coverage/unresolved counts, revision и definition метрики; не публиковать единый «quality score» и не обещать runtime coupling. BPMN/процессный designer отсутствуют и здесь.
+
+### 7.5. Визуализация многомодульных проектов — NEW vs Studio, ROADMAP 3a / 4
+
+Плоское дерево «модуль → тип → элемент» теряет замену сущности, цепочку перекрытия view с одним id, повтор меню аддона в приложении, SPI (интерфейс в A, реализация в B), changelog другого модуля на ту же таблицу и нарушения слоёв. Рендер всех видов ниже — **webview плюс экспорт Mermaid** той же проекции; без исполнения Gradle и без codegen.
+
+1. **Карта модулей с типами связей — первый вид** (фаза 1a / ROADMAP 3a). Узлы — Gradle projects included builds, с размерами (сущности, view, сервисы). Рёбра типизированы (§4.2). Клик по ребру открывает evidence (file + строка). Starter'ы можно свернуть; внешние аддоны — как `ExternalType` / координаты, без обещания исходников.
+2. **Срез сущности по модулям — второй вид** (фаза 2 / ROADMAP 4). Сначала текст в карточке (§7.2); затем граф вокруг одной сущности, узлы сгруппированы по (модуль × роль): соседние сущности, view, меню, бины, таблица и её FK/alter, SPI. Пример паттерна: `Employee` и `@ReplaceEntity` `ExtEmployee` на одной таблице, view с тем же id в нескольких модулях.
+3. **Полный граф сущностей** — только с группировкой по модулям и фильтром «межмодульные» или «вокруг сущности». Без группировки по умолчанию не открывать.
+
+Статически нельзя решить, какой view побеждает при одинаковом id и как склеиваются меню с одним id: показывать конфликт без вердикта (§4.2). Проверки границ — в движке §7.4 / §9.1: core импортирует Flow UI; разные BOM/plugin в composite.
 
 ## 8. Команды и настройки
 
@@ -594,6 +628,9 @@ Core выдаёт findings одной revision; расширение публи�
 | Нет role policy для view · **фаза 1** | Нет известного UI-scoped grant с учётом наследования и wildcard. Anonymous/system views исключаются. При runtime/внешних ролях — лишь «не найдено в исходниках». |
 | Не найдено описание колонки · **MVP**, baseline-aware «новое» · **фаза 1 с Git overlay** | Только persistent поле с известными store/table/column и доступной цепочкой миграций. «Новое» требует baseline/git diff, а не знания одного снимка; без baseline проверка называется «не найдено описание колонки». При opaque SQL/внешних changelogs результат unknown, не категорическая ошибка. |
 | Нет пункта меню · **фаза 1** | Только для экранов, для которых ожидается вход через меню (настраивается); detail/dialog/login/system views не обязаны быть в меню. Учитывать generated menu, внешнее merge-меню и bean-навигацию. |
+| Core импортирует Flow UI · **фаза 1** | Модуль без UI-роли (по зависимостям, не по суффиксу имени) имеет import `io.jmix.flowui` или зависимость от `flowui-starter`. Evidence — файл/строка импорта или build file. |
+| Разные BOM/plugin в composite · **фаза 1** | В двух included builds одного composite явно указаны разные `bomVersion` или версия `jmix-gradle-plugin`. Не выводить версию из транзитивных BOM. |
+| Дубль view/menu/entity id в appClosure · **фаза 1** | Одинаковый view id, route, menu id или entity name внутри одного `appClosure`. Показать кандидатов как конфликт без вердикта, не выбирать победителя. Копия в другом приложении composite — не этот finding. |
 
 Наличие template view снимает проверку «нет экрана», но не доказывает корректность прав или меню. Диагностика указывает source range и объяснение; автоматических исправлений/генерации кода нет.
 
@@ -819,7 +856,8 @@ PR: <url>  Коммиты: abc123, def456
 | `context entity <Name>` / `context view <id>` | Markdown-паспорт: атрибуты, связи, экраны, роли, локали, пробелы | Entity card → Send context |
 | `check [--changed-since <ref>]` | consistency checks; exit code ≠ 0 при ошибках | Problems / Diagnostics |
 | `map` | компактная карта проекта | экспорт `.cursor/rules` (§9.3) |
-| `arch` (фаза 1) | модули, контексты, нарушения правил зависимостей | архитектурный слой (§7.4) |
+| `map modules` (фаза 1a) | Mermaid/JSON карты модулей с типами связей | webview §7.5 |
+| `arch` (фаза 1) | модули, контексты, нарушения правил зависимостей, карта §7.5 | архитектурный слой (§7.4) |
 | `tasks [--open] [--tails]` | статусы, цепочки, хвосты | дерево «Задания» (§9.8) |
 | `tasks show <file>` | одно задание: статус, итог, хвосты, затронутые узлы из diff | карточка задания |
 | `mcp` | тот же read-only MCP по stdio | §9.2 |
@@ -873,6 +911,8 @@ Read-only сканирование возможно в untrusted workspace: не
 
 **Fixture 3.x обязателен.** Небольшой проект Jmix 3.0/Java 21 с JPA/entity inheritance, property access, embeddable, relations/composition, EnumClass, list/detail views, templates, ResourceRole/RowLevelRole, wildcard/inherited policies, messages ru/default, menu, XML Liquibase includes, Search index и Quartz Job. Отдельные варианты build.gradle / build.gradle.kts, multi-module, Java 25 syntax и повреждённых файлов. Зависимости fixture фиксируются; отсутствие платного add-on не должно ломать unit tests на текстовых примерах.
 
+**Синтетический multi-module fixture** (для карты модулей и `appClosure`, не копия коммерческого проекта; в репозиторий навигатора чужие исходники не кладутся). Два included build (addon + app) и второе приложение в том же composite. Обязательные паттерны: зависимость между builds по координатам (`group` + `archivesName`), не только `project()`; `@ReplaceEntity` на ту же таблицу, причём `@DiscriminatorColumn` объявлен в базе, а колонку добавляет changelog другого модуля; один view id в трёх модулях, связанных `extends`; повтор menu id в аддоне и приложении; `renameTable` в changelog; SPI — интерфейс в core, реализация в другом модуле; core-модуль с import `io.jmix.flowui` (проверка границы); два build с разными `bomVersion`; тот же view id во втором приложении, которое не входит в `appClosure` первого (не конфликт).
+
 **Кандидат `stasmakarov/jmix-org-model` проверен по GitHub 11.11.2026 (Europe/Moscow):** корневой `build.gradle` содержит только `ext.jmixCompositeProjectRoot = true`. В `master/org-model-demo/build.gradle` Jmix plugin и `bomVersion` — **2.7.3**; в `org-model-addon/build.gradle` plugin/BOM также **2.7.3**, Java **17**. Это **не Jmix 3.x fixture**. Использовать как основной интеграционный проект нельзя; перенос на 3.x — отдельное решение, не часть текущего документа. Ссылки на проверенные файлы: [demo][7], [addon][8], [root][9].
 
 **Реальные 3.x cases, проверены GitHub 11.11.2026 (Europe/Moscow):**
@@ -903,6 +943,7 @@ Read-only сканирование возможно в untrusted workspace: не
 13. Backlog acceptance отдельно: expand/caps/filters relationship graph; role matrix CRUD vs view grants/row-level; UI map explicit/derived/unknown routes/dialogs/actions/renderers; timeline include order/rename/opaque SQL без выдуманных дат; Git merge-base/staged/unstaged/deleted ghosts на каждой проекции. Ни один этот renderer не является release gate MVP.
 
 14. Architecture (фаза 1): literal Groovy/KTS include/includeBuild, nested builds, custom buildFileName/projectDir/sourceSets unknown, cycles/external roots, starter imports/Jmix AllModules и configs; YAML schema/ownership overlaps/legacy featureGroups precedence; forbidden import/layer и BP ids/ambiguity, docs links/service consumers. Инкрементальные settings/config/docs изменения эквивалентны full rebuild; restructuring plan deterministic, read-only, masked/export-filtered и не теряет Liquibase identity. Fixtures из таблицы не означают исполнение их build scripts.
+15. Multi-module map (фаза 1a): синтетический composite-fixture выше. Typed edges + evidence; три контроллера с одним view id — конфликт без вердикта; копия во втором приложении не конфликтует с первым `appClosure`; разные BOM — finding; core→flowui — finding; Mermaid-экспорт совпадает с запросом `ModuleCoupling` по узлам и рёбрам. Gradle не исполняется.
 
 **Definition of Done MVP:**
 - На fixture 3.0 работают семь by-type групп, feature-toggle и целостный Entity→Views/Roles/Changesets/Messages/Menu slice; общие/непривязанные узлы не теряются.
@@ -913,7 +954,9 @@ Read-only сканирование возможно в untrusted workspace: не
 
 **DoD MVP+1:** bundle grid по всем локалям, lossless WorkspaceEdit/Undo/conflicts и missing translations; stdio MCP `find_entity`, `get_entity_context`, `views_for_entity`, `roles_for_view/entity`, `check_consistency`, `list_unresolved`, `list_missing_translations` используют тот же core. Нет Profiles tool до соответствующей фазы.
 
-**DoD фазы 1:** архитектурная карта/config/docs, выбранные BP Diagnostics, service/consumer view и read-only restructuring plan (§7.4); Profiles как §9.6 + `get_effective_config`, role/menu checks, role heat matrix, Git overlay и on-demand rules export. Пользовательские launch/rules не перезаписываются; matrix не выдаёт policy за runtime access. **Фаза 2/backlog** принимаются отдельными stories; наличие их DTO/эскизов не является DoD MVP.
+**DoD фазы 1a (ROADMAP 3a, карта модулей):** на синтетическом composite-fixture видны типизированные рёбра и evidence; одинаковый view id в трёх модулях — конфликт без вердикта; копия во втором приложении не считается конфликтом первого; разные BOM и core→flowui дают findings; экспорт Mermaid совпадает с webview/`ModuleCoupling`; Gradle не исполняется.
+
+**DoD фазы 1 (ROADMAP 3 целиком):** DoD 1a плюс архитектурная карта/config/docs, выбранные BP Diagnostics, service/consumer view и read-only restructuring plan (§7.4); Profiles как §9.6 + `get_effective_config`, role/menu checks, role heat matrix, Git overlay и on-demand rules export. Пользовательские launch/rules не перезаписываются; matrix не выдаёт policy за runtime access. **Фаза 2/backlog** принимаются отдельными stories; наличие их DTO/эскизов не является DoD MVP.
 
 ## 12. Риски и открытые решения
 
@@ -952,6 +995,8 @@ Read-only сканирование возможно в untrusted workspace: не
 
 ## 13. Этапы и распространение
 
+Нумерация «фаза 1 / 1a / 1b / фаза 2» в таблице ниже — та же, что в остальном этом документе, и соответствует ROADMAP фазам 3a / 3b / 4 (см. сводку в §1).
+
 Сроки — оценка для одного разработчика с Cursor, не календарное обязательство. Первая полезная версия — **7–10 рабочих дней (~1–2 недели)**, не «ещё несколько дней на полный Studio». Быстрый прототип дерева за 2–3 дня сам по себе не считается MVP. При провале parser/API spike пересмотреть срок, не убрать NEW-функции молча.
 
 | Этап | Выход / release gate | Добавочная оценка |
@@ -962,9 +1007,9 @@ Read-only сканирование возможно в untrusted workspace: не
 | MVP · NEW agent loop | Два core diagnostics + passport gaps + Preview/Send/Copy с export filtering | 1–2 дня |
 | MVP · проверка/VSIX | Fixtures, incremental equivalence, host/card/agent smoke, performance и упаковка. Общий резерв до 7–10 дней. | 1–2 дня |
 | MVP+1 · после первого feedback | Messages table (PARITY, 2–4 дня) + общий npm core/stdio MCP (NEW, 2–3 дня), missing translations, same-DTO contract | ещё 4–7 дней суммарно с переиспользованием |
-| Фаза 1a · архитектурный приоритет | Build/module/Jmix map + contexts/config/docs (NEW, 2–3 дня); BP Diagnostics (NEW, 2–3); service/consumer view (NEW, 1–2); restructuring plan (NEW, 0.5–1) | ещё 6–9 дней; первой — карта/config, затем rules/services/plan |
+| Фаза 1a · архитектурный приоритет, первая поставка = ROADMAP 3a | Карта модулей с типами связей, webview + Mermaid, appClosure, checks core→flowui / BOM / дубли id (NEW, 2–3 дня); затем contexts/config/docs; BP Diagnostics (NEW, 2–3); service/consumer view (NEW, 1–2); restructuring plan (NEW, 0.5–1) | ещё 6–9 дней; gate 3a — карта модулей, затем rules/services/plan |
 | Фаза 1b · следующий backlog | Profiles (PARITY, 3–5 дней); role heat matrix (NEW, 1–2); Git overlay (NEW, 2–3); rules export (NEW, 0.5–1); role/menu checks + Search/Quartz parity (1–2) | 8–13 дней, stories можно выпускать отдельно |
-| Фаза 2 · исследовательский backlog | Interactive graph + Mermaid export/usage (2–4 дня); UI navigation map (3–5); schema timeline (2–4); YAML write/config checks/usage rename — отдельная оценка после spike | ориентиры на story, не обещание общего срока |
+| Фаза 2 · исследовательский backlog (ROADMAP 4) | Срез сущности по модулям + граф только с группировкой, Mermaid тех же срезов (2–4 дня); UI navigation map (3–5); schema timeline (2–4); YAML write/config checks/usage rename — отдельная оценка после spike | ориентиры на story, не обещание общего срока |
 | Backlog без даты | Architecture metrics (NEW), runtime bridge/Dynamic Model (NEW), IntelliJ port (PARITY), programmatic Quartz schedules, persistent cache, Kotlin application scanner | оценить после подтверждения спроса/контракта |
 
 **Почему такой порядок:** сначала дешёвые новые проекции уже нужной модели и проверяемый агентный feedback; затем два явно востребованных интерфейса — translations и MCP. После MVP+1 приоритет — архитектурные ownership/config и проверки границ, чтобы агент не продолжал смешивать core/UI; это добавляет 6–9 дней к фазе 1, не к MVP/MVP+1. Фаза 1a/1b — очереди одного этапа, суммарный ориентир 14–22 дня, не параллельное обещание. Управление профилями/права/review используют стабилизированные grid/queries. Графы, навигация и timeline добавляют нетривиальную семантику/renderer и не должны превращать первый выпуск в многомесячную копию IDE. Полный runtime/classpath/Gradle/Binder/Liquibase SQL анализ не входит ни в оценку MVP, ни в его гарантии.
