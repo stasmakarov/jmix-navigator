@@ -1,0 +1,39 @@
+"""Кластеры выведены из данных: стартовый набор — теги форума и заголовки; затем итеративная правка по «other»
+и по выборкам внутри крупных кластеров. Правила по порядку, первое совпадение по title+tags = кластер;
+если нет — по первым 600 символам первого поста."""
+import re
+R = lambda s: re.compile(s, re.I)
+CLUSTERS = [
+ ("addon-extend-replace-composite", R(r"replace ?entity|@replace|extend(ing)? (an? )?(entity|view|add-?on)|override (view|entity|a view|the view)|overrid(e|ing).*(view|entity|bean|add-?on)|add-?on (develop|creat|writ|project|module|starter)|create (an? )?add-?on|custom add-?on|composite build|multi.?module|multimodule|includeBuild|submodule|модульн|свой аддон|создани[ея] аддон|расширени[ея] (сущност|аддон)|переопредел.*(экран|сущност|вью)|inherit.*(entity|view)|наследов")),
+ ("upgrade-migration", R(r"upgrad|migrat(e|ion)|обновлени|миграци|перейти на|переход на|after updating|update.*(2\.\d|3\.\d|jmix|vaadin|spring|gradle plugin)|to jmix [23]|jmix [23]\.\d.*(error|fail|break|problem)|(error|problem|issue|fail).*(after|in) .*(2\.\d|3\.\d)|incompatib|breaking|spring boot [34]|vaadin 2[34]|java (17|21|25)|lumo.*aura|aura")),
+ ("studio-ide-gradle", R(r"studio|intellij|\bidea\b|marketplace|jmix plugin|плагин jmix|gradle|kotlin dsl|build\.gradle|plugin io\.jmix|offline|закрыт.*сет|прокси|proxy|nexus|artifactory|maven repo|bintray|dependency resolution|jmix-cli|\bcli\b|repo\.jmix|premium|subscription|license|лиценз|trial|vscode|visual studio|eclipse|cursor|copilot")),
+ ("frontend-build-vite-pwa", R(r"vite|pnpm|npm|node(\.js)?\b|frontend|front-end|pwa|webpack|production build|vaadin.*(build|prepare)|dev(elopment)? mode|bundle|service worker|offline mode|javascript|typescript|web ?component|\.js\b|sass|scss|themes?\.json|vaadin-flow-bundles")),
+ ("reports", R(r"report|отчет|отчёт|jrxml|jasper|docx|freemarker|\bpdf|\bodt\b|template.*(xls|doc)|шаблон")),
+ ("bpm", R(r"\bbpm|camunda|flowable|bpmn|process (instance|definition|form|engine|model)|user task|business process|бизнес-процесс|процесс[аеы]? (запуск|форма)|external task|message correlation")),
+ ("rest-api-oauth", R(r"\brest\b|openapi|swagger|api key|access_token|bearer|authorization server|auth ?server|rest.?datastore|http client|resttemplate|webclient|endpoint|cors|jwt|oauth|rest-api|ресурс.*api|resource server|client credentials|service account")),
+ ("auth-sso-session", R(r"sso|ldap|keycloak|oidc|openid|saml|azure ?ad|entra|google login|social login|csrf|session|logout|log out|login|anonymous|remember.?me|authentication|authenticat|аутентиф|авториз|вход в систем|выход из|logged|password|парол|2fa|otp|impersonat|run as|systemauthenticator|system.?auth|securitycontext|currentauthentication|без сессии|no session|servlet filter")),
+ ("roles-row-level", R(r"role|роль|роли|permission|polic|row.?level|access denied|доступ|resource role|security|constraint|menu.*(policy|permission)|view.*permission|права|разреш")),
+ ("scheduled-background", R(r"quartz|scheduler|scheduled|cron|@async|background ?(task|job|thread|work)|\bjob\b|планировщик|по расписанию|asynchron|timer|startup|applicationrunner|commandlinerunner|executor|thread|uiaccess|ui.?access|push|broadcast|webSocket|backgroundWorker")),
+ ("multitenancy-multids", R(r"tenant|мульти.?аренд|multiple data ?bases|multi.?data ?source|multiple data ?stores|additional data ?store|second(ary)? data ?(base|store|source)|второй.*(бд|база)|несколько баз|datastore|data ?store|\bstore\b.*(database|jdbc)|external (db|database)|внешн.*(бд|баз)")),
+ ("liquibase-schema", R(r"liquibase|changelog|changeset|ddl|schema|migration script|flyway|column type|hsqldb|create-?table|drop|rename|\bindex\b|unique|foreign key|constraint violation|dbchangelog|databasechangelog|sql file|sql script")),
+ ("transactions-data-access", R(r"transaction|транзакц|no transaction|lazy|fetch.?plan|n\+1|unfetched|jpql|native ?query|@query|criteria|jmix.?data|datamanager|data ?manager|repository|репозитор|save\(|saving|savecontext|entitymanager|persist|detached|optimistic|version(ed)? lock|pessimistic|deadlock|batch|bulk|\bsql\b|query|запрос|soft ?delete|entityeventlistener|entity ?event|entitylisten|entitysaving|entityloading|eventlistener|@eventlistener|transactionaleventlistener|spring data|pageable|paging|sort(ing)?")),
+ ("entity-model-datatypes", R(r"\bentity\b|entities|сущност|@manytomany|@onetomany|@manytoone|@onetoone|composition|association|\bdto\b|embedded|embeddable|jpa|jsonb|json column|array|inheritance|mappedsuperclass|single.?table|joined|enum|datatype|data ?type|bigdecimal|uuid|id (generation|type)|primary ?key|composite key|@id|generated|instancename|instance name|metadata|metaclass|dynamic attr|dynamic model|nonpersist|transient|jmixproperty|@dependsonproperties|calculated|attribute")),
+ ("fragments-custom-components", R(r"fragment|custom component|composite component|component.*(custom|own)|свой компонент|кастомн|compositecomponent|embedded view|embed(ded)? jmix view|include|facet")),
+ ("datagrid-filter-pagination", R(r"datagrid|data ?grid|grid|treegrid|groupgrid|grouptable|table|filter|фильтр|pagination|пагинац|column|колонк|столбц|sort|export|excel|csv|import|selection|select(ed)? row|itemdetails|renderer|columngenerator|genericfilter|propertyfilter|jpqlfilter|group ?filter|таблиц|таблица|выделен|сортиров|virtual list|hierarchical|tree")),
+ ("pickers-forms-validation", R(r"combobox|combo box|entitypicker|entity picker|valuepicker|picker|select\b|dropdown|checkbox|radio|datepicker|date ?picker|timepicker|date.?time|textfield|text ?area|\bfield\b|поле|formlayout|form layout|form\b|validat|валидац|required|binding|binder|setvalue|value ?change|valuechange|null|input|mask|number ?field|bigdecimal ?field|upload|file ?upload|image|richtext|markdown|code ?editor|editor")),
+ ("dialogs-nav-routing-menu", R(r"route|routing|menu|меню|mainview|main view|login ?view|redirect|url|navigation|navigat|deep link|404|\bpath\b|breadcrumb|subdomain|history|dialog|diálog|\bopen(ing)? (a )?(view|screen)|close ?action|beforeclose|query ?param|route ?param|tabbed|tab ?sheet|tabs?\b|viewnavigators|dialogs\b|notification|уведомлен|диалог|навигац|переход|открыт.*(экран|вью)|экран")),
+ ("layout-css-theme", R(r"css|style|stylesheet|theme|тема|layout|hbox|vbox|flex|align|width|height|responsive|mobile|icon|иконк|font|color|colour|цвет|размер|логотип|logo|favicon|dark|compact|spacing|margin|padding|hover|tooltip|badge|aura|lumo|scroll")),
+ ("charts-maps-addons-ui", R(r"chart|echarts|maps?\b|geo|kanban|calendar|fullcalendar|pivot|gantt|dashboard|superset|grafana|pdf viewer|signature|survey|kpi|map ?view|leaflet|openlayers|tabbed ?mode|masquerade|notifications add-on|search add-on|elasticsearch|opensearch|ai assistant|dynamic ?attributes|audit|datatools|data tools|webdav|ui constraints|grid export|group ?datagrid")),
+ ("file-storage-email", R(r"file ?storage|s3|minio|aws|bucket|\bfile\b|attachment|email|e-mail|mail|smtp|imap|ftp|filedescriptor|file descriptor|stream ?resource|download")),
+ ("deployment-ops-logging", R(r"docker|deploy|kubernetes|k8s|nginx|tomcat|war\b|\bjar\b|bootrun|production|prod\b|heroku|ssl|https|reverse|memory|heap|performance|slow|logback|logging|log4j|\blogs?\b|actuator|metrics|prometheus|monitor|health|cluster|timeout|startup fail|port|vps|linux|windows service|systemd|cloud|azure|gcp|lxc|server|hosting|сервер|развертыв|развёртыв")),
+ ("testing", R(r"\btest|тест|junit|uitest|selenium|playwright|mock")),
+ ("i18n-format", R(r"locale|i18n|translat|локализ|перевод|message ?bundle|messages|timezone|time zone|date ?format|format|number format|currency|язык|language|encoding|utf")),
+]
+def classify(title, op, tags, allp=""):
+    head = (title + " " + " ".join(tags)).lower()
+    for name, rx in CLUSTERS:
+        if rx.search(head): return name
+    body = (op[:600]).lower()
+    for name, rx in CLUSTERS:
+        if rx.search(body): return name
+    return "other"

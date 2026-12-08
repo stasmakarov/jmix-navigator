@@ -10,3 +10,4 @@
 - [BEST-PRACTICES.md](docs/BEST-PRACTICES.md) — структура Jmix-проекта для агентской разработки
 - [JMIX-SKILLS-REVIEW.md](docs/JMIX-SKILLS-REVIEW.md) — разбор jmix-agent-toolkit
 - [research/jmix-agent-rules.mdc](docs/research/jmix-agent-rules.mdc) — компактные правила для агента (исследование)
+- [research/forum-pain-points/](docs/research/forum-pain-points/README.md) — на чём спотыкаются на форумах Jmix; из этого выросли скиллы в [skills/](skills) (в репозитории лежат как материал, не как часть расширения)
