@@ -3,8 +3,23 @@ import type {
   EntityFact,
   EnumFact,
   EnumValueFact,
+  LiquibaseChangelogFact,
+  LiquibaseChangesetFact,
+  LiquibaseOperationFact,
+  MenuFact,
+  MenuItemFact,
+  MessageBundleFact,
+  MessageEntryFact,
   ProjectPropertiesFact,
   RelationFact,
+  RoleEntityAttributePolicyFact,
+  RoleEntityPolicyFact,
+  RoleFact,
+  RoleJpqlRowLevelPolicyFact,
+  RoleMenuPolicyFact,
+  RolePredicateRowLevelPolicyFact,
+  RoleSpecificPolicyFact,
+  RoleViewPolicyFact,
   ViewDataContainerFact,
   ViewFact,
 } from './facts.js';
@@ -25,6 +40,7 @@ export interface DiscoveredFiles {
   viewXmlFiles: string[];
   liquibaseFiles: string[];
   messageBundles: string[];
+  menuXmlFiles: string[];
 }
 
 export interface GradleModuleInfo {
@@ -62,6 +78,21 @@ export interface ProjectFacts {
   enumValues: EnumValueFact[];
   views: ViewFact[];
   viewDataContainers: ViewDataContainerFact[];
+  roles: RoleFact[];
+  roleEntityPolicies: RoleEntityPolicyFact[];
+  roleEntityAttributePolicies: RoleEntityAttributePolicyFact[];
+  roleViewPolicies: RoleViewPolicyFact[];
+  roleMenuPolicies: RoleMenuPolicyFact[];
+  roleSpecificPolicies: RoleSpecificPolicyFact[];
+  roleJpqlPolicies: RoleJpqlRowLevelPolicyFact[];
+  rolePredicatePolicies: RolePredicateRowLevelPolicyFact[];
+  liquibaseChangelogs: LiquibaseChangelogFact[];
+  liquibaseChangesets: LiquibaseChangesetFact[];
+  liquibaseOperations: LiquibaseOperationFact[];
+  messageBundles: MessageBundleFact[];
+  messageEntries: MessageEntryFact[];
+  menus: MenuFact[];
+  menuItems: MenuItemFact[];
   gaps: ScanGap[];
   unresolved: UnresolvedReference[];
   conflicts: ScanConflict[];

@@ -153,3 +153,189 @@ export interface ViewDataContainerFact {
   descriptorFile: string;
   provenance: Provenance;
 }
+
+export type RoleKind = 'resource' | 'row-level';
+
+export interface RoleFact {
+  id: string;
+  roleKind: RoleKind;
+  code?: string;
+  name?: string;
+  scope?: string;
+  fqn: string;
+  moduleId: string;
+  javaFile: string;
+  provenance: Provenance;
+}
+
+export interface RoleEntityPolicyFact {
+  id: string;
+  roleId: string;
+  entityClassRef?: string;
+  entityNameRef?: string;
+  entityId?: string;
+  entityFqn?: string;
+  actions: string[];
+  wildcardEntity?: boolean;
+  provenance: Provenance;
+}
+
+export interface RoleEntityAttributePolicyFact {
+  id: string;
+  roleId: string;
+  entityClassRef?: string;
+  entityNameRef?: string;
+  entityId?: string;
+  entityFqn?: string;
+  attributes: string[];
+  action?: string;
+  wildcardAttributes?: boolean;
+  wildcardEntity?: boolean;
+  provenance: Provenance;
+}
+
+export interface RoleViewPolicyFact {
+  id: string;
+  roleId: string;
+  viewIds: string[];
+  resolvedViewIds: string[];
+  wildcardViews?: boolean;
+  provenance: Provenance;
+}
+
+export interface RoleMenuPolicyFact {
+  id: string;
+  roleId: string;
+  menuIds: string[];
+  resolvedMenuItemIds: string[];
+  wildcardMenus?: boolean;
+  provenance: Provenance;
+}
+
+export interface RoleSpecificPolicyFact {
+  id: string;
+  roleId: string;
+  resources: string[];
+  provenance: Provenance;
+}
+
+export interface RoleJpqlRowLevelPolicyFact {
+  id: string;
+  roleId: string;
+  entityClassRef?: string;
+  entityId?: string;
+  entityFqn?: string;
+  whereClause?: string;
+  joinClause?: string;
+  provenance: Provenance;
+}
+
+export interface RolePredicateRowLevelPolicyFact {
+  id: string;
+  roleId: string;
+  entityClassRef?: string;
+  entityId?: string;
+  entityFqn?: string;
+  actions: string[];
+  predicateMethod?: string;
+  provenance: Provenance;
+}
+
+export type LiquibaseOperationKind =
+  | 'createTable'
+  | 'addColumn'
+  | 'dropColumn'
+  | 'renameColumn'
+  | 'modifyDataType'
+  | 'addForeignKeyConstraint'
+  | 'dropTable'
+  | 'renameTable'
+  | 'createIndex'
+  | 'dropIndex'
+  | 'custom'
+  | 'sql'
+  | 'other';
+
+export interface LiquibaseIncludeRef {
+  path: string;
+  relativeToChangelogFile?: boolean;
+  resolvedFile?: string;
+  provenance: Provenance;
+}
+
+export interface LiquibaseChangelogFact {
+  id: string;
+  moduleId: string;
+  file: string;
+  includes: LiquibaseIncludeRef[];
+  provenance: Provenance;
+}
+
+export interface LiquibaseChangesetFact {
+  id: string;
+  changelogId: string;
+  changesetId: string;
+  author: string;
+  file: string;
+  line: number;
+  moduleId: string;
+  provenance: Provenance;
+}
+
+export interface LiquibaseOperationFact {
+  id: string;
+  changesetFactId: string;
+  kind: LiquibaseOperationKind;
+  tableName?: string;
+  columnNames?: string[];
+  entityId?: string;
+  tableLinkConfidence?: 'explicit' | 'derived';
+  provenance: Provenance;
+  rawTag?: string;
+}
+
+export interface MessageBundleFact {
+  id: string;
+  moduleId: string;
+  file: string;
+  locale: string;
+  logicalName: string;
+  packagePrefix?: string;
+  provenance: Provenance;
+}
+
+export interface MessageEntryFact {
+  id: string;
+  bundleId: string;
+  locale: string;
+  key: string;
+  value: string;
+  file: string;
+  line: number;
+  moduleId: string;
+  packagePrefix?: string;
+  provenance: Provenance;
+}
+
+export type MenuItemKind = 'menu' | 'item' | 'separator';
+
+export interface MenuFact {
+  id: string;
+  moduleId: string;
+  file: string;
+  provenance: Provenance;
+}
+
+export interface MenuItemFact {
+  id: string;
+  menuConfigId: string;
+  menuItemKind: MenuItemKind;
+  itemId: string;
+  parentItemId?: string;
+  orderIndex: number;
+  viewId?: string;
+  resolvedViewId?: string;
+  title?: string;
+  messageKey?: string;
+  provenance: Provenance;
+}

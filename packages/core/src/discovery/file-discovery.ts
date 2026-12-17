@@ -18,6 +18,7 @@ const EMPTY_DISCOVERED: DiscoveredFiles = {
   viewXmlFiles: [],
   liquibaseFiles: [],
   messageBundles: [],
+  menuXmlFiles: [],
 };
 
 function isAppleDouble(name: string): boolean {
@@ -28,21 +29,30 @@ async function classifyXmlFile(
   absolutePath: string,
   isView: { value: boolean },
   isLiquibase: { value: boolean },
+  isMenu: { value: boolean },
 ): Promise<void> {
-  if (isView.value && isLiquibase.value) {
+  if (isView.value && isLiquibase.value && isMenu.value) {
     return;
   }
   try {
     const head = await readFile(absolutePath, 'utf8');
     const sample = head.slice(0, 8192);
     if (
+      !isMenu.value &&
+      (/<menu-config[\s>]/i.test(sample) || /jmix\.io\/schema\/ui\/menu/i.test(sample))
+    ) {
+      isMenu.value = true;
+    }
+    if (
       !isView.value &&
+      !isMenu.value &&
       /jmix\.io\/schema\/flowui\/(?:view|main-view)/.test(sample)
     ) {
       isView.value = true;
     }
     if (
       !isView.value &&
+      !isMenu.value &&
       /<view[\s>]/i.test(sample) &&
       !/<databaseChangeLog[\s>]/i.test(sample)
     ) {
@@ -50,6 +60,7 @@ async function classifyXmlFile(
     }
     if (
       !isView.value &&
+      !isMenu.value &&
       /<mainView[\s>]/i.test(sample) &&
       !/<databaseChangeLog[\s>]/i.test(sample)
     ) {
@@ -136,10 +147,17 @@ async function walkModuleTree(
       bucket.xmlResources.push(repoRel);
       const viewFlag = { value: false };
       const lbFlag = { value: false };
+      const menuFlag = { value: false };
       if (/\/liquibase\//.test(posixLower) || /changelog/i.test(entry.name)) {
         lbFlag.value = true;
       }
-      await classifyXmlFile(absChild, viewFlag, lbFlag);
+      if (entry.name === 'menu.xml' || /\/menu\.xml$/.test(posixLower)) {
+        menuFlag.value = true;
+      }
+      await classifyXmlFile(absChild, viewFlag, lbFlag, menuFlag);
+      if (menuFlag.value) {
+        bucket.menuXmlFiles.push(repoRel);
+      }
       if (viewFlag.value) {
         bucket.viewXmlFiles.push(repoRel);
       }
@@ -162,6 +180,7 @@ export async function discoverModuleSourceFiles(
     viewXmlFiles: [],
     liquibaseFiles: [],
     messageBundles: [],
+    menuXmlFiles: [],
   };
   await walkModuleTree(moduleAbs, workspaceRoot, '.', bucket, sourceDiscoveryExcludes);
 
@@ -171,6 +190,7 @@ export async function discoverModuleSourceFiles(
   sortPaths(bucket.viewXmlFiles);
   sortPaths(bucket.liquibaseFiles);
   sortPaths(bucket.messageBundles);
+  sortPaths(bucket.menuXmlFiles);
   return bucket;
 }
 
@@ -181,5 +201,6 @@ export function emptyDiscoveredFiles(): DiscoveredFiles {
     viewXmlFiles: [...EMPTY_DISCOVERED.viewXmlFiles],
     liquibaseFiles: [...EMPTY_DISCOVERED.liquibaseFiles],
     messageBundles: [...EMPTY_DISCOVERED.messageBundles],
+    menuXmlFiles: [...EMPTY_DISCOVERED.menuXmlFiles],
   };
 }

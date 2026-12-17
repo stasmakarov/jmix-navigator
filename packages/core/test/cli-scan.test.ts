@@ -40,7 +40,7 @@ describe('formatScanSummary', () => {
     expect(xmlResources).toBeGreaterThanOrEqual(viewXml);
 
     const summary = formatScanSummary(result, 1);
-    expect(summary).toContain(`XML: ${xmlResources} (view descriptors: ${viewXml})`);
+    expect(summary).toContain(`XML: ${xmlResources} (views: ${viewXml}, liquibase:`);
     expect(summary).not.toContain(`XML: ${xmlResources + viewXml}`);
   });
 

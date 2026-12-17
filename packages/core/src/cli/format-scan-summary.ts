@@ -21,8 +21,11 @@ export function formatScanSummary(result: ProjectScanResult, durationMs: number)
     const javaCount = mod.discoveredFiles.javaFiles.length;
     const xmlCount = mod.discoveredFiles.xmlResources.length;
     const viewXmlCount = mod.discoveredFiles.viewXmlFiles.length;
+    const lbCount = mod.discoveredFiles.liquibaseFiles.length;
+    const msgCount = mod.discoveredFiles.messageBundles.length;
+    const menuCount = mod.discoveredFiles.menuXmlFiles.length;
     lines.push(
-      `  - ${mod.name} (${mod.directory}) — Java: ${javaCount}, XML: ${xmlCount} (view descriptors: ${viewXmlCount})`,
+      `  - ${mod.name} (${mod.directory}) — Java: ${javaCount}, XML: ${xmlCount} (views: ${viewXmlCount}, liquibase: ${lbCount}, menu: ${menuCount}), messages: ${msgCount}`,
     );
   }
   lines.push('');
@@ -43,6 +46,12 @@ export function formatScanSummary(result: ProjectScanResult, durationMs: number)
   lines.push(`  Enums: ${result.enums.length}`);
   lines.push(`  Views: ${result.views.length}`);
   lines.push(`  View data containers: ${result.viewDataContainers.length}`);
+  const resourceRoles = result.roles.filter((r) => r.roleKind === 'resource').length;
+  const rowRoles = result.roles.filter((r) => r.roleKind === 'row-level').length;
+  lines.push(`  Roles: ${result.roles.length} (resource: ${resourceRoles}, row-level: ${rowRoles})`);
+  lines.push(`  Liquibase: ${result.liquibaseChangelogs.length} changelogs, ${result.liquibaseChangesets.length} changesets, ${result.liquibaseOperations.length} operations`);
+  lines.push(`  Messages: ${result.messageBundles.length} bundles, ${result.messageEntries.length} entries`);
+  lines.push(`  Menu: ${result.menus.length} configs, ${result.menuItems.length} items`);
   lines.push('');
 
   lines.push('Diagnostics:');

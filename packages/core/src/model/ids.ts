@@ -20,6 +20,42 @@ export function viewNodeId(viewId: string): string {
   return `view:${viewId}`;
 }
 
+export function roleNodeId(fqn: string): string {
+  return `role:${fqn}`;
+}
+
+export function rolePolicyNodeId(roleFqn: string, policyKind: string, index: number): string {
+  return `role-policy:${roleFqn}:${policyKind}:${index}`;
+}
+
+export function changelogNodeId(file: string): string {
+  return `liquibase-changelog:${file}`;
+}
+
+export function changesetNodeId(file: string, id: string, author: string): string {
+  return `liquibase-changeset:${file}#${id}:${author}`;
+}
+
+export function liquibaseOpNodeId(changesetFactId: string, opIndex: number): string {
+  return `liquibase-op:${changesetFactId}:${opIndex}`;
+}
+
+export function messageBundleNodeId(moduleId: string, logicalName: string, locale: string): string {
+  return `message-bundle:${moduleId}:${logicalName}:${locale || 'default'}`;
+}
+
+export function messageEntryNodeId(bundleId: string, key: string): string {
+  return `message-entry:${bundleId}:${key}`;
+}
+
+export function menuConfigNodeId(moduleId: string, file: string): string {
+  return `menu-config:${moduleId}:${file}`;
+}
+
+export function menuItemNodeId(menuConfigId: string, itemId: string): string {
+  return `menu-item:${menuConfigId}:${itemId}`;
+}
+
 /** Gradle project path `:app` → short module name `app`; `:` → `root`. */
 export function gradleProjectPathToModuleName(projectPath: string): string {
   const trimmed = projectPath.trim();
