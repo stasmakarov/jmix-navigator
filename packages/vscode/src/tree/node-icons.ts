@@ -17,6 +17,14 @@ export const DEFAULT_ICON_BY_KIND: Partial<Record<TreeNodeKind, string>> = {
   route: 'link',
   sourceFile: 'file-code',
   diagnostic: 'warning',
+  role: 'shield',
+  rolePolicy: 'law',
+  liquibaseChangelog: 'database',
+  liquibaseChangeset: 'git-commit',
+  liquibaseOperation: 'database',
+  messageBundle: 'comment',
+  messageKey: 'comment-discussion',
+  menuItem: 'circle-outline',
 };
 
 export function resolveTreeIconId(

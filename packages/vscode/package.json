@@ -19,7 +19,8 @@
     "onCommand:jmixNavigator.refresh",
     "onCommand:jmixNavigator.copyEntityContext",
     "onCommand:jmixNavigator.previewEntityContext",
-    "onCommand:jmixNavigator.showProjectProperties"
+    "onCommand:jmixNavigator.showProjectProperties",
+    "onCommand:jmixNavigator.toggleTreeMode"
   ],
   "main": "./dist/extension.js",
   "capabilities": {
@@ -67,14 +68,48 @@
         "command": "jmixNavigator.showProjectProperties",
         "title": "Jmix: Show Project Properties",
         "icon": "$(settings-gear)"
+      },
+      {
+        "command": "jmixNavigator.toggleTreeMode",
+        "title": "Jmix: Switch to Feature Tree",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "jmixNavigator.toggleTreeModeToType",
+        "title": "Jmix: Switch to Type Tree",
+        "icon": "$(list-tree)"
       }
     ],
+    "configuration": {
+      "title": "Jmix Navigator",
+      "properties": {
+        "jmixNavigator.treeMode": {
+          "type": "string",
+          "enum": [
+            "type",
+            "feature"
+          ],
+          "default": "type",
+          "description": "Project tree layout: by domain type or by entity feature slices."
+        }
+      }
+    },
     "menus": {
       "view/title": [
         {
           "command": "jmixNavigator.refresh",
           "when": "view == jmixNavigator.projectTree",
           "group": "navigation"
+        },
+        {
+          "command": "jmixNavigator.toggleTreeMode",
+          "when": "view == jmixNavigator.projectTree && jmixNavigator.treeMode == type",
+          "group": "navigation@1"
+        },
+        {
+          "command": "jmixNavigator.toggleTreeModeToType",
+          "when": "view == jmixNavigator.projectTree && jmixNavigator.treeMode == feature",
+          "group": "navigation@1"
         }
       ],
       "view/item/context": [

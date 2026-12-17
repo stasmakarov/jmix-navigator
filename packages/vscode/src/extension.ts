@@ -5,19 +5,32 @@ import { openAtLocation, type OpenAtLocationArgs } from './commands/open-at-loca
 import { editorLineFromOneBased } from './commands/open-at-location-utils.js';
 import { formatEntityContextMarkdown } from './context/format-entity-context.js';
 import { formatProjectPropertiesMarkdown } from './context/format-project-properties.js';
-import { shouldRescanOnSave } from './scan/rescan-extensions.js';
+import { ProjectWatcher } from './scan/project-watcher.js';
 import { ScanService } from './scan/scan-service.js';
 import { JmixTreeDataProvider } from './tree/jmix-tree-provider.js';
+import {
+  TREE_MODE_CONFIG,
+  TREE_MODE_CONTEXT,
+  type TreeMode,
+} from './tree/tree-mode.js';
 import { getWorkspaceRootPath } from './workspace/workspace-root.js';
 
-const DEBOUNCE_MS = 300;
 const TREE_VIEW_ID = 'jmixNavigator.projectTree';
 
 const scanService = new ScanService();
 let treeProvider: JmixTreeDataProvider | undefined;
 let statusBarItem: vscode.StatusBarItem | undefined;
-let saveDebounceTimer: ReturnType<typeof setTimeout> | undefined;
+let projectWatcher: ProjectWatcher | undefined;
 let disposables: vscode.Disposable[] = [];
+
+function readTreeMode(): TreeMode {
+  const raw = vscode.workspace.getConfiguration().get<string>(TREE_MODE_CONFIG);
+  return raw === 'feature' ? 'feature' : 'type';
+}
+
+async function syncTreeModeContext(mode: TreeMode): Promise<void> {
+  await vscode.commands.executeCommand('setContext', TREE_MODE_CONTEXT, mode);
+}
 
 function updateStatusBar(snap: ReturnType<ScanService['getSnapshot']>): void {
   if (!statusBarItem) {
@@ -31,6 +44,11 @@ function updateStatusBar(snap: ReturnType<ScanService['getSnapshot']>): void {
   if (snap.state === 'scanning') {
     statusBarItem.text = '$(sync~spin) Jmix: scanning…';
     statusBarItem.tooltip = 'Scanning project';
+    return;
+  }
+  if (snap.state === 'updating') {
+    statusBarItem.text = '$(sync~spin) Jmix: updating…';
+    statusBarItem.tooltip = 'Applying file changes';
     return;
   }
   if (snap.state === 'error') {
@@ -51,6 +69,11 @@ function updateStatusBar(snap: ReturnType<ScanService['getSnapshot']>): void {
   statusBarItem.tooltip = 'Click to refresh';
 }
 
+function attachWatcher(root: string): void {
+  projectWatcher?.dispose();
+  projectWatcher = new ProjectWatcher(scanService, root);
+}
+
 async function runRefresh(): Promise<void> {
   const root = getWorkspaceRootPath();
   if (!root) {
@@ -59,7 +82,17 @@ async function runRefresh(): Promise<void> {
     );
     return;
   }
+  attachWatcher(root);
   await scanService.refresh(root);
+}
+
+async function toggleTreeMode(): Promise<void> {
+  const next: TreeMode = readTreeMode() === 'type' ? 'feature' : 'type';
+  const config = vscode.workspace.getConfiguration();
+  await config.update(TREE_MODE_CONFIG, next, vscode.ConfigurationTarget.Global);
+  await syncTreeModeContext(next);
+  const snap = scanService.getSnapshot();
+  treeProvider?.setTreeMode(next, snap.result);
 }
 
 async function pickEntity(result: ProjectScanResult): Promise<EntityFact | undefined> {
@@ -162,7 +195,10 @@ async function previewEntityContext(entityIdArg: unknown, treeItem?: unknown): P
 }
 
 export function activate(context: vscode.ExtensionContext): void {
-  treeProvider = new JmixTreeDataProvider(scanService);
+  const initialMode = readTreeMode();
+  void syncTreeModeContext(initialMode);
+
+  treeProvider = new JmixTreeDataProvider(scanService, readTreeMode);
   disposables.push(treeProvider, scanService);
 
   disposables.push(
@@ -184,7 +220,23 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   disposables.push(
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (!e.affectsConfiguration(TREE_MODE_CONFIG)) {
+        return;
+      }
+      const mode = readTreeMode();
+      void syncTreeModeContext(mode);
+      treeProvider?.setTreeMode(mode, scanService.getSnapshot().result);
+    }),
+  );
+
+  disposables.push(
     vscode.commands.registerCommand('jmixNavigator.refresh', () => runRefresh()),
+  );
+
+  disposables.push(
+    vscode.commands.registerCommand('jmixNavigator.toggleTreeMode', () => toggleTreeMode()),
+    vscode.commands.registerCommand('jmixNavigator.toggleTreeModeToType', () => toggleTreeMode()),
   );
 
   disposables.push(
@@ -213,21 +265,6 @@ export function activate(context: vscode.ExtensionContext): void {
     ),
   );
 
-  disposables.push(
-    vscode.workspace.onDidSaveTextDocument((doc) => {
-      if (!shouldRescanOnSave(doc.uri.fsPath)) {
-        return;
-      }
-      if (saveDebounceTimer) {
-        clearTimeout(saveDebounceTimer);
-      }
-      saveDebounceTimer = setTimeout(() => {
-        saveDebounceTimer = undefined;
-        void runRefresh();
-      }, DEBOUNCE_MS);
-    }),
-  );
-
   void runRefresh();
 
   for (const d of disposables) {
@@ -236,10 +273,8 @@ export function activate(context: vscode.ExtensionContext): void {
 }
 
 export function deactivate(): void {
-  if (saveDebounceTimer) {
-    clearTimeout(saveDebounceTimer);
-    saveDebounceTimer = undefined;
-  }
+  projectWatcher?.dispose();
+  projectWatcher = undefined;
   for (const d of disposables) {
     d.dispose();
   }

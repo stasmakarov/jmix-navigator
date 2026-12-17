@@ -10,7 +10,13 @@ export function defaultCollapsibleExpanded(node: TreeNode): boolean {
   if (node.kind === 'projectRoot') {
     return true;
   }
-  if (node.id === 'section:diagnostics' || node.id.startsWith('section:diagnostics')) {
+  if (
+    node.id === 'section:diagnostics' ||
+    node.id.startsWith('section:diagnostics') ||
+    node.id.endsWith(':consistency') ||
+    node.id.endsWith(':scan') ||
+    node.id === 'shared:diag:consistency'
+  ) {
     return true;
   }
   return false;
