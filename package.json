@@ -13,7 +13,7 @@
   ],
   "scripts": {
     "typecheck": "npm run build -w @jmix-navigator/core && npm run typecheck --workspaces --if-present",
-    "test": "npm run test -w @jmix-navigator/core",
+    "test": "npm run build -w @jmix-navigator/core && npm run test -w @jmix-navigator/core && npm run test -w jmix-navigator",
     "build": "npm run build -w @jmix-navigator/core && npm run build -w jmix-navigator",
     "lint": "eslint packages/core packages/vscode",
     "scan": "node packages/core/dist/cli/scan.js"

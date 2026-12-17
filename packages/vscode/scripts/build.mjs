@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(__dirname, '..');
+const repoRoot = path.resolve(packageRoot, '../..');
+const coreDist = path.join(repoRoot, 'packages/core/dist/index.js');
 const outdir = path.join(packageRoot, 'dist');
 
 await mkdir(outdir, { recursive: true });
@@ -18,4 +20,7 @@ await esbuild.build({
   platform: 'node',
   sourcemap: true,
   target: 'node20',
+  alias: {
+    '@jmix-navigator/core': coreDist,
+  },
 });
