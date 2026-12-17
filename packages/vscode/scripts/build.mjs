@@ -1,3 +1,4 @@
+/* global process */
 import * as esbuild from 'esbuild';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -11,6 +12,9 @@ const outdir = path.join(packageRoot, 'dist');
 
 await mkdir(outdir, { recursive: true });
 
+const production =
+  process.env.NODE_ENV === 'production' || process.argv.includes('--production');
+
 await esbuild.build({
   entryPoints: [path.join(packageRoot, 'src/extension.ts')],
   bundle: true,
@@ -19,6 +23,7 @@ await esbuild.build({
   format: 'cjs',
   platform: 'node',
   sourcemap: true,
+  minify: production,
   target: 'node20',
   alias: {
     '@jmix-navigator/core': coreDist,
