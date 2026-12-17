@@ -21,6 +21,7 @@ export interface EntityFact {
   superclassRef?: string;
   superclassFqn?: string;
   isMappedSuperclass: boolean;
+  isEmbeddable: boolean;
   /** `@JmixEntity` without Jakarta `@Entity` (non-JPA DTO entity). */
   isDtoEntity: boolean;
   instanceName?: EntityInstanceName;

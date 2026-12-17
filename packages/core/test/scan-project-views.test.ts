@@ -14,6 +14,17 @@ describe('scanProject — Flow UI views', () => {
     const root = path.join(FIXTURES, 'jmix-views-mini');
     const result = await scanProject(root);
 
+    const main = result.views.find((v) => v.viewId === 'fixture.MainView');
+    expect(main?.controllerFqn).toBe('com.fixture.view.MainView');
+    expect(main?.descriptorPath).toBe('main-view.xml');
+    expect(main?.descriptorFile).toBe(
+      'core/src/main/resources/com/fixture/view/main-view.xml',
+    );
+    const mainDc = result.viewDataContainers.find(
+      (c) => c.viewId === 'fixture.MainView' && c.containerId === 'ordersDc',
+    );
+    expect(mainDc?.entityFqn).toBe('com.fixture.entity.Order');
+
     const list = result.views.find((v) => v.viewId === 'Order.list');
     expect(list?.controllerFqn).toBe('com.fixture.view.OrderListView');
     expect(list?.descriptorFile).toBe(

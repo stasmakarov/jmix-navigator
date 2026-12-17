@@ -89,7 +89,7 @@ export function parseViewDescriptorXml(
       if (depth === 1) {
         rootLine = line;
         sawRoot = true;
-        if (local === 'view') {
+        if (local === 'view' || local === 'mainView') {
           const xmlns = attrs.xmlns;
           if (!xmlns || xmlns === FLOWUI_VIEW_NS) {
             rootAccepted = true;
@@ -184,8 +184,8 @@ export function parseViewDescriptorXml(
         {
           kind: 'parse-error',
           message: sawRoot
-            ? 'Root element is not a Flow UI <view> descriptor (missing or non-standard xmlns)'
-            : 'Root element is not a Flow UI <view> descriptor',
+            ? 'Root element is not a Flow UI <view> or <mainView> descriptor (missing or non-standard xmlns)'
+            : 'Root element is not a Flow UI <view> or <mainView> descriptor',
           path: repoRelativePath,
           provenance: { file: repoRelativePath, line: rootLine, confidence: 'explicit' },
         },

@@ -19,6 +19,7 @@ function entity(
     javaFile,
     provenance: { file: javaFile, line: 1, confidence: 'explicit' },
     isMappedSuperclass: false,
+    isEmbeddable: false,
     isDtoEntity: false,
   };
 }

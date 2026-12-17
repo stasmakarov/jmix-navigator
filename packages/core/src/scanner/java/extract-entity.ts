@@ -11,14 +11,17 @@ import { attributeNodeId, entityNodeId } from '../../model/index.js';
 import {
   collectAnnotations,
   hasAnnotation,
+  isJakartaEmbeddable,
   isJakartaEntity,
   type ParsedAnnotation,
 } from './annotations.js';
 import {
   childTokens,
   firstChild,
+  isToken,
   provenanceFromNode,
   sliceSource,
+  walkCst,
 } from './cst-helpers.js';
 import type { JavaCompilationUnitContext } from './imports.js';
 import {
@@ -78,7 +81,9 @@ export function extractEntityFromClassDeclaration(
   const jmixAnn = hasAnnotation(classAnnotations, 'JmixEntity');
   const jakartaEntity = classAnnotations.find(isJakartaEntity);
   const isMappedSuperclass = Boolean(hasAnnotation(classAnnotations, 'MappedSuperclass'));
-  const isDtoEntity = Boolean(jmixAnn) && !jakartaEntity && !isMappedSuperclass;
+  const isEmbeddable = classAnnotations.some(isJakartaEmbeddable);
+  const isDtoEntity =
+    Boolean(jmixAnn) && !jakartaEntity && !isMappedSuperclass && !isEmbeddable;
 
   let entityName = className;
   if (jmixAnn?.members.get('name')) {
@@ -112,6 +117,7 @@ export function extractEntityFromClassDeclaration(
     tableName,
     superclassRef,
     isMappedSuperclass,
+    isEmbeddable,
     isDtoEntity,
     instanceName,
   };
@@ -215,6 +221,21 @@ function extractMembersFromClassBody(
   }
 }
 
+function fieldHasStaticModifier(field: CstNode): boolean {
+  for (const mod of (field.children.fieldModifier ?? []) as CstNode[]) {
+    let isStatic = false;
+    walkCst(mod, (n) => {
+      if (isToken(n) && n.tokenType?.name === 'Static') {
+        isStatic = true;
+      }
+    });
+    if (isStatic) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function addFieldMember(
   field: CstNode,
   source: string,
@@ -223,6 +244,9 @@ function addFieldMember(
   attributes: AttributeFact[],
   relations: RelationFact[],
 ): void {
+  if (fieldHasStaticModifier(field)) {
+    return;
+  }
   const fieldAnn = collectAnnotations((field.children.fieldModifier ?? []) as CstNode[], source);
   const unannType = firstChild<CstNode>(field, 'unannType');
   const javaType = typeTextFromUnannType(unannType!, source);
