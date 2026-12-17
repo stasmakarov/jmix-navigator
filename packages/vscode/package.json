@@ -2,15 +2,38 @@
   "name": "jmix-navigator",
   "displayName": "Jmix Navigator",
   "description": "Project tree and facts for Jmix 3.x in VS Code / Cursor",
-  "version": "0.0.1",
-  "private": true,
+  "version": "0.1.0",
   "publisher": "stasmakarov",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/stasmakarov/jmix-navigator.git"
+  },
+  "homepage": "https://github.com/stasmakarov/jmix-navigator#readme",
+  "bugs": {
+    "url": "https://github.com/stasmakarov/jmix-navigator/issues"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#1e1e1e",
+    "theme": "dark"
+  },
   "categories": [
-    "Other"
+    "Other",
+    "Visualization"
+  ],
+  "keywords": [
+    "jmix",
+    "java",
+    "gradle",
+    "entity",
+    "navigator",
+    "liquibase",
+    "flowui",
+    "cursor"
   ],
   "activationEvents": [
     "workspaceContains:**/build.gradle",
@@ -160,11 +183,13 @@
     "build": "node ./scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "vscode:prepublish": "npm run build"
+    "package": "NODE_ENV=production npm run build && vsce package --no-dependencies && node ../../scripts/verify-vsix.mjs",
+    "vscode:prepublish": "NODE_ENV=production npm run build"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
     "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.1",
     "esbuild": "^0.24.0",
     "vitest": "^2.1.8"
   }

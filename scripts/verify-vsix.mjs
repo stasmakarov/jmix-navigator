@@ -1,0 +1,134 @@
+#!/usr/bin/env node
+/**
+ * Verify a jmix-navigator VSIX contains only allowed paths (no src/, test/, etc.).
+ */
+import { execFileSync } from 'node:child_process';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..');
+const vscodePkg = path.join(repoRoot, 'packages/vscode');
+
+/** @param {string} vsixPath */
+export function listVsixEntryNames(vsixPath) {
+  const out = execFileSync('unzip', ['-Z1', vsixPath], { encoding: 'utf8' });
+  return out
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+const FORBIDDEN_PATTERNS = [
+  /\/src\//,
+  /\/test\//,
+  /\/scripts\//,
+  /node_modules/,
+  /tsconfig\.json$/,
+  /vitest\.config/,
+  /\.ts$/,
+  /package-lock\.json$/,
+];
+
+/** @param {string[]} normalized extension/* paths (forward slashes) */
+function hasEntry(normalized, suffix) {
+  const lower = suffix.toLowerCase();
+  return normalized.some((n) => n.toLowerCase() === `extension/${lower}`);
+}
+
+/**
+ * @param {string[]} entryNames
+ * @returns {{ ok: boolean; errors: string[] }}
+ */
+export function verifyVsixEntries(entryNames) {
+  const errors = [];
+  const normalized = entryNames.map((e) => e.replace(/\\/g, '/'));
+
+  for (const name of normalized) {
+    if (!name.startsWith('extension/') && !name.endsWith('.vsixmanifest') && name !== '[Content_Types].xml') {
+      continue;
+    }
+    for (const pattern of FORBIDDEN_PATTERNS) {
+      if (pattern.test(name)) {
+        errors.push(`forbidden entry: ${name} (matched ${pattern})`);
+      }
+    }
+  }
+
+  if (!hasEntry(normalized, 'package.json')) {
+    errors.push('missing required entry: extension/package.json');
+  }
+  if (!hasEntry(normalized, 'dist/extension.js')) {
+    errors.push('missing required entry: extension/dist/extension.js');
+  }
+  if (!hasEntry(normalized, 'readme.md')) {
+    errors.push('missing required entry: extension/README.md (readme.md)');
+  }
+  if (!hasEntry(normalized, 'changelog.md')) {
+    errors.push('missing required entry: extension/CHANGELOG.md (changelog.md)');
+  }
+  if (!hasEntry(normalized, 'license') && !hasEntry(normalized, 'license.txt')) {
+    errors.push('missing required entry: extension/LICENSE or LICENSE.txt');
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
+/** @param {string} [vsixPath] */
+export function resolveVsixPath(vsixPath) {
+  if (vsixPath) {
+    return path.resolve(vsixPath);
+  }
+  const pkg = JSON.parse(readFileSync(path.join(vscodePkg, 'package.json'), 'utf8'));
+  const expected = `jmix-navigator-${pkg.version}.vsix`;
+  const candidate = path.join(vscodePkg, expected);
+  if (exists(candidate)) {
+    return candidate;
+  }
+  const matches = readdirSync(vscodePkg).filter((f) => f.endsWith('.vsix'));
+  if (matches.length === 1) {
+    return path.join(vscodePkg, matches[0]);
+  }
+  throw new Error(
+    `VSIX not found at ${candidate}${matches.length ? `; found: ${matches.join(', ')}` : ''}`,
+  );
+}
+
+/** @param {string} p */
+function exists(p) {
+  try {
+    statSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function main() {
+  const arg = process.argv[2];
+  const vsixPath = resolveVsixPath(arg);
+  const entries = listVsixEntryNames(vsixPath);
+  const result = verifyVsixEntries(entries);
+
+  console.log(`VSIX: ${vsixPath}`);
+  console.log(`Entries (${entries.length}):`);
+  for (const e of entries.sort()) {
+    console.log(`  ${e}`);
+  }
+
+  if (!result.ok) {
+    console.error('\nVerification failed:');
+    for (const err of result.errors) {
+      console.error(`  - ${err}`);
+    }
+    process.exit(1);
+  }
+  console.log('\nVerification passed.');
+}
+
+const isMain =
+  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  main();
+}
