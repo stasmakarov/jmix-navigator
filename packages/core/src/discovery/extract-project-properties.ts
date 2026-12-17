@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import type {
+  AddOnFact,
   EntityFact,
   GradleModuleInfo,
   JmixDependencyFact,
@@ -10,6 +11,7 @@ import type {
   Provenance,
   ViewFact,
 } from '../model/index.js';
+import { groupDependenciesIntoAddOns, parseGradleDependencies, type RawGradleDependency } from './group-add-ons.js';
 import { detectDominantIdPrefix } from './id-prefix.js';
 import { toRepoRelativePath } from './paths.js';
 import { readTextFileOrNull } from './read-text.js';
@@ -315,6 +317,7 @@ export async function extractProjectProperties(
   let javaVersion: ProjectPropertyValue | undefined;
   let repositories: ProjectRepositoryFact[] = [];
   let jmixDependencies: JmixDependencyFact[] = [];
+  let rawDependencies: RawGradleDependency[] = [];
   let locales: ProjectPropertyValue[] = [];
 
   const settingsCandidates = ['settings.gradle.kts', 'settings.gradle'];
@@ -357,7 +360,15 @@ export async function extractProjectProperties(
       jmixDependencies,
       parseJmixDependenciesFromBuild(content, rel),
     );
+    rawDependencies = mergeRawDeps(
+      rawDependencies,
+      parseGradleDependencies(content, rel, (file, text, index) =>
+        provenanceAt(file, text, index),
+      ),
+    );
   }
+
+  const addOns: AddOnFact[] = groupDependenciesIntoAddOns(rawDependencies);
 
   const configLocales: ProjectPropertyValue[] = [];
   const configFiles = await findApplicationConfigFiles(root, modules);
@@ -388,6 +399,21 @@ export async function extractProjectProperties(
     locales,
     repositories,
     jmixDependencies,
+    addOns,
     entityViewPrefix,
   };
+}
+
+function mergeRawDeps(
+  existing: RawGradleDependency[],
+  next: RawGradleDependency[],
+): RawGradleDependency[] {
+  const byKey = new Map<string, RawGradleDependency>();
+  for (const d of [...existing, ...next]) {
+    const key = `${d.configuration ?? ''}\0${d.coordinate}`;
+    if (!byKey.has(key)) {
+      byKey.set(key, d);
+    }
+  }
+  return [...byKey.values()].sort((a, b) => a.coordinate.localeCompare(b.coordinate));
 }

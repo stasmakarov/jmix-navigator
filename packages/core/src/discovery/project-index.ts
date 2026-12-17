@@ -22,10 +22,19 @@ function isFullRescanPath(repoRel: string): boolean {
   if (base === 'build.gradle' || base === 'build.gradle.kts') {
     return true;
   }
-  if (base === 'application.properties') {
+  if (base === 'application.properties' || base === 'gradle.properties') {
     return true;
   }
-  if (/^application.*\.ya?ml$/i.test(base)) {
+  if (/^application(-.*)?\.properties$/i.test(base)) {
+    return true;
+  }
+  if (/^application(-.*)?\.ya?ml$/i.test(base)) {
+    return true;
+  }
+  if (base.startsWith('Dockerfile') || /^docker-compose/i.test(base)) {
+    return true;
+  }
+  if (/\.(css|scss)$/i.test(base)) {
     return true;
   }
   return false;
@@ -187,11 +196,42 @@ export class ProjectIndex {
     }
   }
 
+  private discoveredXmlIndex(): {
+    viewXml: Set<string>;
+    xmlResources: Set<string>;
+  } {
+    const viewXml = new Set<string>();
+    const xmlResources = new Set<string>();
+    for (const mod of this.modules) {
+      for (const p of mod.discoveredFiles.viewXmlFiles) {
+        viewXml.add(p);
+      }
+      for (const p of mod.discoveredFiles.xmlResources) {
+        xmlResources.add(p);
+      }
+    }
+    return { viewXml, xmlResources };
+  }
+
   private async cacheFile(repoRel: string, moduleId?: string): Promise<void> {
-    const modId = moduleId ?? this.findModuleForPath(repoRel)?.id ?? 'module:root';
+    const mod = moduleId
+      ? this.modules.find((m) => m.id === moduleId) ?? this.findModuleForPath(repoRel)
+      : this.findModuleForPath(repoRel);
+    const modId = mod?.id ?? 'module:root';
+    const { viewXml, xmlResources } = this.discoveredXmlIndex();
     const abs = path.join(this.workspaceRoot, repoRel);
     const text = await readTextFileOrNull(abs);
-    this.fileCache.set(repoRel, parseFileContent(repoRel, modId, text));
+    this.fileCache.set(
+      repoRel,
+      parseFileContent(
+        repoRel,
+        modId,
+        text,
+        mod?.directory ?? '.',
+        viewXml,
+        xmlResources,
+      ),
+    );
   }
 
   private async reassemble(): Promise<ProjectScanResult> {

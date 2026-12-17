@@ -45,5 +45,20 @@ export function normalizeScanResult(result: ProjectScanResult): ProjectScanResul
     unresolved: sortBy(result.unresolved, (u) => `${u.kind}\0${u.symbol ?? ''}\0${u.message}`),
     conflicts: sortBy(result.conflicts, (c) => `${c.kind}\0${c.symbol}`),
     diagnostics: sortBy(result.diagnostics, (d) => d.id),
+    dataRepositories: sortBy(result.dataRepositories, (r) => r.id),
+    fragments: sortBy(result.fragments, (f) => f.id),
+    beans: sortBy(result.beans, (b) => b.id),
+    endpoints: sortBy(result.endpoints, (e) => e.id),
+    dataStores: sortBy(result.dataStores, (s) => s.id),
+    buildScripts: sortBy(result.buildScripts, (f) => f.id),
+    configurationFiles: sortBy(result.configurationFiles, (f) => f.id),
+    styleFiles: sortBy(result.styleFiles, (f) => f.id),
+    deploymentFiles: sortBy(result.deploymentFiles, (f) => f.id),
+    projectProperties: result.projectProperties
+      ? {
+          ...result.projectProperties,
+          addOns: sortBy(result.projectProperties.addOns, (a) => a.id),
+        }
+      : undefined,
   };
 }

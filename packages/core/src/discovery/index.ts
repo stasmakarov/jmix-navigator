@@ -24,3 +24,8 @@ export {
   localesFromMessageBundles,
 } from './extract-project-properties.js';
 export { detectDominantIdPrefix, stripIdPrefixForDisplay } from './id-prefix.js';
+export {
+  groupDependenciesIntoAddOns,
+  parseGradleDependencies,
+  type RawGradleDependency,
+} from './group-add-ons.js';

@@ -1,8 +1,13 @@
 import type {
   AttributeFact,
+  BeanFact,
+  DataRepositoryFact,
+  DataStoreFact,
+  EndpointFact,
   EntityFact,
   EnumFact,
   EnumValueFact,
+  FragmentFact,
   LiquibaseChangelogFact,
   LiquibaseChangesetFact,
   LiquibaseOperationFact,
@@ -10,6 +15,7 @@ import type {
   MenuItemFact,
   MessageBundleFact,
   MessageEntryFact,
+  ProjectFileFact,
   ProjectPropertiesFact,
   RelationFact,
   RoleEntityAttributePolicyFact,
@@ -93,6 +99,15 @@ export interface ProjectFacts {
   messageEntries: MessageEntryFact[];
   menus: MenuFact[];
   menuItems: MenuItemFact[];
+  dataRepositories: DataRepositoryFact[];
+  fragments: FragmentFact[];
+  beans: BeanFact[];
+  endpoints: EndpointFact[];
+  dataStores: DataStoreFact[];
+  buildScripts: ProjectFileFact[];
+  configurationFiles: ProjectFileFact[];
+  styleFiles: ProjectFileFact[];
+  deploymentFiles: ProjectFileFact[];
   gaps: ScanGap[];
   unresolved: UnresolvedReference[];
   conflicts: ScanConflict[];
