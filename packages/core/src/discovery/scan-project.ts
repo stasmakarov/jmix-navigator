@@ -6,6 +6,7 @@ import { resolveViewModel } from '../resolver/resolve-views.js';
 import { scanJavaSources } from '../scanner/scan-java-sources.js';
 import { scanViews } from '../scanner/scan-views.js';
 import { discoverModuleSourceFiles } from './file-discovery.js';
+import { extractProjectProperties } from './extract-project-properties.js';
 import { detectJmixProject } from './jmix-detector.js';
 import { discoverGradleModules } from './gradle-modules.js';
 
@@ -37,10 +38,15 @@ export async function scanProject(workspaceRoot: string): Promise<ProjectScanRes
     conflicts: viewConflicts,
   } = resolveViewModel(viewScan.views, viewScan.viewDataContainers, entities);
 
+  const projectProperties = jmix.isJmixProject
+    ? await extractProjectProperties(root, modules, buildFiles, entities, views)
+    : undefined;
+
   return {
     schemaVersion: SCHEMA_VERSION,
     workspaceRoot: root,
     jmix,
+    projectProperties,
     modules,
     entities,
     attributes: javaScan.attributes,

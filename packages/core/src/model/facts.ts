@@ -3,6 +3,40 @@ import type { Provenance } from './provenance.js';
 export type RelationKind = 'MANY_TO_ONE' | 'ONE_TO_MANY' | 'ONE_TO_ONE' | 'MANY_TO_MANY';
 export type RelationFetch = 'LAZY' | 'EAGER';
 
+/** Scalar project metadata with optional `file:line` provenance. */
+export interface ProjectPropertyValue {
+  value: string;
+  provenance?: Provenance;
+}
+
+export interface ProjectRepositoryFact {
+  id: string;
+  /** Short label (`mavenCentral`, host name, or URL path). */
+  label: string;
+  url?: string;
+  provenance?: Provenance;
+}
+
+export interface JmixDependencyFact {
+  id: string;
+  /** Maven coordinate or Gradle notation (e.g. `io.jmix.flowui:jmix-flowui-starter`). */
+  coordinate: string;
+  provenance?: Provenance;
+}
+
+/** Read-only Gradle / config properties discovered during scan. */
+export interface ProjectPropertiesFact {
+  projectName: ProjectPropertyValue;
+  javaVersion?: ProjectPropertyValue;
+  locales: ProjectPropertyValue[];
+  repositories: ProjectRepositoryFact[];
+  jmixDependencies: JmixDependencyFact[];
+  /**
+   * Dominant `prefix_` stripped from entity/view tree labels (full IDs unchanged elsewhere).
+   */
+  entityViewPrefix?: string;
+}
+
 export interface EntityInstanceName {
   attributeName: string;
   kind: 'field' | 'method';

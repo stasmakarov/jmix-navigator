@@ -6,7 +6,9 @@ export interface TreeLocation {
 }
 
 export type TreeNodeKind =
+  | 'projectRoot'
   | 'section'
+  | 'property'
   | 'message'
   | 'entity'
   | 'enum'
@@ -17,7 +19,8 @@ export type TreeNodeKind =
   | 'container'
   | 'diagnostic'
   | 'enumValue'
-  | 'route';
+  | 'route'
+  | 'sourceFile';
 
 export interface TreeNodeBase {
   id: string;
@@ -26,6 +29,8 @@ export interface TreeNodeBase {
   description?: string;
   tooltip?: string;
   location?: TreeLocation;
+  /** VS Code codicon id (e.g. `database`); mapped to `ThemeIcon` in the provider. */
+  iconId?: string;
   /** VS Code `TreeItem.contextValue` for contributed menus. */
   contextValue?: string;
 }
@@ -48,11 +53,17 @@ export interface ViewTreeNode extends TreeNodeBase {
   contextValue: 'jmixView';
 }
 
+export interface ProjectRootTreeNode extends TreeNodeBase {
+  kind: 'projectRoot';
+  contextValue: 'jmixProjectRoot';
+}
+
 export type TreeNode =
   | TreeNodeBase
   | EntityTreeNode
   | EnumTreeNode
-  | ViewTreeNode;
+  | ViewTreeNode
+  | ProjectRootTreeNode;
 
 export interface TreeModel {
   roots: TreeNode[];

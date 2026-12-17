@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import { openAtLocation, type OpenAtLocationArgs } from './commands/open-at-location.js';
 import { editorLineFromOneBased } from './commands/open-at-location-utils.js';
 import { formatEntityContextMarkdown } from './context/format-entity-context.js';
+import { formatProjectPropertiesMarkdown } from './context/format-project-properties.js';
 import { shouldRescanOnSave } from './scan/rescan-extensions.js';
 import { ScanService } from './scan/scan-service.js';
 import { JmixTreeDataProvider } from './tree/jmix-tree-provider.js';
@@ -129,6 +130,20 @@ async function copyEntityContext(entityIdArg: unknown, treeItem?: unknown): Prom
   );
 }
 
+async function showProjectProperties(): Promise<void> {
+  const snap = scanService.getSnapshot();
+  if (!snap.result) {
+    void vscode.window.showWarningMessage('Jmix Navigator: scan not ready.');
+    return;
+  }
+  const md = formatProjectPropertiesMarkdown(snap.result);
+  const doc = await vscode.workspace.openTextDocument({
+    language: 'markdown',
+    content: md,
+  });
+  await vscode.window.showTextDocument(doc, { preview: true });
+}
+
 async function previewEntityContext(entityIdArg: unknown, treeItem?: unknown): Promise<void> {
   const entityId = await resolveEntityId(entityIdArg, treeItem);
   if (!entityId) {
@@ -189,6 +204,12 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(
       'jmixNavigator.previewEntityContext',
       (treeItem?: unknown) => previewEntityContext(undefined, treeItem),
+    ),
+  );
+
+  disposables.push(
+    vscode.commands.registerCommand('jmixNavigator.showProjectProperties', () =>
+      showProjectProperties(),
     ),
   );
 

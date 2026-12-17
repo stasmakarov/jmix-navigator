@@ -3,6 +3,7 @@ import type {
   EntityFact,
   EnumFact,
   EnumValueFact,
+  ProjectPropertiesFact,
   RelationFact,
   ViewDataContainerFact,
   ViewFact,
@@ -51,6 +52,8 @@ export interface ProjectFacts {
   /** Absolute filesystem path to the scanned workspace root. */
   workspaceRoot: string;
   jmix: JmixProjectInfo;
+  /** Gradle / application metadata (present when `jmix.isJmixProject`). */
+  projectProperties?: ProjectPropertiesFact;
   modules: GradleModuleInfo[];
   entities: EntityFact[];
   attributes: AttributeFact[];
