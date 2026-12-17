@@ -1,7 +1,13 @@
-import { scanProject, type ProjectScanResult } from '@jmix-navigator/core';
+import {
+  createProjectSession,
+  type ProjectIndex,
+  type ProjectScanResult,
+} from '@jmix-navigator/core';
 import * as vscode from 'vscode';
 
-export type ScanState = 'idle' | 'scanning' | 'error';
+import type { PathQueueOperation } from './path-queue.js';
+
+export type ScanState = 'idle' | 'scanning' | 'updating' | 'error';
 
 export interface ScanSnapshot {
   state: ScanState;
@@ -19,8 +25,9 @@ export class ScanService implements vscode.Disposable {
   };
 
   private readonly listeners = new Set<ScanListener>();
-  private scanGeneration = 0;
   private warnedNonJmix = false;
+  private session: ProjectIndex | undefined;
+  private mutationTail: Promise<void> = Promise.resolve();
 
   onChange(listener: ScanListener): vscode.Disposable {
     this.listeners.add(listener);
@@ -43,32 +50,86 @@ export class ScanService implements vscode.Disposable {
     this.emit();
   }
 
-  async refresh(workspaceRoot: string): Promise<void> {
-    const generation = ++this.scanGeneration;
-    this.setSnapshot({ state: 'scanning', workspaceRoot, error: undefined });
+  private enqueueMutation<T>(label: ScanState, job: () => Promise<T>): Promise<T> {
+    const run = this.mutationTail.then(async () => {
+      if (label === 'scanning') {
+        this.setSnapshot({ state: 'scanning', error: undefined });
+      } else if (label === 'updating') {
+        this.setSnapshot({ state: 'updating', error: undefined });
+      }
+      return job();
+    });
+    this.mutationTail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
 
-    try {
-      const result = await scanProject(workspaceRoot);
-      if (generation !== this.scanGeneration) {
-        return;
+  private async ensureSession(workspaceRoot: string): Promise<ProjectIndex> {
+    const root = workspaceRoot;
+    if (this.session && this.snapshot.workspaceRoot === root) {
+      return this.session;
+    }
+    this.session = await createProjectSession(root);
+    this.setSnapshot({ workspaceRoot: root });
+    return this.session;
+  }
+
+  async refresh(workspaceRoot: string): Promise<void> {
+    await this.enqueueMutation('scanning', async () => {
+      try {
+        const session = await this.ensureSession(workspaceRoot);
+        const result = await session.refresh();
+        this.setSnapshot({ state: 'idle', result, workspaceRoot, error: undefined });
+        this.maybeWarnNonJmix(result);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        this.setSnapshot({ state: 'error', error: message, workspaceRoot });
       }
-      this.setSnapshot({ state: 'idle', result, workspaceRoot });
-      if (!result.jmix.isJmixProject && !this.warnedNonJmix) {
-        this.warnedNonJmix = true;
-        void vscode.window.showInformationMessage(
-          'Jmix Navigator: no Jmix Gradle plugin detected in this workspace.',
-        );
+    });
+  }
+
+  async applyPathOperations(
+    workspaceRoot: string,
+    operations: PathQueueOperation[],
+  ): Promise<void> {
+    if (operations.length === 0) {
+      return;
+    }
+    await this.enqueueMutation('updating', async () => {
+      try {
+        const session = await this.ensureSession(workspaceRoot);
+        let result: ProjectScanResult | undefined;
+        for (const op of operations) {
+          if (op.type === 'update') {
+            result = await session.updateFile(op.path);
+          } else {
+            result = await session.removeFile(op.path);
+          }
+        }
+        if (result) {
+          this.setSnapshot({ state: 'idle', result, workspaceRoot, error: undefined });
+          this.maybeWarnNonJmix(result);
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        this.setSnapshot({ state: 'error', error: message, workspaceRoot });
       }
-    } catch (err) {
-      if (generation !== this.scanGeneration) {
-        return;
-      }
-      const message = err instanceof Error ? err.message : String(err);
-      this.setSnapshot({ state: 'error', error: message, workspaceRoot });
+    });
+  }
+
+  private maybeWarnNonJmix(result: ProjectScanResult): void {
+    if (!result.jmix.isJmixProject && !this.warnedNonJmix) {
+      this.warnedNonJmix = true;
+      void vscode.window.showInformationMessage(
+        'Jmix Navigator: no Jmix Gradle plugin detected in this workspace.',
+      );
     }
   }
 
   dispose(): void {
     this.listeners.clear();
+    this.session = undefined;
   }
 }

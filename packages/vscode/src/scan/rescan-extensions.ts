@@ -1,15 +1,16 @@
-export const RESCAN_EXTENSIONS = new Set([
+export const WATCH_EXTENSIONS = new Set([
   '.java',
   '.xml',
   '.gradle',
   '.kts',
   '.properties',
-  '.toml',
+  '.yml',
+  '.yaml',
 ]);
 
-export function shouldRescanOnSave(filePath: string): boolean {
+export function shouldWatchPath(filePath: string): boolean {
   const lower = filePath.toLowerCase();
-  for (const ext of RESCAN_EXTENSIONS) {
+  for (const ext of WATCH_EXTENSIONS) {
     if (lower.endsWith(ext)) {
       return true;
     }

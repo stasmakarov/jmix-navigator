@@ -32,7 +32,16 @@ describe('buildTreeModel', () => {
 
     const underRoot = childLabels(model, ROOT_ID);
     expect(underRoot).toEqual(
-      expect.arrayContaining(['Project Properties', 'Entities', 'Enums', 'Views', 'Diagnostics']),
+      expect.arrayContaining([
+        'Project Properties',
+        'Entities',
+        'Views',
+        'Enums',
+        'Roles',
+        'Liquibase',
+        'Messages',
+        'Menu',
+      ]),
     );
 
     const propsChildren = childLabels(model, 'section:project-properties');
@@ -91,7 +100,7 @@ describe('buildTreeModel', () => {
     expect(node?.tooltip).toContain(customer!.fqn);
   });
 
-  it('uses module tags and cross-module structure for jmix-composite-e2e', async () => {
+  it('uses module tags and diagnostics structure for jmix-composite-e2e', async () => {
     const result = await scanProject(path.join(CORE_FIXTURES, 'jmix-composite-e2e'));
     const indexes = buildProjectIndexes(result);
     expect(useModuleTags(indexes)).toBe(true);
@@ -109,9 +118,9 @@ describe('buildTreeModel', () => {
 
     const underRoot = childLabels(model, ROOT_ID);
     expect(underRoot).toContain('Diagnostics');
-    const diagChildren = model.childrenByParentId.get('section:diagnostics') ?? [];
-    expect(diagChildren.map((d) => d.label)).toEqual(
-      expect.arrayContaining(['Gaps', 'Unresolved']),
+    const diagChildren = childLabels(model, 'section:diagnostics');
+    expect(diagChildren).toEqual(
+      expect.arrayContaining(['Consistency', 'Parse & references']),
     );
   });
 
@@ -119,6 +128,7 @@ describe('buildTreeModel', () => {
     expect(resolveTreeIconId('entity', undefined)).toBe('symbol-class');
     expect(resolveTreeIconId('view', undefined)).toBe('window');
     expect(resolveTreeIconId('enum', undefined)).toBe('symbol-enum');
+    expect(resolveTreeIconId('role', undefined)).toBe('shield');
   });
 
   it('uses collapsible none for Controller and Descriptor XML leaves', async () => {
@@ -131,5 +141,13 @@ describe('buildTreeModel', () => {
 
     expect(treeCollapsibleState(controller, model)).toBe('none');
     expect(treeCollapsibleState(descriptor, model)).toBe('none');
+  });
+
+  it('builds feature mode without rescanning', async () => {
+    const result = await scanProject(path.join(CORE_FIXTURES, 'jmix-entities-mini'));
+    const typeModel = buildTreeModel(result, { mode: 'type' });
+    const featureModel = buildTreeModel(result, { mode: 'feature' });
+    expect(childLabels(featureModel, ROOT_ID)).toContain('Features (by Entity)');
+    expect(childLabels(typeModel, ROOT_ID)).toContain('Entities');
   });
 });

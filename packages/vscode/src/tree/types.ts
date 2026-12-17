@@ -20,7 +20,15 @@ export type TreeNodeKind =
   | 'diagnostic'
   | 'enumValue'
   | 'route'
-  | 'sourceFile';
+  | 'sourceFile'
+  | 'role'
+  | 'rolePolicy'
+  | 'liquibaseChangelog'
+  | 'liquibaseChangeset'
+  | 'liquibaseOperation'
+  | 'messageBundle'
+  | 'messageKey'
+  | 'menuItem';
 
 export interface TreeNodeBase {
   id: string;
@@ -53,6 +61,11 @@ export interface ViewTreeNode extends TreeNodeBase {
   contextValue: 'jmixView';
 }
 
+export interface RoleTreeNode extends TreeNodeBase {
+  kind: 'role';
+  roleId: string;
+}
+
 export interface ProjectRootTreeNode extends TreeNodeBase {
   kind: 'projectRoot';
   contextValue: 'jmixProjectRoot';
@@ -63,6 +76,7 @@ export type TreeNode =
   | EntityTreeNode
   | EnumTreeNode
   | ViewTreeNode
+  | RoleTreeNode
   | ProjectRootTreeNode;
 
 export interface TreeModel {

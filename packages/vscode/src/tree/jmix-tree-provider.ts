@@ -5,6 +5,7 @@ import type { ScanService } from '../scan/scan-service.js';
 import { buildTreeModel, indexTreeNodes } from './build-tree-model.js';
 import { resolveTreeIconId } from './node-icons.js';
 import { treeCollapsibleState } from './tree-collapsible.js';
+import type { TreeMode } from './tree-mode.js';
 import type { TreeNode } from './types.js';
 
 function emptyScanResult(): ProjectScanResult {
@@ -51,18 +52,28 @@ export class JmixTreeDataProvider
   readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
 
   private model = buildTreeModel(emptyScanResult());
-
   private nodeById = indexTreeNodes(this.model);
   private disposables: vscode.Disposable[] = [];
+  private treeMode: TreeMode = 'type';
 
-  constructor(scanService: ScanService) {
+  constructor(
+    scanService: ScanService,
+    getTreeMode: () => TreeMode,
+  ) {
+    this.treeMode = getTreeMode();
     this.disposables.push(
       scanService.onChange((snap) => {
         if (snap.result) {
-          this.model = buildTreeModel(snap.result);
-        } else if (snap.state === 'scanning') {
+          this.rebuildModel(snap.result, getTreeMode);
+        } else if (snap.state === 'scanning' || snap.state === 'updating') {
           this.model = {
-            roots: [{ id: 'scanning', kind: 'message', label: 'Scanning…' }],
+            roots: [
+              {
+                id: snap.state === 'scanning' ? 'scanning' : 'updating',
+                kind: 'message',
+                label: snap.state === 'scanning' ? 'Scanning…' : 'Updating…',
+              },
+            ],
             childrenByParentId: new Map(),
           };
         } else if (snap.state === 'error') {
@@ -81,6 +92,21 @@ export class JmixTreeDataProvider
         this._onDidChangeTreeData.fire(undefined);
       }),
     );
+  }
+
+  setTreeMode(mode: TreeMode, result: ProjectScanResult | undefined): void {
+    if (result) {
+      this.rebuildModel(result, () => mode);
+    } else {
+      this.treeMode = mode;
+    }
+    this.nodeById = indexTreeNodes(this.model);
+    this._onDidChangeTreeData.fire(undefined);
+  }
+
+  private rebuildModel(result: ProjectScanResult, getTreeMode: () => TreeMode): void {
+    this.treeMode = getTreeMode();
+    this.model = buildTreeModel(result, { mode: this.treeMode });
   }
 
   dispose(): void {
@@ -147,5 +173,4 @@ export class JmixTreeDataProvider
     }
     return undefined;
   }
-
 }
