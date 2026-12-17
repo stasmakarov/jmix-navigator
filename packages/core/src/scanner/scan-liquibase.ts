@@ -8,6 +8,7 @@ import type {
   ScanGap,
 } from '../model/index.js';
 import { readTextFileOrNull } from '../discovery/read-text.js';
+import { sortLiquibaseOperationsInPlace } from './liquibase-op-order.js';
 import { parseLiquibaseChangelogXml } from './xml/parse-liquibase.js';
 
 export interface LiquibaseScanAccum {
@@ -52,7 +53,7 @@ export async function scanLiquibase(
 
   accum.liquibaseChangelogs.sort((a, b) => a.id.localeCompare(b.id));
   accum.liquibaseChangesets.sort((a, b) => a.id.localeCompare(b.id));
-  accum.liquibaseOperations.sort((a, b) => a.id.localeCompare(b.id));
+  sortLiquibaseOperationsInPlace(accum.liquibaseOperations);
 
   return accum;
 }

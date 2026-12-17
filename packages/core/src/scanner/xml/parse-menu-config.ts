@@ -90,11 +90,11 @@ export function parseMenuConfigXml(
       }
 
       if (local === 'item') {
-        const itemId = attrs.id;
+        const itemId = attrs.id?.trim() || attrs.view?.trim() || attrs.openView?.trim();
         if (!itemId) {
           gaps.push({
             kind: 'unsupported-construct',
-            message: '<item> without id attribute',
+            message: '<item> without id, view, or openView attribute',
             path: repoRelativePath,
             provenance: { file: repoRelativePath, line, confidence: 'explicit' },
           });

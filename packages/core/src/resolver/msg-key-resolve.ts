@@ -1,7 +1,25 @@
 const FRAMEWORK_KEY_PREFIXES = ['io.jmix.', 'com.vaadin.'];
 
+const FLOWUI_BUILTIN_ROOT_PREFIXES = ['actions.', 'dialogs.', 'validation.'];
+
+const FLOWUI_BUILTIN_ROOT_KEYS = [
+  'dateFormat',
+  'dateTimeFormat',
+  'timeFormat',
+  'trueString',
+  'falseString',
+];
+
 export function isFrameworkMessageKey(resolvedKey: string): boolean {
-  return FRAMEWORK_KEY_PREFIXES.some((p) => resolvedKey.startsWith(p));
+  if (FRAMEWORK_KEY_PREFIXES.some((p) => resolvedKey.startsWith(p))) {
+    return true;
+  }
+  if (FLOWUI_BUILTIN_ROOT_PREFIXES.some((p) => resolvedKey.startsWith(p))) {
+    return true;
+  }
+  return FLOWUI_BUILTIN_ROOT_KEYS.some(
+    (root) => resolvedKey === root || resolvedKey.startsWith(`${root}.`),
+  );
 }
 
 /**
@@ -29,7 +47,8 @@ export function resolveMessageDictionaryKey(
   if (trimmed.includes('/')) {
     return { key: trimmed, dynamic: false };
   }
-  const group = (context.messagesGroup ?? context.defaultPackage).replace(/\./g, '/');
+  const rawGroup = context.messagesGroup ?? context.defaultPackage;
+  const group = rawGroup.replace(/\//g, '.');
   return { key: `${group}/${trimmed}`, dynamic: false };
 }
 

@@ -3,6 +3,8 @@ import type {
   LiquibaseChangelogFact,
   LiquibaseOperationFact,
 } from '../model/index.js';
+import { isFrameworkLiquibaseInclude } from '../scanner/liquibase-includes.js';
+import { sortLiquibaseOperationsInPlace } from '../scanner/liquibase-op-order.js';
 import { normalizeColumnName, normalizeTableName } from './table-names.js';
 
 export interface LiquibaseTableState {
@@ -40,7 +42,7 @@ export function buildLiquibaseColumnModel(
   let hasUnresolvedInclude = false;
   for (const cl of changelogs) {
     for (const inc of cl.includes) {
-      if (!inc.resolvedFile) {
+      if (!inc.resolvedFile && !isFrameworkLiquibaseInclude(inc.path)) {
         hasUnresolvedInclude = true;
       }
     }
@@ -64,7 +66,9 @@ export function buildLiquibaseColumnModel(
   };
 
   const changesetModule = new Map<string, string>();
-  for (const op of operations) {
+  const sortedOps = [...operations];
+  sortLiquibaseOperationsInPlace(sortedOps);
+  for (const op of sortedOps) {
     const cs = op.changesetFactId;
     if (!changesetModule.has(cs)) {
       changesetModule.set(cs, findModuleForChangeset(modules, op) ?? '');
@@ -96,6 +100,31 @@ export function buildLiquibaseColumnModel(
     if (op.kind === 'dropTable') {
       state.tracked = true;
       state.columns.clear();
+      continue;
+    }
+
+    if (op.kind === 'renameTable' && op.tableRename) {
+      const fromKey = tableKey(moduleId, op.tableRename.from);
+      const toKey = tableKey(moduleId, op.tableRename.to);
+      const fromState = tables.get(fromKey) ?? ensureTable(moduleId, op.tableRename.from);
+      let toState = tables.get(toKey);
+      if (!toState) {
+        toState = {
+          columns: new Set(fromState.columns),
+          tracked: fromState.tracked,
+          opaque: fromState.opaque,
+          moduleId,
+        };
+        tables.set(toKey, toState);
+      } else {
+        for (const col of fromState.columns) {
+          toState.columns.add(col);
+        }
+        toState.tracked = toState.tracked || fromState.tracked;
+        toState.opaque = toState.opaque || fromState.opaque;
+      }
+      toState.tracked = true;
+      tables.delete(fromKey);
       continue;
     }
 
