@@ -1,0 +1,5 @@
+rootProject.name = 'jmix-composite-e2e'
+
+includeBuild 'app-common'
+includeBuild 'app-admin'
+includeBuild '../../external-engine'

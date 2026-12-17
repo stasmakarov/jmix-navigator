@@ -57,11 +57,24 @@ async function classifyXmlFile(
   }
 }
 
+function isExcludedDiscoveryPath(
+  repoRelativePath: string,
+  excludeRoots: readonly string[],
+): boolean {
+  for (const root of excludeRoots) {
+    if (repoRelativePath === root || repoRelativePath.startsWith(`${root}/`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 async function walkModuleTree(
   absoluteDir: string,
   workspaceRoot: string,
   moduleRelativeDir: string,
   bucket: DiscoveredFiles,
+  excludeRoots: readonly string[],
 ): Promise<void> {
   let entries;
   try {
@@ -84,7 +97,11 @@ async function walkModuleTree(
       if (IGNORED_DIR_NAMES.has(entry.name)) {
         continue;
       }
-      await walkModuleTree(absChild, workspaceRoot, relFromModule, bucket);
+      const repoRelDir = toRepoRelativePath(absChild, workspaceRoot);
+      if (isExcludedDiscoveryPath(repoRelDir, excludeRoots)) {
+        continue;
+      }
+      await walkModuleTree(absChild, workspaceRoot, relFromModule, bucket, excludeRoots);
       continue;
     }
 
@@ -126,6 +143,7 @@ async function walkModuleTree(
 export async function discoverModuleSourceFiles(
   workspaceRoot: string,
   moduleDirectoryRepoRelative: string,
+  sourceDiscoveryExcludes: readonly string[] = [],
 ): Promise<DiscoveredFiles> {
   const moduleAbs = path.join(workspaceRoot, moduleDirectoryRepoRelative);
   const bucket: DiscoveredFiles = {
@@ -135,7 +153,7 @@ export async function discoverModuleSourceFiles(
     liquibaseFiles: [],
     messageBundles: [],
   };
-  await walkModuleTree(moduleAbs, workspaceRoot, '.', bucket);
+  await walkModuleTree(moduleAbs, workspaceRoot, '.', bucket, sourceDiscoveryExcludes);
 
   const sortPaths = (arr: string[]) => arr.sort((a, b) => a.localeCompare(b));
   sortPaths(bucket.javaFiles);

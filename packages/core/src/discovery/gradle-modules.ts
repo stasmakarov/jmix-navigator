@@ -106,6 +106,7 @@ async function registerModule(
   ctx: BuildWalkContext,
   projectPath: string,
   projectDirAbsolute: string,
+  sourceDiscoveryExcludes: string[] = [],
 ): Promise<void> {
   const directory = toRepoRelativePath(projectDirAbsolute, ctx.workspaceRoot);
   const shortName = gradleProjectPathToModuleName(projectPath);
@@ -126,6 +127,8 @@ async function registerModule(
     directory,
     buildFile,
     buildRoot: ctx.buildRootRepoRelative,
+    sourceDiscoveryExcludes:
+      sourceDiscoveryExcludes.length > 0 ? [...sourceDiscoveryExcludes] : undefined,
     discoveredFiles: {
       javaFiles: [],
       xmlResources: [],
@@ -171,8 +174,18 @@ async function discoverBuildAt(
   const includes = parseIncludeProjects(settingsText);
   const includeBuilds = parseIncludeBuilds(settingsText);
 
+  const nestedCompositeDirs: string[] = [];
+  for (const literal of includeBuilds) {
+    const resolved = path.resolve(buildRootAbsolute, literal);
+    const exists = await pathExists(resolved);
+    const inside = isPathInsideWorkspace(resolved, workspaceRoot);
+    if (exists && inside) {
+      nestedCompositeDirs.push(toRepoRelativePath(resolved, workspaceRoot));
+    }
+  }
+
   if (includes.length === 0) {
-    await registerModule(ctx, ':', buildRootAbsolute);
+    await registerModule(ctx, ':', buildRootAbsolute, nestedCompositeDirs);
   } else {
     for (const projectPath of includes) {
       const relDir = defaultProjectDirectory(projectPath);

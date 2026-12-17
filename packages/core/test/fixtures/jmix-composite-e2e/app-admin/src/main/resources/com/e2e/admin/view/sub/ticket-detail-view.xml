@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<view title="Ticket detail">
+    <data>
+        <instance id="ticketDc" class="com.e2e.common.entity.Ticket">
+            <fetchPlan extends="_instance_name"/>
+            <loader id="ticketDl"/>
+            <collection id="linesDc" property="lines"/>
+        </instance>
+    </data>
+    <layout/>
+</view>
