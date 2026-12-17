@@ -48,13 +48,13 @@ JmixHttpSecurityUtils.configureAnonymous(http);   // sets Jmix anonymous user in
 Never disable CSRF globally.
 
 ### Token-protected custom endpoints (Authorization Server or OIDC add-on)
-Docs (2.8/3.0): properties `jmix.resource-server.authenticated-url-patterns` and `jmix.resource-server.anonymous-url-patterns`, or beans implementing `AuthenticatedUrlPatternsProvider` / `AnonymousUrlPatternsProvider` (package `io.jmix.securityresourceserver.requestmatcher.urlprovider`), or `*RequestMatcherProvider` when the HTTP method matters. A 2.3.1 thread used `jmix.rest.anonymous-url-patterns` for `@RestService` endpoints and got 403 until the Authorization Server add-on was present ([en5248](https://forum.jmix.io/t/5248)); check the property name in the docs of the project's Jmix version.
+Docs (2.8/3.0): properties `jmix.resource-server.authenticated-url-patterns` and `jmix.resource-server.anonymous-url-patterns`, or beans implementing `AuthenticatedUrlPatternsProvider` / `AnonymousUrlPatternsProvider` (package `io.jmix.securityresourceserver.requestmatcher.urlprovider`), or `*RequestMatcherProvider` when the HTTP method matters. `jmix.resource-server.*` belongs to the resource server used by the Authorization Server and OIDC add-ons. `jmix.rest.anonymous-url-patterns` belongs to the generic REST API add-on (`jmix-rest`, read by `CustomRestAuthorizedUrlsProvider`); a 2.3.1 thread used it for `@RestService` endpoints and got 403 until the Authorization Server add-on was present ([en5248](https://forum.jmix.io/t/5248)). Pick the key of the add-on that actually serves the endpoint, and check the property name in the docs of the project's Jmix version.
 
 ## 2. Anonymous access to a view
 
 - By default the anonymous user may open only the login view.
 - Simplest: `@com.vaadin.flow.server.auth.AnonymousAllowed` on the view. To show it without the main menu, drop `layout = MainView.class` from `@Route` ([en4968](https://forum.jmix.io/t/4968), staff).
-- Alternative since Jmix 2.2.2 (per staff in that thread, issue #3022): give the anonymous user a UI resource role with a `@ViewPolicy` for the view, assigned in `DatabaseUserRepository#initAnonymousUser`. Anonymous has no roles by default (docs, Users).
+- Alternative since Jmix 2.2.2 (per staff in that thread, issue #3022): give the anonymous user a UI resource role with a `@ViewPolicy` for the view, assigned in `DatabaseUserRepository#initAnonymousUser` (`DatabaseUserRepository` is a class from the project template, not from the framework). Anonymous has no roles by default (docs, Users).
 
 ## 3. Triage "Denied access" / "Access denied"
 

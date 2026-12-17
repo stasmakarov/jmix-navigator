@@ -25,7 +25,8 @@ Sources: [Composite Projects](https://docs.jmix.io/jmix/studio/composite-project
 ```
 - The `@PropertySource` `name` must equal the module id.
 - `Environment.getProperty(...)` returns only the **final** value (application wins). To read the values of **all** modules use `JmixModules#getPropertyValues("jmix.ui.menu-config")` (core to application order).
-- Consequence: framework code that reads a single-valued property from `Environment` does not see the add-on's value. Example: `rest-services.xml` registered by an add-on via `module.properties` is ignored by the REST add-on (staff filed an issue; thread workaround: use `@RestService`/`@RestMethod` annotations) ([en6473](https://forum.jmix.io/t/6473)). When something declared in an add-on "does nothing", first check whether the consumer reads `Environment` or `JmixModules`.
+- Consequence: framework code that reads a single-valued property from `Environment` does not see the add-on's value. When something declared in an add-on "does nothing", first check whether the consumer reads `Environment` or `JmixModules`.
+- `rest-services.xml` registered by an add-on via `module.properties`: in older 2.x (reported on 2.5.1, issue #4417) the REST add-on read `jmix.rest.services-config` only from the application module, so the add-on's file was ignored; the thread workaround was `@RestService`/`@RestMethod` ([en6473](https://forum.jmix.io/t/6473)). In 2.8.7 and 3.0.3 `RestServicesConfiguration` reads `JmixModules#getPropertyValues("jmix.rest.services-config")`, so configs from all modules are loaded.
 
 ## 3. Add-on views and UI
 
