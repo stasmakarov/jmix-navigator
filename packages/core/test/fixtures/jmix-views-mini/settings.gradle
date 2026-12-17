@@ -1,0 +1,2 @@
+rootProject.name = 'jmix-views-mini'
+include 'core', 'dup'

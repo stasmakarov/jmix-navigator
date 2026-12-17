@@ -8,6 +8,7 @@ import type {
   EnumValueFact,
   RelationFact,
   ScanGap,
+  ViewFact,
 } from '../model/index.js';
 import { readTextFileOrNull } from '../discovery/read-text.js';
 import { extractJavaFileFacts } from './java/extract-file-facts.js';
@@ -18,6 +19,7 @@ export interface JavaScanAccum {
   relations: RelationFact[];
   enums: EnumFact[];
   enumValues: EnumValueFact[];
+  views: ViewFact[];
   gaps: ScanGap[];
 }
 
@@ -31,6 +33,7 @@ export async function scanJavaSources(
     relations: [],
     enums: [],
     enumValues: [],
+    views: [],
     gaps: [],
   };
 
@@ -54,6 +57,7 @@ export async function scanJavaSources(
       accum.relations.push(...facts.relations);
       accum.enums.push(...facts.enums);
       accum.enumValues.push(...facts.enumValues);
+      accum.views.push(...facts.views);
     }
   }
 

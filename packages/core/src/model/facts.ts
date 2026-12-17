@@ -75,24 +75,46 @@ export interface EnumValueFact {
   provenance: Provenance;
 }
 
+export type ViewDataContainerKind =
+  | 'instance'
+  | 'collection'
+  | 'instance-property'
+  | 'collection-property'
+  | 'keyValueInstance'
+  | 'keyValueCollection';
+
 export interface ViewFact {
   id: string;
   moduleId: string;
   viewId: string;
   controllerFqn?: string;
+  controllerClassName?: string;
   descriptorPath?: string;
   route?: string;
+  routeLayoutFqn?: string;
+  entityHintFqn?: string;
   controllerFile?: string;
   descriptorFile?: string;
+  /** Controller declaration (Java). */
   provenance: Provenance;
+  /** Root `<view>` element when descriptor XML is parsed. */
+  descriptorProvenance?: Provenance;
+  descriptorTitle?: string;
+  /** Synthetic descriptor-only view (no `@ViewController`). */
+  orphanDescriptor?: boolean;
 }
 
 export interface ViewDataContainerFact {
   id: string;
   viewId: string;
   containerId: string;
+  containerKind: ViewDataContainerKind;
+  entityClassFqn?: string;
   entityFqn?: string;
+  entityId?: string;
   collection: boolean;
+  property?: string;
+  fetchPlanName?: string;
   descriptorFile: string;
   provenance: Provenance;
 }

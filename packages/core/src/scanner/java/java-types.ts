@@ -1,6 +1,9 @@
 import type { CstNode } from 'java-parser';
 
 import { firstChild, sliceSource } from './cst-helpers.js';
+import { extractBalancedGenerics } from './view-generics.js';
+
+export { extractBalancedGenerics };
 
 const COLLECTION_SIMPLE_NAMES = new Set([
   'List',
@@ -40,22 +43,6 @@ export function extractCollectionElementType(javaType: string): string | undefin
   const comma = findTopLevelComma(trimmed);
   const first = comma >= 0 ? trimmed.slice(0, comma).trim() : trimmed;
   return first || undefined;
-}
-
-function extractBalancedGenerics(type: string, openIdx: number): string | undefined {
-  let depth = 0;
-  for (let i = openIdx; i < type.length; i++) {
-    const ch = type[i];
-    if (ch === '<') {
-      depth++;
-    } else if (ch === '>') {
-      depth--;
-      if (depth === 0) {
-        return type.slice(openIdx + 1, i);
-      }
-    }
-  }
-  return undefined;
 }
 
 function findTopLevelComma(type: string): number {

@@ -1,0 +1,252 @@
+import { SaxesParser } from 'saxes';
+
+import type {
+  Provenance,
+  ScanGap,
+  ViewDataContainerKind,
+} from '../../model/index.js';
+
+export const FLOWUI_VIEW_NS = 'http://jmix.io/schema/flowui/view';
+
+export interface ParsedViewDescriptor {
+  title?: string;
+  rootProvenance: Provenance;
+  containers: ParsedViewDataContainer[];
+}
+
+export interface ParsedViewDataContainer {
+  containerId: string;
+  containerKind: ViewDataContainerKind;
+  collection: boolean;
+  entityClassFqn?: string;
+  property?: string;
+  fetchPlanName?: string;
+  provenance: Provenance;
+}
+
+type ParseResult =
+  | { ok: true; descriptor: ParsedViewDescriptor }
+  | { ok: false; gaps: ScanGap[] };
+
+interface ElementFrame {
+  localName: string;
+  attrs: Record<string, string>;
+  line: number;
+  isTopLevelContainer: boolean;
+  containerIndex?: number;
+}
+
+const CONTAINER_TAGS: Record<string, ViewDataContainerKind> = {
+  instance: 'instance',
+  collection: 'collection',
+  keyValueInstance: 'keyValueInstance',
+  keyValueCollection: 'keyValueCollection',
+};
+
+export function parseViewDescriptorXml(
+  source: string,
+  repoRelativePath: string,
+): ParseResult {
+  const gaps: ScanGap[] = [];
+  let rootLine = 1;
+  let sawRoot = false;
+  let rootAccepted = false;
+  let title: string | undefined;
+  let depth = 0;
+  let inData = false;
+  let dataDepth = 0;
+  const containers: ParsedViewDataContainer[] = [];
+  const stack: ElementFrame[] = [];
+  let parseFailed = false;
+
+  const parser = new SaxesParser({ xmlns: true });
+
+  parser.on('error', (err: Error) => {
+    parseFailed = true;
+    gaps.push({
+      kind: 'parse-error',
+      message: err.message,
+      path: repoRelativePath,
+    });
+  });
+
+  parser.on(
+    'opentag',
+    (tag: { name: string; local: string; attributes: Record<string, { value: string }> }) => {
+      const line = parser.line;
+      const local = tag.local || localNameFromQName(tag.name);
+      const attrs = flattenAttributes(tag.attributes);
+
+      depth++;
+      const frame: ElementFrame = {
+        localName: local,
+        attrs,
+        line,
+        isTopLevelContainer: false,
+      };
+      stack.push(frame);
+
+      if (depth === 1) {
+        rootLine = line;
+        sawRoot = true;
+        if (local === 'view') {
+          const xmlns = attrs.xmlns;
+          if (!xmlns || xmlns === FLOWUI_VIEW_NS) {
+            rootAccepted = true;
+            title = attrs.title;
+          }
+        }
+        return;
+      }
+
+      if (!rootAccepted) {
+        return;
+      }
+
+      if (local === 'data' && depth === 2) {
+        inData = true;
+        dataDepth = depth;
+        return;
+      }
+
+      if (!inData) {
+        return;
+      }
+
+      const kind = CONTAINER_TAGS[local];
+      if (kind && depth === dataDepth + 1) {
+        const index = pushContainer(containers, kind, attrs, repoRelativePath, line);
+        frame.isTopLevelContainer = true;
+        frame.containerIndex = index;
+        return;
+      }
+
+      if ((local === 'instance' || local === 'collection') && depth > dataDepth + 1) {
+        const property = attrs.property;
+        if (property) {
+          const nestedKind: ViewDataContainerKind =
+            local === 'collection' ? 'collection-property' : 'instance-property';
+          const index = pushContainer(
+            containers,
+            nestedKind,
+            attrs,
+            repoRelativePath,
+            line,
+            property,
+          );
+          frame.isTopLevelContainer = true;
+          frame.containerIndex = index;
+        }
+        return;
+      }
+
+      if (local === 'fetchPlan' && stack.length >= 2) {
+        const parent = stack[stack.length - 2];
+        if (parent.containerIndex !== undefined) {
+          const extendsName = attrs.extends?.trim();
+          if (extendsName) {
+            containers[parent.containerIndex].fetchPlanName = extendsName;
+          }
+        }
+      }
+    },
+  );
+
+  parser.on('closetag', (name: { local: string; name: string }) => {
+    const local = name.local || localNameFromQName(name.name);
+    if (local === 'data') {
+      inData = false;
+    }
+    stack.pop();
+    depth = Math.max(0, depth - 1);
+  });
+
+  try {
+    parser.write(source).close();
+  } catch (err) {
+    parseFailed = true;
+    gaps.push({
+      kind: 'parse-error',
+      message: err instanceof Error ? err.message : String(err),
+      path: repoRelativePath,
+    });
+    return { ok: false, gaps };
+  }
+
+  if (parseFailed || gaps.some((g) => g.kind === 'parse-error')) {
+    return { ok: false, gaps };
+  }
+
+  if (!sawRoot || !rootAccepted) {
+    return {
+      ok: false,
+      gaps: [
+        {
+          kind: 'parse-error',
+          message: sawRoot
+            ? 'Root element is not a Flow UI <view> descriptor (missing or non-standard xmlns)'
+            : 'Root element is not a Flow UI <view> descriptor',
+          path: repoRelativePath,
+          provenance: { file: repoRelativePath, line: rootLine, confidence: 'explicit' },
+        },
+      ],
+    };
+  }
+
+  return {
+    ok: true,
+    descriptor: {
+      title,
+      rootProvenance: {
+        file: repoRelativePath,
+        line: rootLine,
+        confidence: 'explicit',
+      },
+      containers,
+    },
+  };
+}
+
+function pushContainer(
+  out: ParsedViewDataContainer[],
+  kind: ViewDataContainerKind,
+  attrs: Record<string, string>,
+  file: string,
+  line: number,
+  propertyOverride?: string,
+): number {
+  const containerId = attrs.id;
+  if (!containerId) {
+    return out.length;
+  }
+  const collection =
+    kind === 'collection' ||
+    kind === 'collection-property' ||
+    kind === 'keyValueCollection';
+  out.push({
+    containerId,
+    containerKind: kind,
+    collection,
+    entityClassFqn: attrs.class?.trim() || undefined,
+    property: propertyOverride ?? attrs.property?.trim(),
+    fetchPlanName: attrs.fetchPlan?.trim(),
+    provenance: { file, line, confidence: 'explicit' },
+  });
+  return out.length - 1;
+}
+
+function flattenAttributes(
+  attributes: Record<string, { value: string }>,
+): Record<string, string> {
+  const attrs: Record<string, string> = {};
+  for (const [key, val] of Object.entries(attributes)) {
+    const attrLocal = key.includes(':') ? key.split(':').pop()! : key;
+    attrs[attrLocal] = val.value;
+  }
+  return attrs;
+}
+
+function localNameFromQName(qname: string): string {
+  const idx = qname.indexOf(':');
+  return idx >= 0 ? qname.slice(idx + 1) : qname;
+}
