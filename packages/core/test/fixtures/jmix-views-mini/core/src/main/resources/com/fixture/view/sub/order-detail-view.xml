@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<view title="Order detail">
+    <data>
+        <instance id="orderDc" class="com.fixture.entity.Order">
+            <fetchPlan extends="_instance_name"/>
+            <loader id="orderDl"/>
+            <collection id="linesDc" property="lines"/>
+        </instance>
+    </data>
+    <layout/>
+</view>

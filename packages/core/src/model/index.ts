@@ -17,6 +17,7 @@ export type {
   RelationFact,
   RelationKind,
   ViewDataContainerFact,
+  ViewDataContainerKind,
   ViewFact,
 } from './facts.js';
 export type {
