@@ -21,6 +21,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
+  "dependencies": {
+    "java-parser": "^3.0.1"
+  },
   "devDependencies": {
     "vitest": "^2.1.8"
   }
