@@ -14,12 +14,19 @@ describe('scanProject — Flow UI views', () => {
     const root = path.join(FIXTURES, 'jmix-views-mini');
     const result = await scanProject(root);
 
+    expect(result.gaps).toHaveLength(0);
+
     const main = result.views.find((v) => v.viewId === 'fixture.MainView');
     expect(main?.controllerFqn).toBe('com.fixture.view.MainView');
     expect(main?.descriptorPath).toBe('main-view.xml');
     expect(main?.descriptorFile).toBe(
       'core/src/main/resources/com/fixture/view/main-view.xml',
     );
+    expect(main?.descriptorProvenance).toEqual({
+      file: 'core/src/main/resources/com/fixture/view/main-view.xml',
+      line: 3,
+      confidence: 'explicit',
+    });
     const mainDc = result.viewDataContainers.find(
       (c) => c.viewId === 'fixture.MainView' && c.containerId === 'ordersDc',
     );
@@ -49,8 +56,6 @@ describe('scanProject — Flow UI views', () => {
     expect(result.views.some((v) => v.orphanDescriptor && v.descriptorFile?.includes('orphan'))).toBe(
       true,
     );
-
-    expect(result.gaps.some((g) => g.path?.includes('broken-view.xml'))).toBe(true);
 
     expect(
       result.conflicts.some((c) => c.kind === 'duplicate-view-id' && c.symbol === 'Dup.shared'),

@@ -32,7 +32,7 @@ describe('parseViewDescriptorXml', () => {
 
   it('parses mainView root with data containers', () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<mainView xmlns="http://jmix.io/schema/flowui/view" title="Main">
+<mainView xmlns="http://jmix.io/schema/flowui/main-view" title="Main">
     <data>
         <collection id="ordersDc" class="com.fixture.entity.Order"/>
     </data>
@@ -44,6 +44,14 @@ describe('parseViewDescriptorXml', () => {
     }
     expect(result.descriptor.title).toBe('Main');
     expect(result.descriptor.containers[0]?.containerId).toBe('ordersDc');
+  });
+
+  it('accepts mainView with legacy flowui/view xmlns', () => {
+    const xml = `<mainView xmlns="http://jmix.io/schema/flowui/view" title="Legacy">
+  <data><collection id="ordersDc" class="com.fixture.entity.Order"/></data>
+</mainView>`;
+    const result = parseViewDescriptorXml(xml, 'main-view.xml');
+    expect(result.ok).toBe(true);
   });
 
   it('accepts view without xmlns', () => {

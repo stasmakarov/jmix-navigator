@@ -7,6 +7,20 @@ import type {
 } from '../../model/index.js';
 
 export const FLOWUI_VIEW_NS = 'http://jmix.io/schema/flowui/view';
+export const FLOWUI_MAIN_VIEW_NS = 'http://jmix.io/schema/flowui/main-view';
+
+function isAcceptedRootXmlns(localName: string, xmlns: string | undefined): boolean {
+  if (!xmlns) {
+    return true;
+  }
+  if (localName === 'mainView') {
+    return xmlns === FLOWUI_VIEW_NS || xmlns === FLOWUI_MAIN_VIEW_NS;
+  }
+  if (localName === 'view') {
+    return xmlns === FLOWUI_VIEW_NS;
+  }
+  return false;
+}
 
 export interface ParsedViewDescriptor {
   title?: string;
@@ -90,8 +104,7 @@ export function parseViewDescriptorXml(
         rootLine = line;
         sawRoot = true;
         if (local === 'view' || local === 'mainView') {
-          const xmlns = attrs.xmlns;
-          if (!xmlns || xmlns === FLOWUI_VIEW_NS) {
+          if (isAcceptedRootXmlns(local, attrs.xmlns)) {
             rootAccepted = true;
             title = attrs.title;
           }

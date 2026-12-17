@@ -55,4 +55,28 @@ base: 30bc5d4
 - Отмечено, справился ли `java-parser` с синтаксисом Java 21+ в этих проектах (records, pattern matching, text blocks) — это решение «оставляем парсер или меняем» перед MVP.
 
 ## Итог
-<!-- Заполняет агент: коммиты, что сделано, результаты скана трёх проектов, вывод по java-parser, и `- [ ]` для всего недоделанного или замеченного по ходу. -->
+
+**Статус:** Фаза 0 завершена (все задачи P0-1…P0-8 выполнены, PR #1–#7 в [stasmakarov/jmix-navigator](https://github.com/stasmakarov/jmix-navigator)).
+
+**Реальный прогон на `stasmakarov/ferventa` (Jmix 3.0.2, Java 21, single-module Gradle):**
+
+- Файлы: 349 Java, 85 XML (34 view-дескриптора).
+- Время сканирования: ~1.3–2.0 с (full scan), детерминированный JSON.
+- Извлечённые факты: **32 сущности** (31 JPA `@Entity`, 1 `@Embeddable`, 0 DTO, 0 `@MappedSuperclass`), **460 атрибутов**, **100 связей**, **41 enum** (140 значений), **34 Flow UI view** (все 34 связаны контроллер ↔ XML, 0 сиротских дескрипторов), **57 data containers** (все привязаны к реальным `viewId`).
+- Диагностика: **0 parse errors** на всём Java 21 и XML коде, **0 unresolved**, **0 conflicts**, **0 gaps** (после фикса `flowui/main-view` xmlns).
+
+**Что поймал реальный прогон и что починили (PR #6 и финальный PR P0-8):**
+
+- `@ViewDescriptor(path = "...")` (основная форма в Jmix 2/3) и корень `<mainView>` с `xmlns="http://jmix.io/schema/flowui/main-view"`.
+- Исключение `static`-полей из атрибутов сущности.
+- Отдельная классификация `@Embeddable` (не DTO).
+- Дедупликация подсчёта XML в CLI-сводке.
+
+**Сборка и тесты:** `packages/vscode/dist/extension.js` (~638 KiB, единственный external — `vscode`), 50+ автотестов (core + vscode), `typecheck`, `lint`, `test`, `build` зелёные.
+
+**Ограничения и вход в Фазу 1 (MVP):**
+
+- Flow UI фрагменты (`@FragmentDescriptor`) пока не моделируются (запланировано на Фазу 1).
+- Пересканирование на save сейчас полное (~1.3–2.0 с на проекте размера `ferventa`), инкрементальное обновление — в Фазу 1.
+- `domus-repo` сейчас на Jmix 2.8.x (поддержка 2.x в бэклоге; после миграции на 3.1 станет вторым тестовым проектом для composite `includeBuild`).
+- Без прямой отправки в чат Cursor (Copy / Preview в MVP; read-only MCP в Фазе 2).

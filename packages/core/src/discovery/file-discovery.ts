@@ -35,7 +35,10 @@ async function classifyXmlFile(
   try {
     const head = await readFile(absolutePath, 'utf8');
     const sample = head.slice(0, 8192);
-    if (!isView.value && /jmix\.io\/schema\/flowui\/view/.test(sample)) {
+    if (
+      !isView.value &&
+      /jmix\.io\/schema\/flowui\/(?:view|main-view)/.test(sample)
+    ) {
       isView.value = true;
     }
     if (

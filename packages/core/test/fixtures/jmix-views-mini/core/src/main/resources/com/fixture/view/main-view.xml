@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<mainView xmlns="http://jmix.io/schema/flowui/view"
+<mainView xmlns="http://jmix.io/schema/flowui/main-view"
           title="msg://mainView.title">
     <data>
         <collection id="ordersDc"
