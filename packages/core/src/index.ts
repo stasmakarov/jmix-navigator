@@ -1,5 +1,5 @@
-/** Workspace package id (placeholder until model/scanner land). */
+/** Workspace package id. */
 export const PACKAGE_NAME = '@jmix-navigator/core';
 
-/** DTO / graph schema version (placeholder). */
-export const SCHEMA_VERSION = 0;
+export * from './model/index.js';
+export * from './discovery/index.js';

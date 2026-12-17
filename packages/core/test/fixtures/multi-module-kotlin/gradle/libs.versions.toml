@@ -1,0 +1,5 @@
+[versions]
+jmix = "3.1.0"
+
+[plugins]
+jmix = { id = "io.jmix", version.ref = "jmix" }

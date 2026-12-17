@@ -1,0 +1,3 @@
+rootProject.name = 'domus-admin'
+
+include 'admin-core', 'admin-ui'

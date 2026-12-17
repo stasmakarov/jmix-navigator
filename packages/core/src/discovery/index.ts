@@ -1,0 +1,11 @@
+export { toPosixPath, toRepoRelativePath, isPathInsideWorkspace } from './paths.js';
+export { analyzeTextForJmix, detectJmixProject, collectJmixCandidateFiles } from './jmix-detector.js';
+export {
+  parseIncludeBuilds,
+  parseIncludeProjects,
+  normalizeGradleProjectPath,
+  defaultProjectDirectory,
+} from './gradle-parse.js';
+export { discoverGradleModules, type GradleDiscoveryResult } from './gradle-modules.js';
+export { discoverModuleSourceFiles, emptyDiscoveredFiles } from './file-discovery.js';
+export { scanProject } from './scan-project.js';

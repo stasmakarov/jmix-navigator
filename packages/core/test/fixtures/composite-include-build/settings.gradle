@@ -1,0 +1,6 @@
+rootProject.name = 'composite-root'
+
+includeBuild 'domus-admin'
+includeBuild '../../external-lib'
+
+include 'app'

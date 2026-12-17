@@ -1,0 +1,63 @@
+import type {
+  AttributeFact,
+  EntityFact,
+  EnumFact,
+  EnumValueFact,
+  RelationFact,
+  ViewDataContainerFact,
+  ViewFact,
+} from './facts.js';
+import type { ScanConflict, ScanGap, UnresolvedReference } from './issues.js';
+import type { Provenance } from './provenance.js';
+import type { SchemaVersion } from './schema.js';
+
+export interface JmixProjectInfo {
+  isJmixProject: boolean;
+  jmixVersion?: string;
+  /** Where Jmix was detected (plugin id, BOM, dependency, catalog, etc.). */
+  provenance: Provenance[];
+}
+
+export interface DiscoveredFiles {
+  javaFiles: string[];
+  xmlResources: string[];
+  viewXmlFiles: string[];
+  liquibaseFiles: string[];
+  messageBundles: string[];
+}
+
+export interface GradleModuleInfo {
+  id: string;
+  /** Gradle project path (`:` root, `:app`, `:core:api`, …). */
+  projectPath: string;
+  /** Short name derived from `projectPath` (used in `module:<name>` ids). */
+  name: string;
+  /** Repo-relative POSIX directory of this Gradle project. */
+  directory: string;
+  /** Repo-relative POSIX path to `build.gradle` / `build.gradle.kts` when present. */
+  buildFile?: string;
+  /** Repo-relative POSIX root of the composite build / settings tree owning this module. */
+  buildRoot: string;
+  discoveredFiles: DiscoveredFiles;
+}
+
+export interface ProjectFacts {
+  schemaVersion: SchemaVersion;
+  /** Absolute filesystem path to the scanned workspace root. */
+  workspaceRoot: string;
+  jmix: JmixProjectInfo;
+  modules: GradleModuleInfo[];
+  entities: EntityFact[];
+  attributes: AttributeFact[];
+  relations: RelationFact[];
+  enums: EnumFact[];
+  enumValues: EnumValueFact[];
+  views: ViewFact[];
+  viewDataContainers: ViewDataContainerFact[];
+  gaps: ScanGap[];
+  unresolved: UnresolvedReference[];
+  conflicts: ScanConflict[];
+}
+
+/** Alias used by discovery pipeline and host adapters. */
+export type ProjectScanResult = ProjectFacts;

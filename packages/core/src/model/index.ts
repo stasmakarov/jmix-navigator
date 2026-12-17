@@ -1,0 +1,35 @@
+export { SCHEMA_VERSION, type SchemaVersion } from './schema.js';
+export type { Provenance, ProvenanceConfidence } from './provenance.js';
+export {
+  attributeNodeId,
+  entityNodeId,
+  enumNodeId,
+  gradleProjectPathToModuleName,
+  moduleNodeId,
+  viewNodeId,
+} from './ids.js';
+export type {
+  AttributeFact,
+  EntityFact,
+  EnumFact,
+  EnumValueFact,
+  RelationFact,
+  RelationKind,
+  ViewDataContainerFact,
+  ViewFact,
+} from './facts.js';
+export type {
+  ScanConflict,
+  ScanConflictKind,
+  ScanGap,
+  ScanGapKind,
+  ScanUnresolvedKind,
+  UnresolvedReference,
+} from './issues.js';
+export type {
+  DiscoveredFiles,
+  GradleModuleInfo,
+  JmixProjectInfo,
+  ProjectFacts,
+  ProjectScanResult,
+} from './project.js';
