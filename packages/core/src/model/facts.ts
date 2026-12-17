@@ -289,6 +289,7 @@ export interface LiquibaseOperationFact {
   tableName?: string;
   columnNames?: string[];
   columnRename?: { from: string; to: string };
+  tableRename?: { from: string; to: string };
   entityId?: string;
   tableLinkConfidence?: 'explicit' | 'derived';
   provenance: Provenance;

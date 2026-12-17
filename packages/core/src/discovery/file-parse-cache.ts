@@ -13,6 +13,7 @@ import type { MessageScanAccum } from '../scanner/scan-messages.js';
 import type { JavaScanAccum } from '../scanner/scan-java-sources.js';
 import type { ViewScanAccum } from '../scanner/scan-views.js';
 import { linkViewsFromDescriptors } from '../scanner/view/link-views.js';
+import { sortLiquibaseOperationsInPlace } from '../scanner/liquibase-op-order.js';
 import { parseLiquibaseChangelogXml } from '../scanner/xml/parse-liquibase.js';
 import { parseMenuConfigXml } from '../scanner/xml/parse-menu-config.js';
 import { parseViewDescriptorXml, type ParsedViewDescriptor } from '../scanner/xml/parse-view-descriptor.js';
@@ -300,7 +301,7 @@ export function aggregateScansFromCache(
   sortById(javaScan.rolePredicatePolicies);
   liquibaseScan.liquibaseChangelogs.sort((a, b) => a.id.localeCompare(b.id));
   liquibaseScan.liquibaseChangesets.sort((a, b) => a.id.localeCompare(b.id));
-  liquibaseScan.liquibaseOperations.sort((a, b) => a.id.localeCompare(b.id));
+  sortLiquibaseOperationsInPlace(liquibaseScan.liquibaseOperations);
   messageScan.messageBundles.sort((a, b) => a.id.localeCompare(b.id));
   messageScan.messageEntries.sort((a, b) => a.id.localeCompare(b.id));
   menuScan.menus.sort((a, b) => a.id.localeCompare(b.id));

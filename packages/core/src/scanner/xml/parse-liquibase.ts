@@ -12,6 +12,7 @@ import {
   changesetNodeId,
   liquibaseOpNodeId,
 } from '../../model/index.js';
+import { sortLiquibaseOperationsInPlace } from '../liquibase-op-order.js';
 import { flattenXmlAttributes, localNameFromQName } from './saxes-common.js';
 
 export interface ParsedLiquibaseFile {
@@ -136,13 +137,24 @@ export function parseLiquibaseChangelogXml(
             columnRename = { from, to };
           }
         }
+        let tableRename: LiquibaseOperationFact['tableRename'];
+        let tableName = attrs.tableName ?? attrs.table;
+        if (local === 'renameTable') {
+          const from = attrs.oldTableName;
+          const to = attrs.newTableName;
+          if (from && to) {
+            tableRename = { from, to };
+            tableName = to;
+          }
+        }
         const op: LiquibaseOperationFact = {
           id: opFactId,
           changesetFactId: currentChangesetFactId,
           kind: mapOperationKind(local),
-          tableName: attrs.tableName ?? attrs.table,
+          tableName,
           columnNames: columnNames.length > 0 ? columnNames : undefined,
           columnRename,
+          tableRename,
           provenance: { file: repoRelativePath, line, confidence: 'explicit' },
           rawTag: local,
         };
@@ -201,7 +213,7 @@ export function parseLiquibaseChangelogXml(
   }
 
   changesets.sort((a, b) => a.id.localeCompare(b.id));
-  operations.sort((a, b) => a.id.localeCompare(b.id));
+  sortLiquibaseOperationsInPlace(operations);
 
   return { changelog, changesets, operations, gaps };
 }
