@@ -20,7 +20,8 @@
     "onCommand:jmixNavigator.copyEntityContext",
     "onCommand:jmixNavigator.previewEntityContext",
     "onCommand:jmixNavigator.showProjectProperties",
-    "onCommand:jmixNavigator.toggleTreeMode"
+    "onCommand:jmixNavigator.toggleTreeMode",
+    "onCommand:jmixNavigator.openEntityCard"
   ],
   "main": "./dist/extension.js",
   "capabilities": {
@@ -78,6 +79,11 @@
         "command": "jmixNavigator.toggleTreeModeToType",
         "title": "Jmix: Switch to Type Tree",
         "icon": "$(list-tree)"
+      },
+      {
+        "command": "jmixNavigator.openEntityCard",
+        "title": "Jmix: Open Entity Card",
+        "icon": "$(open-preview)"
       }
     ],
     "configuration": {
@@ -114,12 +120,22 @@
       ],
       "view/item/context": [
         {
+          "command": "jmixNavigator.openEntityCard",
+          "when": "view == jmixNavigator.projectTree && viewItem == jmixEntity",
+          "group": "inline@1"
+        },
+        {
           "command": "jmixNavigator.copyEntityContext",
           "when": "view == jmixNavigator.projectTree && viewItem == jmixEntity",
           "group": "jmix@1"
         },
         {
           "command": "jmixNavigator.previewEntityContext",
+          "when": "view == jmixNavigator.projectTree && viewItem == jmixEntity",
+          "group": "jmix@1"
+        },
+        {
+          "command": "jmixNavigator.openEntityCard",
           "when": "view == jmixNavigator.projectTree && viewItem == jmixEntity",
           "group": "jmix@1"
         },

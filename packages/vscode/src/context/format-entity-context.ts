@@ -1,115 +1,113 @@
-import type { EntityFact, ProjectScanResult } from '@jmix-navigator/core';
+import type { ProjectScanResult } from '@jmix-navigator/core';
 
-import { buildProjectIndexes } from '../tree/indexes.js';
+import { buildEntityCardModel } from '../entity-card/build-entity-card-model.js';
+import type {
+  EntityCardDiagnosticRow,
+  EntityCardModel,
+  EntityCardScanIssueRow,
+  ProvenanceRef,
+} from '../entity-card/types.js';
+import {
+  applyExportHygiene,
+  filterEntityCardModelForExport,
+} from './apply-context-hygiene.js';
+import { loadCursorIgnoreRules } from './cursorignore.js';
 import { formatProvenance } from './provenance-format.js';
 
-function entityKindHeading(entity: EntityFact): string {
-  if (entity.isMappedSuperclass) {
-    return 'MappedSuperclass';
-  }
-  if (entity.isEmbeddable) {
-    return 'Embeddable entity';
-  }
-  if (entity.isDtoEntity) {
-    return 'DTO entity';
-  }
-  return 'JPA entity';
+export interface FormatEntityContextOptions {
+  workspaceRoot?: string;
 }
 
-function attributeFlags(attr: {
-  isId?: boolean;
-  notNull?: boolean;
-  composition?: boolean;
-  version?: boolean;
-  transient?: boolean;
-}): string {
-  const flags: string[] = [];
-  if (attr.isId) {
-    flags.push('@Id');
+function formatProvRef(p?: ProvenanceRef): string {
+  if (!p) {
+    return '';
   }
-  if (attr.notNull) {
-    flags.push('@NotNull');
-  }
-  if (attr.composition) {
-    flags.push('@Composition');
-  }
-  if (attr.version) {
-    flags.push('@Version');
-  }
-  if (attr.transient) {
-    flags.push('@Transient');
-  }
-  return flags.length > 0 ? ` ${flags.join(' ')}` : '';
+  return formatProvenance(p);
 }
 
-function issuesForEntity(
-  result: ProjectScanResult,
-  entity: EntityFact,
-): {
-  gaps: ProjectScanResult['gaps'];
-  unresolved: ProjectScanResult['unresolved'];
-  conflicts: ProjectScanResult['conflicts'];
-} {
-  const gaps = result.gaps.filter(
-    (g) =>
-      g.path === entity.javaFile ||
-      (g.path !== undefined && g.path.includes(entity.fqn.replace(/\./g, '/'))),
-  );
-
-  const unresolved = result.unresolved.filter(
-    (u) =>
-      u.fromPath === entity.javaFile ||
-      u.symbol === entity.fqn ||
-      u.symbol === entity.entityName,
-  );
-
-  const conflicts = result.conflicts.filter((c) => c.nodeIds.includes(entity.id));
-
-  return { gaps, unresolved, conflicts };
+function kindLabel(kind: EntityCardModel['header']['kind']): string {
+  switch (kind) {
+    case 'Embeddable':
+      return 'Embeddable entity';
+    case 'DTO':
+      return 'DTO entity';
+    case 'MappedSuperclass':
+      return 'MappedSuperclass';
+    default:
+      return 'JPA entity';
+  }
 }
 
-export function formatEntityContextMarkdown(
-  result: ProjectScanResult,
-  entityId: string,
-): string {
-  const entity = result.entities.find((e) => e.id === entityId);
-  if (!entity) {
-    return `# Entity not found\n\nNo entity with id \`${entityId}\` in the current scan.\n`;
+function appendDiagnosticRows(
+  lines: string[],
+  title: string,
+  rows: EntityCardDiagnosticRow[],
+): void {
+  if (rows.length === 0) {
+    return;
   }
+  lines.push(`### ${title}`);
+  lines.push('');
+  for (const r of rows) {
+    const prov = r.provenance ? ` — ${formatProvRef(r.provenance)}` : '';
+    const rule = r.ruleId ? `**${r.ruleId}:** ` : '';
+    lines.push(`- ${rule}**${r.subject}:** ${r.message}${prov}`);
+  }
+  lines.push('');
+}
 
-  const indexes = buildProjectIndexes(result);
-  const moduleName = indexes.moduleNameById.get(entity.moduleId);
+function appendScanRows(
+  lines: string[],
+  title: string,
+  rows: EntityCardScanIssueRow[],
+): void {
+  if (rows.length === 0) {
+    return;
+  }
+  lines.push(`### ${title}`);
+  lines.push('');
+  for (const r of rows) {
+    const prov = r.provenance ? ` — ${formatProvRef(r.provenance)}` : '';
+    const sym = r.symbol ? ` (\`${r.symbol}\`)` : '';
+    lines.push(`- **${r.kind}:** ${r.message}${sym}${prov}`);
+  }
+  lines.push('');
+}
+
+export function formatEntityContextFromModel(model: EntityCardModel): string {
   const lines: string[] = [];
+  const h = model.header;
 
-  lines.push(`# ${entity.entityName || entity.fqn}`);
+  lines.push(`# ${h.displayName}`);
   lines.push('');
-  lines.push(`- **FQN:** \`${entity.fqn}\``);
-  lines.push(`- **Kind:** ${entityKindHeading(entity)}`);
-  if (moduleName) {
-    lines.push(`- **Module:** ${moduleName}`);
+  lines.push(`schemaVersion: ${model.schemaVersion}`);
+  lines.push('');
+  lines.push(`- **FQN:** \`${h.fqn}\``);
+  lines.push(`- **Kind:** ${kindLabel(h.kind)} (${h.kind})`);
+  if (h.moduleName) {
+    lines.push(`- **Module:** ${h.moduleName}`);
   }
-  if (entity.tableName) {
-    lines.push(`- **Table:** \`${entity.tableName}\``);
+  if (h.tableName) {
+    lines.push(`- **Table:** \`${h.tableName}\``);
   }
-  if (entity.superclassFqn) {
-    lines.push(`- **Superclass:** \`${entity.superclassFqn}\``);
+  if (h.superclassFqn) {
+    lines.push(`- **Superclass:** \`${h.superclassFqn}\``);
   }
-  lines.push(`- **Source:** ${formatProvenance(entity.provenance)}`);
-  if (entity.javaFile) {
-    lines.push(`- **File:** \`${entity.javaFile}\``);
-  }
+  lines.push(`- **Source:** ${formatProvRef(h.provenance)}`);
+  lines.push(`- **File:** \`${h.javaFile}\``);
   lines.push('');
 
-  lines.push('## Attributes');
+  lines.push('## Attributes & columns');
   lines.push('');
-  const attributes = indexes.attributesByEntityId.get(entity.id) ?? [];
-  if (attributes.length === 0) {
+  if (model.attributes.length === 0) {
     lines.push('_(none)_');
   } else {
-    for (const attr of attributes) {
+    for (const attr of model.attributes) {
       const col = attr.columnName ? ` column \`${attr.columnName}\`` : '';
+      const flags = attr.flags.length > 0 ? ` ${attr.flags.join(' ')}` : '';
+      const nullStr = attr.nullable ? ' nullable' : ' not-null';
       lines.push(
-        `- **${attr.name}:** \`${attr.javaType}\`${attributeFlags(attr)}${col} — ${formatProvenance(attr.provenance)}`,
+        `- **${attr.name}:** \`${attr.javaType}\`${flags}${nullStr}${col} — ${formatProvRef(attr.provenance)}`,
       );
     }
   }
@@ -117,17 +115,16 @@ export function formatEntityContextMarkdown(
 
   lines.push('## Relations');
   lines.push('');
-  const relations = indexes.relationsByEntityId.get(entity.id) ?? [];
-  if (relations.length === 0) {
+  if (model.relations.length === 0) {
     lines.push('_(none)_');
   } else {
-    for (const rel of relations) {
-      const attr = indexes.attributeById.get(rel.attributeId);
-      const name = attr?.name ?? rel.attributeId;
-      const target = rel.targetEntityFqn ?? rel.targetEntityRef ?? '?';
+    for (const rel of model.relations) {
       const extras: string[] = [rel.kind];
       if (rel.mappedBy) {
         extras.push(`mappedBy=${rel.mappedBy}`);
+      }
+      if (rel.joinColumn) {
+        extras.push(`joinColumn=${rel.joinColumn}`);
       }
       if (rel.fetch) {
         extras.push(`fetch=${rel.fetch}`);
@@ -136,73 +133,119 @@ export function formatEntityContextMarkdown(
         extras.push('composition');
       }
       lines.push(
-        `- **${name}** → \`${target}\` (${extras.join(', ')}) — ${formatProvenance(rel.provenance)}`,
+        `- **${rel.name}** → \`${rel.target}\` (${extras.join(', ')}) — ${formatProvRef(rel.provenance)}`,
       );
     }
   }
   lines.push('');
 
-  lines.push('## Views using this entity');
+  lines.push('## Roles & security policies');
   lines.push('');
-  const containers = result.viewDataContainers.filter((dc) => dc.entityId === entity.id);
-  const viewIds = [...new Set(containers.map((c) => c.viewId))];
-  const views = viewIds
-    .map((viewId) => result.views.find((v) => v.viewId === viewId))
-    .filter((v): v is NonNullable<typeof v> => v !== undefined);
-
-  if (views.length === 0) {
+  if (model.roles.length === 0) {
     lines.push('_(none)_');
   } else {
-    for (const view of views.sort((a, b) => a.viewId.localeCompare(b.viewId))) {
-      const dcs = containers.filter((c) => c.viewId === view.viewId);
-      const dcIds = dcs.map((c) => c.containerId).join(', ');
-      lines.push(`### ${view.viewId}`);
-      if (view.route) {
-        lines.push(`- **Route:** \`${view.route}\``);
-      }
-      lines.push(`- **Data containers:** ${dcIds || '—'}`);
-      if (view.controllerFile) {
+    for (const role of model.roles) {
+      lines.push(`### ${role.code} (${role.roleKind})`);
+      lines.push(`- **Role FQN:** \`${role.fqn}\``);
+      lines.push(`- **Declared at:** ${formatProvRef(role.provenance)}`);
+      for (const p of role.policies) {
         lines.push(
-          `- **Controller:** ${formatProvenance(view.provenance)} (\`${view.controllerFile}\`)`,
-        );
-      }
-      if (view.descriptorFile && view.descriptorProvenance) {
-        lines.push(
-          `- **Descriptor:** ${formatProvenance(view.descriptorProvenance)} (\`${view.descriptorFile}\`)`,
+          `- **${p.level}:** ${p.summary} — ${formatProvRef(p.provenance)}`,
         );
       }
       lines.push('');
     }
   }
 
-  const { gaps, unresolved, conflicts } = issuesForEntity(result, entity);
-  if (gaps.length > 0 || unresolved.length > 0 || conflicts.length > 0) {
-    lines.push('## Issues involving this entity');
+  lines.push('## Translations (messages)');
+  lines.push('');
+  if (model.translations.length === 0) {
+    lines.push('_(none)_');
+  } else {
+    for (const loc of model.translations) {
+      lines.push(`### Locale: ${loc.locale}`);
+      for (const entry of loc.entries) {
+        const missing = entry.missingKey ? ' _(missing key)_' : '';
+        const val = entry.value ? entry.value : '_(empty)_';
+        lines.push(
+          `- \`${entry.key}\` = ${val}${missing} — ${formatProvRef(entry.provenance)}`,
+        );
+      }
+      lines.push('');
+    }
+  }
+
+  lines.push('## Where it lives');
+  lines.push('');
+  lines.push('### Views');
+  if (model.whereItLives.views.length === 0) {
+    lines.push('_(none)_');
+  } else {
+    for (const v of model.whereItLives.views) {
+      lines.push(`- **${v.viewId}**`);
+      if (v.route) {
+        lines.push(`  - Route: \`${v.route}\``);
+      }
+      if (v.dataContainers.length > 0) {
+        lines.push(`  - Data containers: ${v.dataContainers.join(', ')}`);
+      }
+      if (v.controllerFile && v.controllerProvenance) {
+        lines.push(
+          `  - Controller: ${formatProvRef(v.controllerProvenance)} (\`${v.controllerFile}\`)`,
+        );
+      }
+      if (v.descriptorFile && v.descriptorProvenance) {
+        lines.push(
+          `  - Descriptor: ${formatProvRef(v.descriptorProvenance)} (\`${v.descriptorFile}\`)`,
+        );
+      }
+    }
+  }
+  lines.push('');
+  lines.push('### Liquibase');
+  if (model.whereItLives.liquibase.length === 0) {
+    lines.push('_(none)_');
+  } else {
+    for (const lb of model.whereItLives.liquibase) {
+      lines.push(
+        `- **${lb.changesetLabel}** ${lb.operationKind}${lb.tableName ? ` \`${lb.tableName}\`` : ''} — ${formatProvRef(lb.provenance)} (\`${lb.changelogFile}\`)`,
+      );
+    }
+  }
+  lines.push('');
+  lines.push('### Menu');
+  if (model.whereItLives.menuItems.length === 0) {
+    lines.push('_(none)_');
+  } else {
+    for (const m of model.whereItLives.menuItems) {
+      const view = m.viewId ? ` → ${m.viewId}` : '';
+      lines.push(
+        `- **${m.title}** (${m.itemId})${view} — ${formatProvRef(m.provenance)}`,
+      );
+    }
+  }
+  lines.push('');
+  lines.push(`### Java source: \`${h.javaFile}\` — ${formatProvRef(h.provenance)}`);
+  lines.push('');
+
+  const d = model.diagnostics;
+  const hasDiag =
+    d.violations.length > 0 ||
+    d.unknown.length > 0 ||
+    d.parseErrors.length > 0 ||
+    d.otherGaps.length > 0 ||
+    d.unresolved.length > 0 ||
+    d.conflicts.length > 0;
+
+  if (hasDiag) {
+    lines.push('## Diagnostics & honesty');
     lines.push('');
-    if (conflicts.length > 0) {
-      lines.push('### Conflicts');
-      for (const c of conflicts) {
-        const prov = c.provenance ? ` — ${formatProvenance(c.provenance)}` : '';
-        lines.push(`- **${c.kind}:** ${c.message} (\`${c.symbol}\`)${prov}`);
-      }
-      lines.push('');
-    }
-    if (unresolved.length > 0) {
-      lines.push('### Unresolved');
-      for (const u of unresolved) {
-        const prov = u.provenance ? ` — ${formatProvenance(u.provenance)}` : '';
-        lines.push(`- ${u.message}${u.symbol ? ` (\`${u.symbol}\`)` : ''}${prov}`);
-      }
-      lines.push('');
-    }
-    if (gaps.length > 0) {
-      lines.push('### Gaps');
-      for (const g of gaps) {
-        const prov = g.provenance ? ` — ${formatProvenance(g.provenance)}` : '';
-        lines.push(`- **${g.kind}:** ${g.message}${prov}`);
-      }
-      lines.push('');
-    }
+    appendDiagnosticRows(lines, 'Consistency violations', d.violations);
+    appendDiagnosticRows(lines, 'Unknown / unverified', d.unknown);
+    appendScanRows(lines, 'Scan gaps (parse errors)', d.parseErrors);
+    appendScanRows(lines, 'Scan gaps (other)', d.otherGaps);
+    appendScanRows(lines, 'Unresolved references', d.unresolved);
+    appendScanRows(lines, 'Conflicts', d.conflicts);
   }
 
   lines.push('---');
@@ -211,4 +254,33 @@ export function formatEntityContextMarkdown(
   );
 
   return lines.join('\n');
+}
+
+export function formatEntityContextMarkdown(
+  result: ProjectScanResult,
+  entityId: string,
+  options?: FormatEntityContextOptions,
+): string {
+  const built = buildEntityCardModel(result, entityId);
+  if (!built) {
+    return `# Entity not found\n\nNo entity with id \`${entityId}\` in the current scan.\n`;
+  }
+
+  let model = built;
+  let excludedPathCount = 0;
+
+  if (options?.workspaceRoot) {
+    const rules = loadCursorIgnoreRules(options.workspaceRoot);
+    if (rules) {
+      const filtered = filterEntityCardModelForExport(model, rules);
+      model = filtered.model;
+      excludedPathCount = filtered.excludedPathCount;
+    }
+  }
+
+  let md = formatEntityContextFromModel(model);
+  if (excludedPathCount > 0) {
+    md += `\n\n_Excluded ${excludedPathCount} file(s) by .cursorignore._\n`;
+  }
+  return applyExportHygiene(md);
 }

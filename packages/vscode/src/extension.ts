@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 
 import { openAtLocation, type OpenAtLocationArgs } from './commands/open-at-location.js';
 import { editorLineFromOneBased } from './commands/open-at-location-utils.js';
+import { EntityCardPanelManager } from './entity-card/entity-card-panel-manager.js';
 import { formatEntityContextMarkdown } from './context/format-entity-context.js';
 import { formatProjectPropertiesMarkdown } from './context/format-project-properties.js';
 import { ProjectWatcher } from './scan/project-watcher.js';
@@ -21,7 +22,13 @@ const scanService = new ScanService();
 let treeProvider: JmixTreeDataProvider | undefined;
 let statusBarItem: vscode.StatusBarItem | undefined;
 let projectWatcher: ProjectWatcher | undefined;
+let entityCardManager: EntityCardPanelManager | undefined;
 let disposables: vscode.Disposable[] = [];
+
+function contextFormatOptions(): { workspaceRoot?: string } {
+  const root = getWorkspaceRootPath();
+  return root ? { workspaceRoot: root } : {};
+}
 
 function readTreeMode(): TreeMode {
   const raw = vscode.workspace.getConfiguration().get<string>(TREE_MODE_CONFIG);
@@ -155,7 +162,7 @@ async function copyEntityContext(entityIdArg: unknown, treeItem?: unknown): Prom
   if (!snap.result) {
     return;
   }
-  const md = formatEntityContextMarkdown(snap.result, entityId);
+  const md = formatEntityContextMarkdown(snap.result, entityId, contextFormatOptions());
   await vscode.env.clipboard.writeText(md);
   const ent = snap.result.entities.find((e) => e.id === entityId);
   void vscode.window.showInformationMessage(
@@ -186,7 +193,7 @@ async function previewEntityContext(entityIdArg: unknown, treeItem?: unknown): P
   if (!snap.result) {
     return;
   }
-  const md = formatEntityContextMarkdown(snap.result, entityId);
+  const md = formatEntityContextMarkdown(snap.result, entityId, contextFormatOptions());
   const doc = await vscode.workspace.openTextDocument({
     language: 'markdown',
     content: md,
@@ -194,12 +201,30 @@ async function previewEntityContext(entityIdArg: unknown, treeItem?: unknown): P
   await vscode.window.showTextDocument(doc, { preview: true });
 }
 
+async function openEntityCard(entityIdArg: unknown, treeItem?: unknown): Promise<void> {
+  const entityId = await resolveEntityId(entityIdArg, treeItem);
+  if (!entityId) {
+    return;
+  }
+  const snap = scanService.getSnapshot();
+  if (!snap.result) {
+    void vscode.window.showWarningMessage('Jmix Navigator: scan not ready.');
+    return;
+  }
+  entityCardManager?.reveal(entityId);
+}
+
 export function activate(context: vscode.ExtensionContext): void {
   const initialMode = readTreeMode();
   void syncTreeModeContext(initialMode);
 
   treeProvider = new JmixTreeDataProvider(scanService, readTreeMode);
-  disposables.push(treeProvider, scanService);
+  entityCardManager = new EntityCardPanelManager(
+    context.extensionUri,
+    scanService,
+    getWorkspaceRootPath,
+  );
+  disposables.push(treeProvider, scanService, entityCardManager);
 
   disposables.push(
     vscode.window.registerTreeDataProvider(TREE_VIEW_ID, treeProvider),
@@ -265,6 +290,12 @@ export function activate(context: vscode.ExtensionContext): void {
     ),
   );
 
+  disposables.push(
+    vscode.commands.registerCommand('jmixNavigator.openEntityCard', (treeItem?: unknown) =>
+      openEntityCard(undefined, treeItem),
+    ),
+  );
+
   void runRefresh();
 
   for (const d of disposables) {
@@ -280,6 +311,7 @@ export function deactivate(): void {
   }
   disposables = [];
   treeProvider = undefined;
+  entityCardManager = undefined;
   statusBarItem = undefined;
 }
 
