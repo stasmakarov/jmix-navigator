@@ -4,6 +4,7 @@ export type ScanGapKind =
   | 'include-build-external'
   | 'include-build-missing'
   | 'unreadable-file'
+  | 'parse-error'
   | 'unsupported-construct'
   | 'skipped-path';
 

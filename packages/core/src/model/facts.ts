@@ -1,14 +1,29 @@
 import type { Provenance } from './provenance.js';
 
 export type RelationKind = 'MANY_TO_ONE' | 'ONE_TO_MANY' | 'ONE_TO_ONE' | 'MANY_TO_MANY';
+export type RelationFetch = 'LAZY' | 'EAGER';
+
+export interface EntityInstanceName {
+  attributeName: string;
+  kind: 'field' | 'method';
+  provenance: Provenance;
+}
 
 export interface EntityFact {
   id: string;
   moduleId: string;
+  package: string;
   fqn: string;
-  entityName?: string;
+  entityName: string;
   javaFile: string;
   provenance: Provenance;
+  tableName?: string;
+  superclassRef?: string;
+  superclassFqn?: string;
+  isMappedSuperclass: boolean;
+  /** `@JmixEntity` without Jakarta `@Entity` (non-JPA DTO entity). */
+  isDtoEntity: boolean;
+  instanceName?: EntityInstanceName;
 }
 
 export interface AttributeFact {
@@ -19,6 +34,14 @@ export interface AttributeFact {
   javaType: string;
   columnName?: string;
   provenance: Provenance;
+  isId?: boolean;
+  jmixGeneratedValue?: boolean;
+  notNull?: boolean;
+  version?: boolean;
+  deletedBy?: boolean;
+  composition?: boolean;
+  transient?: boolean;
+  embedded?: boolean;
 }
 
 export interface RelationFact {
@@ -26,8 +49,10 @@ export interface RelationFact {
   entityId: string;
   attributeId: string;
   kind: RelationKind;
+  targetEntityRef?: string;
   targetEntityFqn?: string;
   mappedBy?: string;
+  fetch?: RelationFetch;
   composition?: boolean;
   provenance: Provenance;
 }

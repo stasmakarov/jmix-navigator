@@ -10,6 +10,7 @@ export {
 } from './ids.js';
 export type {
   AttributeFact,
+  EntityInstanceName,
   EntityFact,
   EnumFact,
   EnumValueFact,
