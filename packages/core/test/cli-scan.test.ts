@@ -56,7 +56,7 @@ describe('formatScanSummary', () => {
     expect(summary).toContain('Gradle modules:');
     expect(summary).toContain('app-admin-root');
     expect(summary).toContain('Entities: 8 (JPA: 6, DTO: 1, Embeddable: 0, MappedSuperclass: 1)');
-    expect(summary).toContain('Diagnostics:');
+    expect(summary).toContain('Consistency diagnostics:');
     expect(summary).toContain('Gaps:');
     expect(summary).toMatch(/\[include-build-missing\]/);
     expect(summary).toMatch(/\[parse-error\]/);

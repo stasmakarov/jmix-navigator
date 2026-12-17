@@ -23,7 +23,7 @@ import type {
   ViewDataContainerFact,
   ViewFact,
 } from './facts.js';
-import type { ScanConflict, ScanGap, UnresolvedReference } from './issues.js';
+import type { DiagnosticFinding, ScanConflict, ScanGap, UnresolvedReference } from './issues.js';
 import type { Provenance } from './provenance.js';
 import type { SchemaVersion } from './schema.js';
 
@@ -96,6 +96,7 @@ export interface ProjectFacts {
   gaps: ScanGap[];
   unresolved: UnresolvedReference[];
   conflicts: ScanConflict[];
+  diagnostics: DiagnosticFinding[];
 }
 
 /** Alias used by discovery pipeline and host adapters. */

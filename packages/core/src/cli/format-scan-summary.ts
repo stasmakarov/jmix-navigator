@@ -1,5 +1,10 @@
 import type { ProjectScanResult } from '../model/index.js';
-import type { ScanConflict, ScanGap, UnresolvedReference } from '../model/issues.js';
+import type {
+  DiagnosticFinding,
+  ScanConflict,
+  ScanGap,
+  UnresolvedReference,
+} from '../model/issues.js';
 import type { Provenance } from '../model/provenance.js';
 
 const ISSUE_LINE_CAP = 20;
@@ -54,15 +59,22 @@ export function formatScanSummary(result: ProjectScanResult, durationMs: number)
   lines.push(`  Menu: ${result.menus.length} configs, ${result.menuItems.length} items`);
   lines.push('');
 
-  lines.push('Diagnostics:');
+  const violations = result.diagnostics.filter((d) => d.status === 'violation');
+  const diagUnknown = result.diagnostics.filter((d) => d.status === 'unknown');
+
+  lines.push('Scan issues:');
   lines.push(`  Gaps: ${result.gaps.length}`);
   lines.push(`  Unresolved: ${result.unresolved.length}`);
   lines.push(`  Conflicts: ${result.conflicts.length}`);
+  lines.push('');
+  lines.push('Consistency diagnostics:');
+  lines.push(`  Total: ${result.diagnostics.length} (violations: ${violations.length}, unknown: ${diagUnknown.length})`);
   lines.push('');
 
   appendIssueSection(lines, 'Gaps', result.gaps, formatGapLine);
   appendIssueSection(lines, 'Unresolved', result.unresolved, formatUnresolvedLine);
   appendIssueSection(lines, 'Conflicts', result.conflicts, formatConflictLine);
+  appendIssueSection(lines, 'Diagnostics (violations)', violations, formatDiagnosticLine);
 
   return lines.join('\n').replace(/\n+$/, '') + '\n';
 }
@@ -110,4 +122,8 @@ function formatUnresolvedLine(ref: UnresolvedReference): string {
 
 function formatConflictLine(conflict: ScanConflict): string {
   return `[${conflict.kind}] ${conflict.message}${formatProvenanceSuffix(conflict.provenance)}`;
+}
+
+function formatDiagnosticLine(finding: DiagnosticFinding): string {
+  return `[${finding.severity}] ${finding.ruleId}: ${finding.message}${formatProvenanceSuffix(finding.provenance)}`;
 }

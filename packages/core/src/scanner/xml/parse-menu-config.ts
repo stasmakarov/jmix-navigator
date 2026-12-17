@@ -3,6 +3,7 @@ import { SaxesParser } from 'saxes';
 import type { MenuFact, MenuItemFact, ScanGap } from '../../model/index.js';
 import { menuConfigNodeId, menuItemNodeId } from '../../model/index.js';
 import { flattenXmlAttributes, localNameFromQName } from './saxes-common.js';
+import { parseMsgKey } from './msg-key.js';
 
 export interface ParsedMenuConfig {
   menu?: MenuFact;
@@ -144,15 +145,4 @@ export function parseMenuConfigXml(
 
   items.sort((a, b) => a.id.localeCompare(b.id));
   return { menu, items, gaps };
-}
-
-function parseMsgKey(title: string | undefined): string | undefined {
-  if (!title) {
-    return undefined;
-  }
-  const t = title.trim();
-  if (!t.startsWith('msg://')) {
-    return undefined;
-  }
-  return t.slice('msg://'.length);
 }

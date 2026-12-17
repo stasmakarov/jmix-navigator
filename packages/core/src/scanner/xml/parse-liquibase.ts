@@ -122,10 +122,18 @@ export function parseLiquibaseChangelogXml(
         const opIndex = operations.filter((o) => o.changesetFactId === currentChangesetFactId).length;
         opFactId = liquibaseOpNodeId(currentChangesetFactId, opIndex);
         const columnNames: string[] = [];
-        if (local === 'dropColumn' || local === 'renameColumn' || local === 'modifyDataType') {
+        let columnRename: LiquibaseOperationFact['columnRename'];
+        if (local === 'dropColumn' || local === 'modifyDataType') {
           const col = attrs.columnName ?? attrs.newColumnName;
           if (col) {
             columnNames.push(col);
+          }
+        }
+        if (local === 'renameColumn') {
+          const from = attrs.oldColumnName ?? attrs.columnName;
+          const to = attrs.newColumnName;
+          if (from && to) {
+            columnRename = { from, to };
           }
         }
         const op: LiquibaseOperationFact = {
@@ -134,6 +142,7 @@ export function parseLiquibaseChangelogXml(
           kind: mapOperationKind(local),
           tableName: attrs.tableName ?? attrs.table,
           columnNames: columnNames.length > 0 ? columnNames : undefined,
+          columnRename,
           provenance: { file: repoRelativePath, line, confidence: 'explicit' },
           rawTag: local,
         };

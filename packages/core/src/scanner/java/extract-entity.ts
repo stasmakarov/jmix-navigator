@@ -314,13 +314,15 @@ function buildAttribute(
   javaFile: string,
 ): AttributeFact {
   const columnAnn = hasAnnotation(annotations, 'Column');
+  const joinAnn = hasAnnotation(annotations, 'JoinColumn');
+  const explicitColumn = columnAnn?.members.get('name') ?? joinAnn?.members.get('name');
   const attr: AttributeFact = {
     id: attributeNodeId(entity.fqn, name),
     entityId: entity.id,
     entityFqn: entity.fqn,
     name,
     javaType,
-    columnName: columnAnn?.members.get('name'),
+    columnName: explicitColumn,
     provenance: provenanceFromNode(nameToken as never, javaFile),
   };
   if (hasAnnotation(annotations, 'Id')) {
