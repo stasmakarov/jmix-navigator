@@ -35,6 +35,45 @@ public class XDto { }
     expect(dto.entities[0].isDtoEntity).toBe(true);
   });
 
+  it('classifies @JmixEntity @Embeddable as embeddable, not DTO', () => {
+    const embeddable = extractJavaFileFacts(
+      `
+package com.fix;
+import io.jmix.core.metamodel.annotation.JmixEntity;
+import jakarta.persistence.Embeddable;
+@JmixEntity
+@Embeddable
+public class Address {
+  private String city;
+}
+`,
+      'Address.java',
+      MODULE,
+    );
+    expect(embeddable.entities[0].isEmbeddable).toBe(true);
+    expect(embeddable.entities[0].isDtoEntity).toBe(false);
+    expect(embeddable.attributes.some((a) => a.name === 'city')).toBe(true);
+  });
+
+  it('does not emit static or static final fields as attributes', () => {
+    const src = `
+package com.fix;
+import io.jmix.core.metamodel.annotation.JmixEntity;
+import jakarta.persistence.Entity;
+@JmixEntity @Entity
+public class Order {
+  private static final long serialVersionUID = 1L;
+  public static final String DEFAULT_CODE = "NEW";
+  private String number;
+}
+`;
+    const result = extractJavaFileFacts(src, 'Order.java', MODULE);
+    const names = result.attributes.map((a) => a.name);
+    expect(names).toContain('number');
+    expect(names).not.toContain('serialVersionUID');
+    expect(names).not.toContain('DEFAULT_CODE');
+  });
+
   it('extracts relations, fetch, mappedBy, and collection element types', () => {
     const src = `
 package com.fix;

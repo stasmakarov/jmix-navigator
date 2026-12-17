@@ -73,7 +73,9 @@ export function extractViewFromClassDeclaration(
 
   const descriptorAnn = hasAnnotation(classAnnotations, 'ViewDescriptor');
   const descriptorPath =
-    descriptorAnn?.members.get('value') ?? descriptorAnn?.members.get('id');
+    descriptorAnn?.members.get('value') ??
+    descriptorAnn?.members.get('path') ??
+    descriptorAnn?.members.get('id');
 
   const routeAnn = hasAnnotation(classAnnotations, 'Route');
   const route = routeAnn?.members.get('value');

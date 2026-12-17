@@ -34,6 +34,25 @@ public class OrderListView extends StandardListView<Order> {
     expect(view.provenance.line).toBeGreaterThan(0);
   });
 
+  it('reads @ViewDescriptor(path = "...")', () => {
+    const source = `
+package com.fixture.view;
+import io.jmix.flowui.view.ViewController;
+import io.jmix.flowui.view.ViewDescriptor;
+
+@ViewController("fixture.MainView")
+@ViewDescriptor(path = "main-view.xml")
+public class MainView {}
+`;
+    const facts = extractJavaFileFacts(
+      source,
+      'src/main/java/com/fixture/view/MainView.java',
+      MODULE,
+    );
+    expect(facts.views[0]?.descriptorPath).toBe('main-view.xml');
+    expect(facts.views[0]?.viewId).toBe('fixture.MainView');
+  });
+
   it('supports @ViewDescriptor with subdirectory path', () => {
     const source = `
 package com.acme.view;

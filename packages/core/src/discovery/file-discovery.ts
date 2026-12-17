@@ -46,6 +46,13 @@ async function classifyXmlFile(
       isView.value = true;
     }
     if (
+      !isView.value &&
+      /<mainView[\s>]/i.test(sample) &&
+      !/<databaseChangeLog[\s>]/i.test(sample)
+    ) {
+      isView.value = true;
+    }
+    if (
       !isLiquibase.value &&
       (/<databaseChangeLog[\s>]/i.test(sample) ||
         /xmlns[^>]*liquibase/i.test(sample))

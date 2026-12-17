@@ -196,3 +196,16 @@ export function isJakartaEntity(ann: ParsedAnnotation): boolean {
     (ann.qualifiedName.includes('persistence') || ann.qualifiedName.includes('javax'))
   );
 }
+
+export function isJakartaEmbeddable(ann: ParsedAnnotation): boolean {
+  if (ann.simpleName !== 'Embeddable') {
+    return false;
+  }
+  if (!ann.qualifiedName.includes('.')) {
+    return true;
+  }
+  return (
+    ann.qualifiedName.endsWith('.Embeddable') &&
+    (ann.qualifiedName.includes('persistence') || ann.qualifiedName.includes('javax'))
+  );
+}

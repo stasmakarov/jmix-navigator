@@ -19,19 +19,24 @@ export function formatScanSummary(result: ProjectScanResult, durationMs: number)
   lines.push('Gradle modules:');
   for (const mod of result.modules) {
     const javaCount = mod.discoveredFiles.javaFiles.length;
-    const xmlCount =
-      mod.discoveredFiles.xmlResources.length + mod.discoveredFiles.viewXmlFiles.length;
-    lines.push(`  - ${mod.name} (${mod.directory}) — Java: ${javaCount}, XML: ${xmlCount}`);
+    const xmlCount = mod.discoveredFiles.xmlResources.length;
+    const viewXmlCount = mod.discoveredFiles.viewXmlFiles.length;
+    lines.push(
+      `  - ${mod.name} (${mod.directory}) — Java: ${javaCount}, XML: ${xmlCount} (view descriptors: ${viewXmlCount})`,
+    );
   }
   lines.push('');
 
-  const jpaEntities = result.entities.filter((e) => !e.isDtoEntity && !e.isMappedSuperclass);
+  const jpaEntities = result.entities.filter(
+    (e) => !e.isDtoEntity && !e.isMappedSuperclass && !e.isEmbeddable,
+  );
   const dtoEntities = result.entities.filter((e) => e.isDtoEntity);
   const mappedSuperclasses = result.entities.filter((e) => e.isMappedSuperclass);
+  const embeddables = result.entities.filter((e) => e.isEmbeddable);
 
   lines.push('Facts:');
   lines.push(
-    `  Entities: ${result.entities.length} (JPA: ${jpaEntities.length}, DTO: ${dtoEntities.length}, MappedSuperclass: ${mappedSuperclasses.length})`,
+    `  Entities: ${result.entities.length} (JPA: ${jpaEntities.length}, DTO: ${dtoEntities.length}, Embeddable: ${embeddables.length}, MappedSuperclass: ${mappedSuperclasses.length})`,
   );
   lines.push(`  Attributes: ${result.attributes.length}`);
   lines.push(`  Relations: ${result.relations.length}`);

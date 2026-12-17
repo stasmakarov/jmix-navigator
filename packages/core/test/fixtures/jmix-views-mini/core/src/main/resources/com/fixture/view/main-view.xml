@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mainView xmlns="http://jmix.io/schema/flowui/view"
+          title="msg://mainView.title">
+    <data>
+        <collection id="ordersDc"
+                    class="com.fixture.entity.Order">
+            <fetchPlan extends="_base"/>
+        </collection>
+    </data>
+    <appLayout/>
+</mainView>

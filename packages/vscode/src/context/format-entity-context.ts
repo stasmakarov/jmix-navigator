@@ -7,6 +7,9 @@ function entityKindHeading(entity: EntityFact): string {
   if (entity.isMappedSuperclass) {
     return 'MappedSuperclass';
   }
+  if (entity.isEmbeddable) {
+    return 'Embeddable entity';
+  }
   if (entity.isDtoEntity) {
     return 'DTO entity';
   }

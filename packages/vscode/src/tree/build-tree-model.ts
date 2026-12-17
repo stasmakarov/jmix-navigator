@@ -34,6 +34,9 @@ function entityKindLabel(entity: EntityFact): string {
   if (entity.isMappedSuperclass) {
     return 'MappedSuperclass';
   }
+  if (entity.isEmbeddable) {
+    return 'Embeddable';
+  }
   if (entity.isDtoEntity) {
     return 'DTO';
   }

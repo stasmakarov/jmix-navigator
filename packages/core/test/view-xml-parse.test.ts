@@ -30,6 +30,22 @@ describe('parseViewDescriptorXml', () => {
     expect(c.provenance.line).toBeGreaterThan(3);
   });
 
+  it('parses mainView root with data containers', () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<mainView xmlns="http://jmix.io/schema/flowui/view" title="Main">
+    <data>
+        <collection id="ordersDc" class="com.fixture.entity.Order"/>
+    </data>
+</mainView>`;
+    const result = parseViewDescriptorXml(xml, 'com/fixture/view/main-view.xml');
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      return;
+    }
+    expect(result.descriptor.title).toBe('Main');
+    expect(result.descriptor.containers[0]?.containerId).toBe('ordersDc');
+  });
+
   it('accepts view without xmlns', () => {
     const xml = `<view title="No ns">
   <data><instance id="xDc" class="com.foo.Bar"/></data>
