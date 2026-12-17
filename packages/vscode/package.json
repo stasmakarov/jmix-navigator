@@ -1,0 +1,33 @@
+{
+  "name": "jmix-navigator",
+  "displayName": "Jmix Navigator",
+  "description": "Project tree and facts for Jmix 3.x in VS Code / Cursor",
+  "version": "0.0.1",
+  "private": true,
+  "publisher": "stasmakarov",
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {},
+  "dependencies": {
+    "@jmix-navigator/core": "*"
+  },
+  "scripts": {
+    "build": "node ./scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "vscode:prepublish": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/vscode": "^1.85.0",
+    "esbuild": "^0.24.0"
+  }
+}

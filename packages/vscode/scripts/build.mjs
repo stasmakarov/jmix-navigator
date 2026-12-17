@@ -1,0 +1,21 @@
+import * as esbuild from 'esbuild';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const packageRoot = path.resolve(__dirname, '..');
+const outdir = path.join(packageRoot, 'dist');
+
+await mkdir(outdir, { recursive: true });
+
+await esbuild.build({
+  entryPoints: [path.join(packageRoot, 'src/extension.ts')],
+  bundle: true,
+  outfile: path.join(outdir, 'extension.js'),
+  external: ['vscode'],
+  format: 'cjs',
+  platform: 'node',
+  sourcemap: true,
+  target: 'node20',
+});

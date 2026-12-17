@@ -4,6 +4,8 @@ out/
 *.vsix
 .vscode-test/
 coverage/
+*.tsbuildinfo
+.eslintcache
 .jmix-navigator/cache/
 .DS_Store
 

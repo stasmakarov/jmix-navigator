@@ -1,0 +1,26 @@
+{
+  "name": "jmix-navigator",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Jmix Navigator — monorepo (core + VS Code extension)",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "typecheck": "npm run build -w @jmix-navigator/core && npm run typecheck --workspaces --if-present",
+    "test": "npm run test -w @jmix-navigator/core",
+    "build": "npm run build -w @jmix-navigator/core && npm run build -w jmix-navigator",
+    "lint": "eslint packages/core packages/vscode"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "eslint": "^9.17.0",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.2"
+  }
+}
