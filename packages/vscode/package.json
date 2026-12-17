@@ -13,21 +13,97 @@
     "Other"
   ],
   "activationEvents": [
-    "onStartupFinished"
+    "workspaceContains:**/build.gradle",
+    "workspaceContains:**/build.gradle.kts",
+    "onView:jmixNavigator.projectTree",
+    "onCommand:jmixNavigator.refresh",
+    "onCommand:jmixNavigator.copyEntityContext",
+    "onCommand:jmixNavigator.previewEntityContext"
   ],
   "main": "./dist/extension.js",
-  "contributes": {},
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "jmixNavigator",
+          "title": "Jmix",
+          "icon": "media/jmix.svg"
+        }
+      ]
+    },
+    "views": {
+      "jmixNavigator": [
+        {
+          "id": "jmixNavigator.projectTree",
+          "name": "Jmix"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "jmixNavigator.refresh",
+        "title": "Jmix: Refresh",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "jmixNavigator.openAtLocation",
+        "title": "Jmix: Open Location"
+      },
+      {
+        "command": "jmixNavigator.copyEntityContext",
+        "title": "Jmix: Copy entity context"
+      },
+      {
+        "command": "jmixNavigator.previewEntityContext",
+        "title": "Jmix: Preview entity context"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "jmixNavigator.refresh",
+          "when": "view == jmixNavigator.projectTree",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "jmixNavigator.copyEntityContext",
+          "when": "view == jmixNavigator.projectTree && viewItem == jmixEntity",
+          "group": "jmix@1"
+        },
+        {
+          "command": "jmixNavigator.previewEntityContext",
+          "when": "view == jmixNavigator.projectTree && viewItem == jmixEntity",
+          "group": "jmix@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "jmixNavigator.openAtLocation",
+          "when": "false"
+        }
+      ]
+    }
+  },
   "dependencies": {
     "@jmix-navigator/core": "*"
   },
   "scripts": {
     "build": "node ./scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
     "vscode:prepublish": "npm run build"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
     "@types/vscode": "^1.85.0",
-    "esbuild": "^0.24.0"
+    "esbuild": "^0.24.0",
+    "vitest": "^2.1.8"
   }
 }

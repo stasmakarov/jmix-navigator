@@ -1,0 +1,133 @@
+import { SCHEMA_VERSION, type ProjectScanResult } from '@jmix-navigator/core';
+import * as vscode from 'vscode';
+
+import type { ScanService } from '../scan/scan-service.js';
+import { buildTreeModel, indexTreeNodes } from './build-tree-model.js';
+import type { TreeNode } from './types.js';
+
+function emptyScanResult(): ProjectScanResult {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    workspaceRoot: '',
+    jmix: { isJmixProject: false, provenance: [] },
+    modules: [],
+    entities: [],
+    attributes: [],
+    relations: [],
+    enums: [],
+    enumValues: [],
+    views: [],
+    viewDataContainers: [],
+    gaps: [],
+    unresolved: [],
+    conflicts: [],
+  };
+}
+
+const OPEN_CMD = 'jmixNavigator.openAtLocation';
+
+export class JmixTreeDataProvider
+  implements vscode.TreeDataProvider<TreeNode>, vscode.Disposable
+{
+  private readonly _onDidChangeTreeData = new vscode.EventEmitter<TreeNode | undefined>();
+  readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
+
+  private model = buildTreeModel(emptyScanResult());
+
+  private nodeById = indexTreeNodes(this.model);
+  private disposables: vscode.Disposable[] = [];
+
+  constructor(scanService: ScanService) {
+    this.disposables.push(
+      scanService.onChange((snap) => {
+        if (snap.result) {
+          this.model = buildTreeModel(snap.result);
+        } else if (snap.state === 'scanning') {
+          this.model = {
+            roots: [{ id: 'scanning', kind: 'message', label: 'Scanning…' }],
+            childrenByParentId: new Map(),
+          };
+        } else if (snap.state === 'error') {
+          this.model = {
+            roots: [
+              {
+                id: 'scan-error',
+                kind: 'message',
+                label: `Scan failed: ${snap.error ?? 'unknown error'}`,
+              },
+            ],
+            childrenByParentId: new Map(),
+          };
+        }
+        this.nodeById = indexTreeNodes(this.model);
+        this._onDidChangeTreeData.fire(undefined);
+      }),
+    );
+  }
+
+  dispose(): void {
+    for (const d of this.disposables) {
+      d.dispose();
+    }
+    this._onDidChangeTreeData.dispose();
+  }
+
+  getTreeItem(element: TreeNode): vscode.TreeItem {
+    const hasChildren =
+      element.kind === 'section' ||
+      element.kind === 'entity' ||
+      element.kind === 'enum' ||
+      element.kind === 'view' ||
+      this.model.childrenByParentId.has(element.id);
+
+    const collapsible = hasChildren
+      ? element.id.startsWith('section:diagnostics') || element.id === 'section:diagnostics'
+        ? vscode.TreeItemCollapsibleState.Expanded
+        : vscode.TreeItemCollapsibleState.Collapsed
+      : vscode.TreeItemCollapsibleState.None;
+
+    const item = new vscode.TreeItem(element.label, collapsible);
+    item.id = element.id;
+    item.description = element.description;
+    item.tooltip = element.tooltip;
+    if (element.contextValue) {
+      item.contextValue = element.contextValue;
+    }
+
+    if (element.location) {
+      item.command = {
+        command: OPEN_CMD,
+        title: 'Open',
+        arguments: [
+          { file: element.location.file, line: element.location.line },
+        ],
+      };
+    }
+
+    return item;
+  }
+
+  getChildren(element?: TreeNode): TreeNode[] {
+    if (!element) {
+      return this.model.roots;
+    }
+    if (element.id === 'section:entities' || element.id === 'section:enums' || element.id === 'section:views') {
+      return this.model.childrenByParentId.get(element.id) ?? [];
+    }
+    return this.model.childrenByParentId.get(element.id) ?? [];
+  }
+
+  getNodeById(id: string): TreeNode | undefined {
+    return this.nodeById.get(id);
+  }
+
+  getEntityIdFromSelection(item: TreeNode | undefined): string | undefined {
+    if (!item) {
+      return undefined;
+    }
+    if (item.kind === 'entity' && 'entityId' in item) {
+      return item.entityId;
+    }
+    return undefined;
+  }
+}
