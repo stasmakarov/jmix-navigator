@@ -38,6 +38,7 @@ function emptyScanResult(): ProjectScanResult {
     gaps: [],
     unresolved: [],
     conflicts: [],
+    diagnostics: [],
   };
 }
 

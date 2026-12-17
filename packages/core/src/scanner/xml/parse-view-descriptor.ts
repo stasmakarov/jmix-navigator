@@ -5,6 +5,7 @@ import type {
   ScanGap,
   ViewDataContainerKind,
 } from '../../model/index.js';
+import { isMsgReference, parseMsgKey } from './msg-key.js';
 
 export const FLOWUI_VIEW_NS = 'http://jmix.io/schema/flowui/view';
 export const FLOWUI_MAIN_VIEW_NS = 'http://jmix.io/schema/flowui/main-view';
@@ -22,8 +23,16 @@ function isAcceptedRootXmlns(localName: string, xmlns: string | undefined): bool
   return false;
 }
 
+export interface ParsedViewMessageRef {
+  raw: string;
+  messageKey: string;
+  provenance: Provenance;
+}
+
 export interface ParsedViewDescriptor {
   title?: string;
+  messagesGroup?: string;
+  messageRefs: ParsedViewMessageRef[];
   rootProvenance: Provenance;
   containers: ParsedViewDataContainer[];
 }
@@ -66,6 +75,8 @@ export function parseViewDescriptorXml(
   let sawRoot = false;
   let rootAccepted = false;
   let title: string | undefined;
+  let messagesGroup: string | undefined;
+  const messageRefs: ParsedViewMessageRef[] = [];
   let depth = 0;
   let inData = false;
   let dataDepth = 0;
@@ -107,6 +118,8 @@ export function parseViewDescriptorXml(
           if (isAcceptedRootXmlns(local, attrs.xmlns)) {
             rootAccepted = true;
             title = attrs.title;
+            messagesGroup = attrs.messagesGroup?.trim() || undefined;
+            collectMsgAttrs(attrs, repoRelativePath, line, messageRefs);
           }
         }
         return;
@@ -115,6 +128,8 @@ export function parseViewDescriptorXml(
       if (!rootAccepted) {
         return;
       }
+
+      collectMsgAttrs(attrs, repoRelativePath, line, messageRefs);
 
       if (local === 'data' && depth === 2) {
         inData = true;
@@ -210,6 +225,8 @@ export function parseViewDescriptorXml(
     ok: true,
     descriptor: {
       title,
+      messagesGroup,
+      messageRefs,
       rootProvenance: {
         file: repoRelativePath,
         line: rootLine,
@@ -218,6 +235,28 @@ export function parseViewDescriptorXml(
       containers,
     },
   };
+}
+
+function collectMsgAttrs(
+  attrs: Record<string, string>,
+  file: string,
+  line: number,
+  out: ParsedViewMessageRef[],
+): void {
+  for (const value of Object.values(attrs)) {
+    if (!isMsgReference(value)) {
+      continue;
+    }
+    const messageKey = parseMsgKey(value);
+    if (!messageKey) {
+      continue;
+    }
+    out.push({
+      raw: value.trim(),
+      messageKey,
+      provenance: { file, line, confidence: 'explicit' },
+    });
+  }
 }
 
 function pushContainer(

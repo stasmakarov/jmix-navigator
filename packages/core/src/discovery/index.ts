@@ -9,6 +9,11 @@ export {
 export { discoverGradleModules, type GradleDiscoveryResult } from './gradle-modules.js';
 export { discoverModuleSourceFiles, emptyDiscoveredFiles } from './file-discovery.js';
 export { scanProject } from './scan-project.js';
+export { assembleProject, type AssembleProjectInput } from './assemble-project.js';
+export {
+  ProjectIndex,
+  createProjectSession,
+} from './project-index.js';
 export {
   extractProjectProperties,
   parseJavaVersionFromBuild,

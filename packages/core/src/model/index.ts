@@ -53,6 +53,10 @@ export type {
   ViewFact,
 } from './facts.js';
 export type {
+  DiagnosticFinding,
+  DiagnosticRuleId,
+  DiagnosticSeverity,
+  DiagnosticStatus,
   ScanConflict,
   ScanConflictKind,
   ScanGap,
