@@ -18,7 +18,8 @@
     "onView:jmixNavigator.projectTree",
     "onCommand:jmixNavigator.refresh",
     "onCommand:jmixNavigator.copyEntityContext",
-    "onCommand:jmixNavigator.previewEntityContext"
+    "onCommand:jmixNavigator.previewEntityContext",
+    "onCommand:jmixNavigator.showProjectProperties"
   ],
   "main": "./dist/extension.js",
   "capabilities": {
@@ -61,6 +62,11 @@
       {
         "command": "jmixNavigator.previewEntityContext",
         "title": "Jmix: Preview entity context"
+      },
+      {
+        "command": "jmixNavigator.showProjectProperties",
+        "title": "Jmix: Show Project Properties",
+        "icon": "$(settings-gear)"
       }
     ],
     "menus": {
@@ -80,6 +86,11 @@
         {
           "command": "jmixNavigator.previewEntityContext",
           "when": "view == jmixNavigator.projectTree && viewItem == jmixEntity",
+          "group": "jmix@1"
+        },
+        {
+          "command": "jmixNavigator.showProjectProperties",
+          "when": "view == jmixNavigator.projectTree && (viewItem == jmixProjectRoot || viewItem == jmixProjectProperties)",
           "group": "jmix@1"
         }
       ],

@@ -9,3 +9,13 @@ export {
 export { discoverGradleModules, type GradleDiscoveryResult } from './gradle-modules.js';
 export { discoverModuleSourceFiles, emptyDiscoveredFiles } from './file-discovery.js';
 export { scanProject } from './scan-project.js';
+export {
+  extractProjectProperties,
+  parseJavaVersionFromBuild,
+  parseJmixDependenciesFromBuild,
+  parseProjectNameFromSettings,
+  parseRepositoriesFromGradle,
+  parseLocalesFromApplicationConfig,
+  localesFromMessageBundles,
+} from './extract-project-properties.js';
+export { detectDominantIdPrefix, stripIdPrefixForDisplay } from './id-prefix.js';

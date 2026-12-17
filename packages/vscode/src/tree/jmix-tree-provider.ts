@@ -3,6 +3,8 @@ import * as vscode from 'vscode';
 
 import type { ScanService } from '../scan/scan-service.js';
 import { buildTreeModel, indexTreeNodes } from './build-tree-model.js';
+import { resolveTreeIconId } from './node-icons.js';
+import { treeCollapsibleState } from './tree-collapsible.js';
 import type { TreeNode } from './types.js';
 
 function emptyScanResult(): ProjectScanResult {
@@ -73,25 +75,27 @@ export class JmixTreeDataProvider
   }
 
   getTreeItem(element: TreeNode): vscode.TreeItem {
-    const hasChildren =
-      element.kind === 'section' ||
-      element.kind === 'entity' ||
-      element.kind === 'enum' ||
-      element.kind === 'view' ||
-      this.model.childrenByParentId.has(element.id);
-
-    const collapsible = hasChildren
-      ? element.id.startsWith('section:diagnostics') || element.id === 'section:diagnostics'
+    const state = treeCollapsibleState(element, this.model);
+    const collapsible =
+      state === 'expanded'
         ? vscode.TreeItemCollapsibleState.Expanded
-        : vscode.TreeItemCollapsibleState.Collapsed
-      : vscode.TreeItemCollapsibleState.None;
+        : state === 'collapsed'
+          ? vscode.TreeItemCollapsibleState.Collapsed
+          : vscode.TreeItemCollapsibleState.None;
 
     const item = new vscode.TreeItem(element.label, collapsible);
     item.id = element.id;
     item.description = element.description;
-    item.tooltip = element.tooltip;
+    item.tooltip = element.tooltip ?? element.label;
     if (element.contextValue) {
       item.contextValue = element.contextValue;
+    }
+
+    const iconId = resolveTreeIconId(element.kind, element.iconId, {
+      diagnosticSeverity: element.iconId === 'error' ? 'error' : undefined,
+    });
+    if (iconId) {
+      item.iconPath = new vscode.ThemeIcon(iconId);
     }
 
     if (element.location) {
@@ -111,9 +115,6 @@ export class JmixTreeDataProvider
     if (!element) {
       return this.model.roots;
     }
-    if (element.id === 'section:entities' || element.id === 'section:enums' || element.id === 'section:views') {
-      return this.model.childrenByParentId.get(element.id) ?? [];
-    }
     return this.model.childrenByParentId.get(element.id) ?? [];
   }
 
@@ -130,4 +131,5 @@ export class JmixTreeDataProvider
     }
     return undefined;
   }
+
 }
