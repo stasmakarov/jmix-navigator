@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<view xmlns="http://jmix.io/schema/flowui/view"
+      title="Tickets">
+    <data>
+        <collection id="ticketsDc"
+                    class="com.e2e.common.entity.Ticket">
+            <fetchPlan extends="_base"/>
+            <loader id="ticketsDl"/>
+        </collection>
+    </data>
+    <layout/>
+</view>

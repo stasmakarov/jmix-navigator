@@ -38,6 +38,11 @@ export interface GradleModuleInfo {
   buildFile?: string;
   /** Repo-relative POSIX root of the composite build / settings tree owning this module. */
   buildRoot: string;
+  /**
+   * Nested composite `includeBuild` roots (repo-relative POSIX) omitted when walking
+   * sources for this module — they are scanned under their own Gradle builds.
+   */
+  sourceDiscoveryExcludes?: string[];
   discoveredFiles: DiscoveredFiles;
 }
 

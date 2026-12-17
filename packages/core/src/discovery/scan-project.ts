@@ -17,7 +17,11 @@ export async function scanProject(workspaceRoot: string): Promise<ProjectScanRes
   const { modules, buildFiles, gaps } = await discoverGradleModules(root);
 
   for (const mod of modules) {
-    mod.discoveredFiles = await discoverModuleSourceFiles(root, mod.directory);
+    mod.discoveredFiles = await discoverModuleSourceFiles(
+      root,
+      mod.directory,
+      mod.sourceDiscoveryExcludes ?? [],
+    );
   }
 
   const jmix = await detectJmixProject(root, buildFiles);
