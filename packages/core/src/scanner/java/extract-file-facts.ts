@@ -6,12 +6,21 @@ import type {
   EnumFact,
   EnumValueFact,
   RelationFact,
+  RoleEntityAttributePolicyFact,
+  RoleEntityPolicyFact,
+  RoleFact,
+  RoleJpqlRowLevelPolicyFact,
+  RoleMenuPolicyFact,
+  RolePredicateRowLevelPolicyFact,
+  RoleSpecificPolicyFact,
+  RoleViewPolicyFact,
   ScanGap,
   ViewFact,
 } from '../../model/index.js';
 import { findNodesByName } from './cst-helpers.js';
 import { extractEntityFromClassDeclaration } from './extract-entity.js';
 import { extractEnumClassFacts } from './extract-enum.js';
+import { extractRolesFromCompilationUnit } from './extract-role.js';
 import { extractViewFromClassDeclaration } from './extract-view.js';
 import { buildCompilationUnitContext } from './imports.js';
 import { parseJavaSource } from './parse-java-file.js';
@@ -23,6 +32,14 @@ export interface JavaFileFacts {
   enums: EnumFact[];
   enumValues: EnumValueFact[];
   views: ViewFact[];
+  roles: RoleFact[];
+  roleEntityPolicies: RoleEntityPolicyFact[];
+  roleEntityAttributePolicies: RoleEntityAttributePolicyFact[];
+  roleViewPolicies: RoleViewPolicyFact[];
+  roleMenuPolicies: RoleMenuPolicyFact[];
+  roleSpecificPolicies: RoleSpecificPolicyFact[];
+  roleJpqlPolicies: RoleJpqlRowLevelPolicyFact[];
+  rolePredicatePolicies: RolePredicateRowLevelPolicyFact[];
   gaps: ScanGap[];
 }
 
@@ -38,6 +55,14 @@ export function extractJavaFileFacts(
     enums: [],
     enumValues: [],
     views: [],
+    roles: [],
+    roleEntityPolicies: [],
+    roleEntityAttributePolicies: [],
+    roleViewPolicies: [],
+    roleMenuPolicies: [],
+    roleSpecificPolicies: [],
+    roleJpqlPolicies: [],
+    rolePredicatePolicies: [],
     gaps: [],
   };
 
@@ -94,6 +119,23 @@ export function extractJavaFileFacts(
     }
     empty.gaps.push(...viewPart.gaps);
   }
+
+  const roleFacts = extractRolesFromCompilationUnit(
+    parsed.cst,
+    source,
+    ctx,
+    moduleId,
+    repoRelativePath,
+  );
+  empty.roles.push(...roleFacts.roles);
+  empty.roleEntityPolicies.push(...roleFacts.roleEntityPolicies);
+  empty.roleEntityAttributePolicies.push(...roleFacts.roleEntityAttributePolicies);
+  empty.roleViewPolicies.push(...roleFacts.roleViewPolicies);
+  empty.roleMenuPolicies.push(...roleFacts.roleMenuPolicies);
+  empty.roleSpecificPolicies.push(...roleFacts.roleSpecificPolicies);
+  empty.roleJpqlPolicies.push(...roleFacts.roleJpqlPolicies);
+  empty.rolePredicatePolicies.push(...roleFacts.rolePredicatePolicies);
+  empty.gaps.push(...roleFacts.gaps);
 
   return empty;
 }

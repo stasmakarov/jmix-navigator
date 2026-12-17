@@ -135,6 +135,7 @@ async function registerModule(
       viewXmlFiles: [],
       liquibaseFiles: [],
       messageBundles: [],
+      menuXmlFiles: [],
     },
   });
 }

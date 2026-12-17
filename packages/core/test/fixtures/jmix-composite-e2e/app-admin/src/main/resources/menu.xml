@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<menu-config xmlns="http://jmix.io/schema/ui/menu">
+    <menu id="application" title="msg://com.e2e.admin/menu.application">
+        <item id="tickets" view="Ticket.list" title="Tickets"/>
+        <item id="broken-menu-view" view="Definitely.Missing" title="Broken"/>
+        <separator/>
+    </menu>
+</menu-config>

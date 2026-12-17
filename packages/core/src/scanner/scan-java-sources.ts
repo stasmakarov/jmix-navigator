@@ -7,6 +7,14 @@ import type {
   EnumFact,
   EnumValueFact,
   RelationFact,
+  RoleEntityAttributePolicyFact,
+  RoleEntityPolicyFact,
+  RoleFact,
+  RoleJpqlRowLevelPolicyFact,
+  RoleMenuPolicyFact,
+  RolePredicateRowLevelPolicyFact,
+  RoleSpecificPolicyFact,
+  RoleViewPolicyFact,
   ScanGap,
   ViewFact,
 } from '../model/index.js';
@@ -20,6 +28,14 @@ export interface JavaScanAccum {
   enums: EnumFact[];
   enumValues: EnumValueFact[];
   views: ViewFact[];
+  roles: RoleFact[];
+  roleEntityPolicies: RoleEntityPolicyFact[];
+  roleEntityAttributePolicies: RoleEntityAttributePolicyFact[];
+  roleViewPolicies: RoleViewPolicyFact[];
+  roleMenuPolicies: RoleMenuPolicyFact[];
+  roleSpecificPolicies: RoleSpecificPolicyFact[];
+  roleJpqlPolicies: RoleJpqlRowLevelPolicyFact[];
+  rolePredicatePolicies: RolePredicateRowLevelPolicyFact[];
   gaps: ScanGap[];
 }
 
@@ -34,6 +50,14 @@ export async function scanJavaSources(
     enums: [],
     enumValues: [],
     views: [],
+    roles: [],
+    roleEntityPolicies: [],
+    roleEntityAttributePolicies: [],
+    roleViewPolicies: [],
+    roleMenuPolicies: [],
+    roleSpecificPolicies: [],
+    roleJpqlPolicies: [],
+    rolePredicatePolicies: [],
     gaps: [],
   };
 
@@ -58,8 +82,27 @@ export async function scanJavaSources(
       accum.enums.push(...facts.enums);
       accum.enumValues.push(...facts.enumValues);
       accum.views.push(...facts.views);
+      accum.roles.push(...facts.roles);
+      accum.roleEntityPolicies.push(...facts.roleEntityPolicies);
+      accum.roleEntityAttributePolicies.push(...facts.roleEntityAttributePolicies);
+      accum.roleViewPolicies.push(...facts.roleViewPolicies);
+      accum.roleMenuPolicies.push(...facts.roleMenuPolicies);
+      accum.roleSpecificPolicies.push(...facts.roleSpecificPolicies);
+      accum.roleJpqlPolicies.push(...facts.roleJpqlPolicies);
+      accum.rolePredicatePolicies.push(...facts.rolePredicatePolicies);
     }
   }
+
+  const sortById = <T extends { id: string }>(arr: T[]) =>
+    arr.sort((a, b) => a.id.localeCompare(b.id));
+  sortById(accum.roles);
+  sortById(accum.roleEntityPolicies);
+  sortById(accum.roleEntityAttributePolicies);
+  sortById(accum.roleViewPolicies);
+  sortById(accum.roleMenuPolicies);
+  sortById(accum.roleSpecificPolicies);
+  sortById(accum.roleJpqlPolicies);
+  sortById(accum.rolePredicatePolicies);
 
   return accum;
 }
