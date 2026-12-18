@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+import { runContextCommand } from './commands/context.js';
 import { runFindCommand } from './commands/find.js';
 import { runSummaryCommand } from './commands/summary.js';
 import { defaultIo, type CliIo } from './io.js';
@@ -85,6 +86,22 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
       );
       if (result.exitCode === 2) {
         io.stderr(`Error: ${result.usageMessage ?? 'invalid find arguments'}\n`);
+        printUsage(io);
+      }
+      return result.exitCode;
+    }
+    case 'context': {
+      const result = await runContextCommand(
+        {
+          workspaceRoot: root,
+          format: parsed.format,
+          maxChars: parsed.maxChars,
+          commandArgs: parsed.commandArgs,
+        },
+        io,
+      );
+      if (result.exitCode === 2 && result.usageMessage) {
+        io.stderr(`Error: ${result.usageMessage}\n`);
         printUsage(io);
       }
       return result.exitCode;

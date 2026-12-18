@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -6,7 +8,13 @@ import { describe, expect, it } from 'vitest';
 import { CLI_ENVELOPE_SCHEMA_VERSION } from '../src/constants.js';
 import { buildSummaryData } from '../src/summary/build-summary-data.js';
 import { runCli } from '../src/run-cli.js';
-import { computeModelRevision, SCHEMA_VERSION, scanProject } from '@jmix-navigator/core';
+import {
+  computeModelRevision,
+  entityNodeId,
+  formatEntityContextMarkdown,
+  SCHEMA_VERSION,
+  scanProject,
+} from '@jmix-navigator/core';
 
 const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI_BIN = path.join(PKG_ROOT, 'dist/cli.js');
@@ -232,6 +240,154 @@ describe('runCli', () => {
     const out = stdout();
     expect(out.length).toBeLessThanOrEqual(80);
     expect(out).toContain('output truncated');
+  });
+
+  it('context entity markdown matches extension formatter on jmix-composite-e2e', async () => {
+    const scan = await scanProject(E2E_ROOT);
+    const ticketId = entityNodeId('com.e2e.common.entity.Ticket');
+    const expected = formatEntityContextMarkdown(scan, ticketId, {
+      workspaceRoot: E2E_ROOT,
+    });
+
+    const { io, stdout } = captureIo(E2E_ROOT);
+    const code = await runCli(['--root', E2E_ROOT, 'context', 'entity', ticketId], io);
+    expect(code).toBe(0);
+    expect(stdout()).toBe(`${expected}\n`);
+  });
+
+  it('context entity --json returns EntityCardModel with diagnostics buckets', async () => {
+    const { io, stdout } = captureIo(E2E_ROOT);
+    const code = await runCli(
+      [
+        '--root',
+        E2E_ROOT,
+        '--json',
+        'context',
+        'entity',
+        entityNodeId('com.e2e.common.entity.Ticket'),
+      ],
+      io,
+    );
+    expect(code).toBe(0);
+    const envelope = JSON.parse(stdout()) as {
+      command: string;
+      ok: boolean;
+      data: {
+        header: { fqn: string };
+        diagnostics: {
+          violations: unknown[];
+          unknown: unknown[];
+          parseErrors: unknown[];
+          otherGaps: unknown[];
+          unresolved: unknown[];
+          conflicts: unknown[];
+        };
+      };
+    };
+    expect(envelope.command).toBe('context');
+    expect(envelope.ok).toBe(true);
+    expect(envelope.data.header.fqn).toBe('com.e2e.common.entity.Ticket');
+    expect(envelope.data.diagnostics).toMatchObject({
+      violations: expect.any(Array),
+      unknown: expect.any(Array),
+      parseErrors: expect.any(Array),
+      otherGaps: expect.any(Array),
+      unresolved: expect.any(Array),
+      conflicts: expect.any(Array),
+    });
+  });
+
+  it('context entity resolves by FQN, prefixed name, and stripped name', async () => {
+    const scan = await scanProject(E2E_ROOT);
+    const ticketId = entityNodeId('com.e2e.common.entity.Ticket');
+    const expected = formatEntityContextMarkdown(scan, ticketId, { workspaceRoot: E2E_ROOT });
+
+    for (const target of [
+      'com.e2e.common.entity.Ticket',
+      'e2e_Ticket',
+      'Ticket',
+    ] as const) {
+      const { io, stdout } = captureIo(E2E_ROOT);
+      const code = await runCli(['--root', E2E_ROOT, 'context', 'entity', target], io);
+      expect(code).toBe(0);
+      expect(stdout()).toBe(`${expected}\n`);
+    }
+  });
+
+  it('context entity --json applies .cursorignore export filtering like Markdown', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jmix-ctx-json-'));
+    try {
+      fs.cpSync(E2E_ROOT, tmp, { recursive: true });
+      fs.writeFileSync(path.join(tmp, '.cursorignore'), '**/Ticket.java\n');
+
+      const { io, stdout } = captureIo(tmp);
+      const code = await runCli(['--root', tmp, '--json', 'context', 'entity', 'Ticket'], io);
+      expect(code).toBe(0);
+
+      const envelope = JSON.parse(stdout()) as {
+        ok: boolean;
+        data: {
+          header: { javaFile: string; provenance: { file: string } };
+          attributes: unknown[];
+        };
+      };
+      expect(envelope.ok).toBe(true);
+      expect(envelope.data.header.javaFile).toBe('[excluded]');
+      expect(envelope.data.header.provenance.file).toBe('[excluded]');
+      expect(envelope.data.attributes).toHaveLength(0);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('context entity exits 2 and lists ambiguous targets in jmix-entities-mini', async () => {
+    const miniRoot = path.join(CORE_FIXTURES, 'jmix-entities-mini');
+    const { io, stdout, stderr } = captureIo(miniRoot);
+    const code = await runCli(['--root', miniRoot, 'context', 'entity', 'fixt_Dup'], io);
+    expect(code).toBe(2);
+    expect(stderr()).toBe('');
+    const md = stdout();
+    expect(md).toContain('Ambiguous');
+    expect(md).toContain('entity:');
+    expect(md).toMatch(/`[^`]+\.java:\d+`/);
+
+    const { io: io2, stdout: out2 } = captureIo(miniRoot);
+    const jsonCode = await runCli(
+      ['--root', miniRoot, '--json', 'context', 'entity', 'fixt_Dup'],
+      io2,
+    );
+    expect(jsonCode).toBe(2);
+    const envelope = JSON.parse(out2()) as {
+      ok: boolean;
+      data: { ambiguous: Array<{ nodeId: string; resolution: string }> };
+    };
+    expect(envelope.ok).toBe(false);
+    expect(envelope.data.ambiguous).toHaveLength(2);
+    expect(envelope.data.ambiguous.every((m) => m.resolution === 'ambiguous')).toBe(true);
+  });
+
+  it('context entity exits 1 when target is not found', async () => {
+    const { io, stderr } = captureIo(E2E_ROOT);
+    const code = await runCli(
+      ['--root', E2E_ROOT, 'context', 'entity', 'zzz-no-such-entity'],
+      io,
+    );
+    expect(code).toBe(1);
+    expect(stderr()).toContain('no entity matched');
+  });
+
+  it('context exits 2 when subject or target is missing', async () => {
+    const { io: io1, stderr: err1 } = captureIo(E2E_ROOT);
+    expect(await runCli(['--root', E2E_ROOT, 'context'], io1)).toBe(2);
+    expect(err1()).toContain('requires a subject');
+
+    const { io: io2, stderr: err2 } = captureIo(E2E_ROOT);
+    expect(await runCli(['--root', E2E_ROOT, 'context', 'entity'], io2)).toBe(2);
+    expect(err2()).toContain('requires a target');
+
+    const { io: io3, stderr: err3 } = captureIo(E2E_ROOT);
+    expect(await runCli(['--root', E2E_ROOT, 'context', 'view', 'x'], io3)).toBe(2);
+    expect(err3()).toContain('unknown context subject');
   });
 });
 
