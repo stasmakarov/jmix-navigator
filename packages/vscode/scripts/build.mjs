@@ -1,6 +1,6 @@
 /* global process */
 import * as esbuild from 'esbuild';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,8 +12,15 @@ const outdir = path.join(packageRoot, 'dist');
 
 await mkdir(outdir, { recursive: true });
 
+// Production (packaged) builds omit source maps: they are ~6 MB and not needed by users.
 const production =
   process.env.NODE_ENV === 'production' || process.argv.includes('--production');
+
+if (production) {
+  // Drop stale source maps from earlier dev builds so they are not packaged.
+  await rm(path.join(outdir, 'extension.js.map'), { force: true });
+  await rm(path.join(outdir, 'mcp-server', 'cli.js.map'), { force: true });
+}
 
 await esbuild.build({
   entryPoints: [path.join(packageRoot, 'src/extension.ts')],
@@ -22,7 +29,7 @@ await esbuild.build({
   external: ['vscode'],
   format: 'cjs',
   platform: 'node',
-  sourcemap: true,
+  sourcemap: production ? false : true,
   minify: production,
   target: 'node20',
   alias: {
@@ -40,7 +47,7 @@ await esbuild.build({
   outfile: path.join(mcpOutdir, 'cli.js'),
   format: 'esm',
   platform: 'node',
-  sourcemap: true,
+  sourcemap: production ? false : true,
   minify: production,
   target: 'node20',
   // No shebang banner: packages/mcp-server/src/cli.ts already starts with one,

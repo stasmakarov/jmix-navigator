@@ -2,7 +2,7 @@
 
 All notable changes to the **Jmix Navigator** VS Code extension are documented here.
 
-## [0.1.0] — 2025-12-18
+## [0.1.0] — 2026-12-18
 
 Initial public 0.x release.
 
