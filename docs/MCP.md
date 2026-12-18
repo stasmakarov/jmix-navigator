@@ -57,7 +57,7 @@ Every tool returns `structuredContent` plus a text content item. The envelope sh
 | `coreSchemaVersion` | Core scan model schema from `@jmix-navigator/core`. |
 | `modelRevision` | Hash of the scan snapshot used for `data`. |
 | `snapshotSource` | Always `"disk"` for this server. |
-| `truncated` | Result lists or Markdown were capped by limits. |
+| `truncated` | More list pages exist (`nextCursor` is non-null). |
 | `stale` | `true` only when a rescan was attempted after the debounce window but failed, so the answer may be outdated while an older cached snapshot is served (see below). |
 | `data` | Tool payload. |
 
@@ -77,19 +77,62 @@ All tools declare `readOnlyHint: true` and `openWorldHint: false`.
 |------|---------|
 | `find_entity` | Search entities by name / FQN / module; ambiguous short names stay unresolved. |
 | `get_entity_context` | Entity card JSON + Markdown bundle (same hygiene as `jmix-navigator context entity --json`). |
-| `views_for_entity` | Views linked to an entity (`list` / `detail` / `read` / `lookup` / `uses`) with descriptor, route, and data-container evidence. `list` / `detail` / `read` apply only to the view’s own entity (from `Standard*View`, `@EditedEntityContainer`, or the `@LookupComponent` grid). Foreign data containers are `uses`. `lookup: true` when `@LookupComponent` is present; `relationKind` stays `list` for `StandardListView` screens. |
+| `views_for_entity` | Views linked to an entity (`list` / `detail` / `read` / `lookup` / `uses`) with descriptor, route, and data-container evidence. |
 | `get_view_context` | View passport JSON + Markdown (same hygiene as `jmix-navigator context view --json`). |
 | `roles_for_entity` | Resource roles with entity or attribute policies on the entity (`explicit` or wildcard `*`); not effective user permissions. |
 | `roles_for_view` | Roles with view policies for a screen (`explicit` or wildcard `*`), plus menu items; not effective user permissions. |
+| `check_consistency` | Read-only diagnostics aligned with `jmix-navigator check --json` (rules, violations / unknown, optional scan issues). Never writes files or fixes. |
+| `list_unresolved` | Unresolved references from the scan (kind, symbol, reason, candidate ids when ambiguous, source range). |
+| `list_missing_translations` | Per-key missing or empty translations across locales (bundle grid semantics). |
 
-List tools accept `limit` (default 50, max 200) and set envelope `truncated` when capped. `get_*_context` tools accept optional `maxChars` to cap Markdown.
+### Pagination
 
-Later phases will add consistency checks, graph tools, translations, and config preview (see [DESIGN.md](DESIGN.md) §9.2).
+`check_consistency`, `list_unresolved`, and `list_missing_translations` accept:
+
+| Input | Default | Max |
+|-------|---------|-----|
+| `limit` | 50 | 500 |
+| `cursor` | — | Opaque string from prior `data.nextCursor` |
+
+Responses include `data.total`, `data.nextCursor` (`null` on the last page), and envelope `truncated: true` when more pages remain. Cursors are bound to `modelRevision`; if the snapshot changes, pagination returns `isError` and the client should restart from page one.
+
+Entity/view list tools (`find_entity`, `views_for_entity`, `roles_*`) use a single-page `limit` only (default 50, max 200) and set `truncated` when capped. `get_*_context` tools accept optional `maxChars` to cap Markdown.
+
+### Examples
+
+```json
+{
+  "name": "check_consistency",
+  "arguments": {
+    "rules": ["missing-message-key"],
+    "includeScanIssues": true,
+    "limit": 20
+  }
+}
+```
+
+```json
+{
+  "name": "list_missing_translations",
+  "arguments": {
+    "module": "app-common",
+    "locales": ["en", "ru"],
+    "includeEmpty": false
+  }
+}
+```
+
+### `list_missing_translations` vs `missing-message-key`
+
+- **`missing-message-key`** (via `check_consistency` / CLI `check`): a `msg://` or menu key is **used** in UI XML/menu but absent (or missing a declared locale) in project bundles.
+- **`list_missing_translations`**: for keys **already present** in bundle files, reports locales where the key is missing or whitespace-only (`empty`), with fallback hints from the default bundle / other locales. It does not invent ranges in files that do not exist; entirely missing locale files are reflected as `missing` rows for keys defined in sibling locale files.
+
+Later phases will add graph tools and effective config preview (see [DESIGN.md](DESIGN.md) §9.2).
 
 ## Privacy
 
 Same rules as CLI chat export and Send context:
 
-- Paths matched by `.cursorignore` are stripped from structured context and Markdown; excluded sources are not substituted with other files.
+- Paths matched by `.cursorignore` are stripped from structured context and Markdown; excluded sources are not substituted with other files. `check_consistency` drops findings in ignored files and increments `summary.excluded`.
 - String fields are passed through the core secret-masking policy (`password` / `secret` / `token` / `key` patterns).
 - `.gitignore` does not replace `.cursorignore` for agent export.

@@ -18,3 +18,20 @@ export {
   type ListRolesForViewResult,
   type RolesForViewRoleRow,
 } from './roles-for-view.js';
+export {
+  moduleIdForRepoPath,
+  moduleNameForId,
+} from './module-for-path.js';
+export { candidateNodeIdsForUnresolved } from './unresolved-candidates.js';
+export {
+  listUnresolvedReferences,
+  type ListUnresolvedOptions,
+  type ListUnresolvedResult,
+  type ListUnresolvedRow,
+} from './list-unresolved.js';
+export {
+  listMissingTranslations,
+  type ListMissingTranslationsOptions,
+  type ListMissingTranslationsResult,
+  type MissingTranslationRow,
+} from './list-missing-translations.js';

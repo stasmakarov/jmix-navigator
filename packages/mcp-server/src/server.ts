@@ -13,6 +13,9 @@ import { runGetViewContext } from './tools/get-view-context.js';
 import { runRolesForEntity } from './tools/roles-for-entity.js';
 import { runRolesForView } from './tools/roles-for-view.js';
 import { runViewsForEntity } from './tools/views-for-entity.js';
+import { runCheckConsistency } from './tools/check-consistency.js';
+import { runListUnresolved } from './tools/list-unresolved.js';
+import { runListMissingTranslations } from './tools/list-missing-translations.js';
 
 const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true as const,
@@ -180,6 +183,94 @@ export function createJmixNavigatorMcpServer(
     },
     async (args) =>
       withSnapshot((view) => runRolesForView(view, args, workspaceRoot)),
+  );
+
+  const listPageSchema = {
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(500)
+      .optional()
+      .describe('Max items per page (default 50, max 500)'),
+    cursor: z
+      .string()
+      .optional()
+      .describe('Opaque pagination cursor from a previous response nextCursor'),
+  };
+
+  server.registerTool(
+    'check_consistency',
+    {
+      description:
+        'Run read-only consistency diagnostics (same findings as `jmix-navigator check --json`). Never creates fixes or changes files. `unknown` findings mean the scanner could not complete a check — not “no errors”.',
+      inputSchema: {
+        rules: z
+          .array(z.string())
+          .optional()
+          .describe('Diagnostic rule ids to run (default: all built-in rules)'),
+        module: z.string().optional().describe('Gradle module name filter'),
+        file: z
+          .string()
+          .optional()
+          .describe('Repo-relative path prefix filter on finding source files'),
+        includeScanIssues: z
+          .boolean()
+          .optional()
+          .describe('Include scan gaps, unresolved references, and conflicts in findings'),
+        ...listPageSchema,
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) =>
+      withSnapshot((view) => runCheckConsistency(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'list_unresolved',
+    {
+      description:
+        'List unresolved references from the workspace scan (broken refs, missing types, ambiguous symbols) with reasons, optional candidate ids, and source ranges.',
+      inputSchema: {
+        module: z.string().optional().describe('Gradle module name filter'),
+        kind: z
+          .string()
+          .optional()
+          .describe(
+            'Reference kind filter: broken-reference | missing-type | missing-resource | unresolved-symbol',
+          ),
+        ...listPageSchema,
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) =>
+      withSnapshot((view) => runListUnresolved(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'list_missing_translations',
+    {
+      description:
+        'List message keys with missing or empty translations per locale (bundle grid view). Read-only; does not write properties files.',
+      inputSchema: {
+        module: z.string().optional().describe('Gradle module name filter'),
+        bundle: z.string().optional().describe('Bundle logical name or file path substring'),
+        locales: z
+          .array(z.string())
+          .optional()
+          .describe(
+            'Locales to check (default: jmix.core.available-locales plus locales found in bundle files)',
+          ),
+        includeEmpty: z
+          .boolean()
+          .optional()
+          .describe('Include whitespace-only values as empty (default true)'),
+        ...listPageSchema,
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) =>
+      withSnapshot((view) => runListMissingTranslations(view, args, workspaceRoot)),
   );
 
   server.registerTool(
