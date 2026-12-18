@@ -19,9 +19,7 @@ export function parseArgv(argv: string[]): ParsedArgv {
   let json = false;
   let md = false;
   let maxChars: number | undefined;
-  let command: string | undefined;
-  const commandArgs: string[] = [];
-  let commandSeen = false;
+  const positionals: string[] = [];
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
@@ -31,44 +29,40 @@ export function parseArgv(argv: string[]): ParsedArgv {
       continue;
     }
 
-    if (!commandSeen) {
-      if (arg === '--json') {
-        json = true;
-        continue;
+    if (arg === '--json') {
+      json = true;
+      continue;
+    }
+    if (arg === '--md') {
+      md = true;
+      continue;
+    }
+    if (arg === '--root') {
+      const value = argv[++i];
+      if (value === undefined || value.startsWith('-')) {
+        throw new ArgvUsageError('missing value for --root');
       }
-      if (arg === '--md') {
-        md = true;
-        continue;
+      root = value;
+      continue;
+    }
+    if (arg === '--max-chars') {
+      const value = argv[++i];
+      if (value === undefined || value.startsWith('-')) {
+        throw new ArgvUsageError('missing value for --max-chars');
       }
-      if (arg === '--root') {
-        const value = argv[++i];
-        if (value === undefined || value.startsWith('-')) {
-          throw new ArgvUsageError('missing value for --root');
-        }
-        root = value;
-        continue;
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
+        throw new ArgvUsageError('--max-chars requires a non-negative integer');
       }
-      if (arg === '--max-chars') {
-        const value = argv[++i];
-        if (value === undefined || value.startsWith('-')) {
-          throw new ArgvUsageError('missing value for --max-chars');
-        }
-        const parsed = Number(value);
-        if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
-          throw new ArgvUsageError('--max-chars requires a non-negative integer');
-        }
-        maxChars = parsed;
-        continue;
-      }
-      if (arg.startsWith('-')) {
-        throw new ArgvUsageError(`unknown option: ${arg}`);
-      }
-      command = arg;
-      commandSeen = true;
+      maxChars = parsed;
       continue;
     }
 
-    commandArgs.push(arg);
+    if (arg.startsWith('-')) {
+      throw new ArgvUsageError(`unknown option: ${arg}`);
+    }
+
+    positionals.push(arg);
   }
 
   if (json && md) {
@@ -81,6 +75,9 @@ export function parseArgv(argv: string[]): ParsedArgv {
   } else if (md) {
     format = 'md';
   }
+
+  const command = positionals[0];
+  const commandArgs = positionals.slice(1);
 
   return { help, root, format, maxChars, command, commandArgs };
 }

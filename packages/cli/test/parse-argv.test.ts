@@ -17,4 +17,18 @@ describe('parseArgv', () => {
     expect(parsed.root).toBe('/tmp/proj');
     expect(parsed.format).toBe('json');
   });
+
+  it('parses global options after the command', () => {
+    const parsed = parseArgv(['summary', '--json']);
+    expect(parsed.command).toBe('summary');
+    expect(parsed.format).toBe('json');
+    expect(parsed.commandArgs).toEqual([]);
+  });
+
+  it('parses interleaved command and global options', () => {
+    const parsed = parseArgv(['summary', '--root', '/tmp/proj', '--md']);
+    expect(parsed.command).toBe('summary');
+    expect(parsed.root).toBe('/tmp/proj');
+    expect(parsed.format).toBe('md');
+  });
 });

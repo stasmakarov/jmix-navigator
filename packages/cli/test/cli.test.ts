@@ -108,6 +108,33 @@ describe('runCli', () => {
     expect(out.length).toBeLessThanOrEqual(80);
     expect(out).toContain('output truncated');
   });
+
+  it('accepts summary --json', async () => {
+    const { io, stdout } = captureIo(E2E_ROOT);
+    const code = await runCli(['summary', '--json'], io);
+    expect(code).toBe(0);
+    const envelope = JSON.parse(stdout()) as { ok: boolean; command: string };
+    expect(envelope.command).toBe('summary');
+    expect(envelope.ok).toBe(true);
+  });
+
+  it('accepts summary --root <fixture> --md', async () => {
+    const { io, stdout } = captureIo(E2E_ROOT);
+    const code = await runCli(['summary', '--root', E2E_ROOT, '--md'], io);
+    expect(code).toBe(0);
+    const out = stdout();
+    expect(out).toContain('# Jmix Navigator summary');
+    expect(out).toContain('jmix-composite-e2e');
+  });
+
+  it('accepts summary --max-chars 80', async () => {
+    const { io, stdout } = captureIo(E2E_ROOT);
+    const code = await runCli(['summary', '--root', E2E_ROOT, '--max-chars', '80'], io);
+    expect(code).toBe(0);
+    const out = stdout();
+    expect(out.length).toBeLessThanOrEqual(80);
+    expect(out).toContain('output truncated');
+  });
 });
 
 describe('jmix-navigator binary', () => {

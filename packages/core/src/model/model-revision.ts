@@ -1,45 +1,28 @@
 import { createHash } from 'node:crypto';
 
+import { normalizeScanResult } from './normalize-scan-result.js';
 import type { ProjectScanResult } from './project.js';
 
-function sortedIds(items: { id: string }[]): string {
-  return items
-    .map((item) => item.id)
-    .sort((a, b) => a.localeCompare(b))
-    .join('\n');
+function stableSerialize(value: unknown): string {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableSerialize(item)).join(',')}]`;
+  }
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record).sort((a, b) => a.localeCompare(b));
+  const entries = keys.map((key) => `${JSON.stringify(key)}:${stableSerialize(record[key])}`);
+  return `{${entries.join(',')}}`;
 }
 
 /**
- * Deterministic fingerprint of a scan snapshot: stable node ids, selected fact counts,
- * and diagnostic ids. Same project state yields the same revision.
+ * Deterministic fingerprint of scan model content. Excludes absolute workspace root
+ * and other scan-local metadata so identical project trees hash the same.
  */
 export function computeModelRevision(scan: ProjectScanResult): string {
-  const lines: string[] = [
-    `schema:${scan.schemaVersion}`,
-    `entities:${scan.entities.length}`,
-    `attributes:${scan.attributes.length}`,
-    `relations:${scan.relations.length}`,
-    `enums:${scan.enums.length}`,
-    `enumValues:${scan.enumValues.length}`,
-    `views:${scan.views.length}`,
-    `viewDataContainers:${scan.viewDataContainers.length}`,
-    `roles:${scan.roles.length}`,
-    `liquibaseChangesets:${scan.liquibaseChangesets.length}`,
-    `messageEntries:${scan.messageEntries.length}`,
-    `menuItems:${scan.menuItems.length}`,
-    `gaps:${scan.gaps.length}`,
-    `unresolved:${scan.unresolved.length}`,
-    `conflicts:${scan.conflicts.length}`,
-    `diagnostics:${scan.diagnostics.length}`,
-    `entityIds:\n${sortedIds(scan.entities)}`,
-    `viewIds:\n${sortedIds(scan.views)}`,
-    `enumIds:\n${sortedIds(scan.enums)}`,
-    `roleIds:\n${sortedIds(scan.roles)}`,
-    `diagnosticIds:\n${scan.diagnostics
-      .map((d) => d.id)
-      .sort((a, b) => a.localeCompare(b))
-      .join('\n')}`,
-  ];
-
-  return createHash('sha256').update(lines.join('\n'), 'utf8').digest('hex');
+  const normalized = normalizeScanResult(scan);
+  const { workspaceRoot: _workspaceRoot, ...content } = normalized;
+  const payload = stableSerialize(content);
+  return createHash('sha256').update(payload, 'utf8').digest('hex');
 }
