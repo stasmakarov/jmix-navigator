@@ -18,7 +18,7 @@ import { McpAutoRegistration } from './mcp/mcp-auto-registration.js';
 import { ConfigMatrixPanelManager } from './spring-config/config-matrix-panel-manager.js';
 import { mergeSpringLaunchIntoLaunchJson } from './spring-config/launch-json-merge.js';
 import {
-  buildBootRunArgumentList,
+  detectShellKind,
   formatBootRunCommandLine,
   resolveGradleWrapperCommand,
 } from './spring-config/boot-run.js';
@@ -422,29 +422,35 @@ export function activate(context: vscode.ExtensionContext): void {
         void vscode.window.showWarningMessage(`Unknown module id ${moduleId}`);
         return;
       }
-      const wrapper = resolveGradleWrapperCommand(mod.buildRoot);
-      const preview = formatBootRunCommandLine({
-        gradleWrapper: wrapper,
-        projectPath: mod.projectPath,
-        activeProfiles: profiles,
-      });
+      let preview: string;
+      try {
+        preview = formatBootRunCommandLine({
+          gradleWrapper: resolveGradleWrapperCommand(mod.buildRoot),
+          projectPath: mod.projectPath,
+          activeProfiles: profiles,
+          shell: detectShellKind(process.platform, vscode.env.shell),
+        });
+      } catch (err) {
+        void vscode.window.showErrorMessage(
+          `Jmix Navigator: cannot build bootRun command: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        return;
+      }
       const confirm = await vscode.window.showWarningMessage(
-        `Run bootRun with selected profiles?\n${preview}`,
+        `Run bootRun with selected profiles?
+${preview}`,
         { modal: true },
         'Run in terminal',
       );
       if (confirm !== 'Run in terminal') {
         return;
       }
-      const args = buildBootRunArgumentList(profiles);
-      const task = `${mod.projectPath}:bootRun`;
-      const term = vscode.window.createTerminal({ name: `Jmix bootRun ${mod.name}`, cwd: snap.workspaceRoot || undefined });
-      const cmd =
-        args.length === 0
-          ? `${wrapper} ${task}`
-          : `${wrapper} ${task} --args='${args[1]!.replace(/'/g, `'\\''`)}'`;
+      const term = vscode.window.createTerminal({
+        name: `Jmix bootRun ${mod.name}`,
+        cwd: snap.workspaceRoot || undefined,
+      });
       term.show();
-      term.sendText(cmd);
+      term.sendText(preview);
     }),
   );
 
@@ -464,7 +470,15 @@ export function activate(context: vscode.ExtensionContext): void {
       try {
         const doc = await vscode.workspace.fs.readFile(launchUri);
         raw = Buffer.from(doc).toString('utf8');
-      } catch {
+      } catch (err) {
+        const code =
+          err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+        if (code !== 'FileNotFound' && code !== 'ENOENT') {
+          void vscode.window.showErrorMessage(
+            `Jmix Navigator: could not read .vscode/launch.json (${code || String(err)}); nothing was written.`,
+          );
+          return;
+        }
         raw = undefined;
       }
       const merged = mergeSpringLaunchIntoLaunchJson(raw, {

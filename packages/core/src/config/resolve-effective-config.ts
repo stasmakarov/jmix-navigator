@@ -222,7 +222,9 @@ export async function resolveEffectiveConfig(
   }
 
   // `spring.profiles.include` adds profiles before the active ones.
-  const included = meta.includes.flat();
+  // Explicit `profiles: []` means the base layer only: no includes either.
+  const baseLayerOnly = options.profiles !== undefined && options.profiles.length === 0;
+  const included = baseLayerOnly ? [] : meta.includes.flat();
   const selectionWithIncludes = [...included, ...orderedProfiles].filter(
     (p, i, arr) => arr.indexOf(p) === i,
   );

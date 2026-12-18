@@ -129,41 +129,56 @@ export function mergeSpringLaunchIntoLaunchJson(
         '\n  "version": "0.2.0",\n  "configurations": []\n}\n'
       : parsed.raw;
 
-  let replaced = false;
+  const fmt = { formattingOptions: { insertSpaces: true, tabSize: 2 } };
+  let content: string;
   const configs = [...parsed.configurations];
-
+  let ownedIndex = -1;
   for (let i = 0; i < configs.length; i += 1) {
     const c = configs[i];
-    if (!isOwnedJmixEntry(c)) {
-      continue;
-    }
-    if (entryMatchesGenerator(c, expectedHash)) {
-      configs[i] = entryWithMeta;
-      replaced = true;
+    if (isOwnedJmixEntry(c) && entryMatchesGenerator(c, expectedHash)) {
+      ownedIndex = i;
       break;
     }
   }
 
-  if (!replaced) {
+  if (ownedIndex >= 0) {
+    // Replace only the owned element so comments elsewhere survive.
+    entryWithMeta.name = (configs[ownedIndex] as { name?: string }).name ?? entryWithMeta.name;
+    content = applyEdits(starter, modify(starter, ['configurations', ownedIndex], entryWithMeta, fmt));
+  } else {
     const uniqueName = ensureUniqueLaunchName(
       configs,
       typeof entry.name === 'string' ? entry.name : `${LAUNCH_NAME_PREFIX} Spring`,
     );
     entryWithMeta.name = uniqueName;
-    configs.push(entryWithMeta);
+    const hasConfigurations =
+      parsed.raw.trim() !== '' &&
+      (parse(parsed.raw, [], { allowTrailingComma: true }) as { configurations?: unknown })
+        .configurations !== undefined;
+    if (parsed.raw.trim() !== '' && !hasConfigurations) {
+      content = applyEdits(
+        starter,
+        modify(starter, ['configurations'], [entryWithMeta], fmt),
+      );
+    } else {
+      // Append a single element (isArrayInsertion) to keep existing entries and comments intact.
+      content = applyEdits(
+        starter,
+        modify(starter, ['configurations', configs.length], entryWithMeta, {
+          ...fmt,
+          isArrayInsertion: true,
+        }),
+      );
+    }
   }
 
-  const edits = modify(starter, ['configurations'], configs, {
-    formattingOptions: { insertSpaces: true, tabSize: 2 },
-  });
-
-  const contentRaw = edits.length === 0 ? starter : applyEdits(starter, edits);
-  const content = contentRaw.endsWith('\n') ? contentRaw : `${contentRaw}\n`;
+  const contentRaw = content!;
+  const normalized = contentRaw.endsWith('\n') ? contentRaw : `${contentRaw}\n`;
   const starterNorm = starter.endsWith('\n') ? starter : `${starter}\n`;
   return {
     ok: true,
-    content,
-    changed: content !== starterNorm,
+    content: normalized,
+    changed: normalized !== starterNorm,
     entryName: String(entryWithMeta.name),
   };
 }

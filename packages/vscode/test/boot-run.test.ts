@@ -34,3 +34,44 @@ describe('bootRun args', () => {
     expect(resolveGradleWrapperCommand('nested')).toBe('nested/gradlew');
   });
 });
+import {
+  bootRunTaskForProjectPath,
+  detectShellKind,
+} from '../src/spring-config/boot-run.js';
+
+describe('bootRun command safety', () => {
+  it('uses bootRun (not ::bootRun) for the root project', () => {
+    expect(bootRunTaskForProjectPath(':')).toBe('bootRun');
+    expect(bootRunTaskForProjectPath(':app')).toBe(':app:bootRun');
+    expect(
+      formatBootRunCommandLine({ gradleWrapper: './gradlew', projectPath: ':', activeProfiles: ['dev'] }),
+    ).toBe("./gradlew bootRun --args='--spring.profiles.active=dev'");
+  });
+
+  it('rejects profile names and project paths with shell metacharacters', () => {
+    expect(() =>
+      formatBootRunCommandLine({
+        gradleWrapper: './gradlew',
+        projectPath: ':',
+        activeProfiles: ["dev'; rm -rf ~; '"],
+      }),
+    ).toThrow();
+    expect(() => bootRunTaskForProjectPath(':app; echo x')).toThrow();
+  });
+
+  it('uses gradlew.bat and shell-specific quoting on Windows', () => {
+    expect(resolveGradleWrapperCommand('.', 'win32')).toBe('.\\gradlew.bat');
+    expect(resolveGradleWrapperCommand('nested', 'win32')).toBe('nested\\gradlew.bat');
+    expect(
+      formatBootRunCommandLine({
+        gradleWrapper: '.\\gradlew.bat',
+        projectPath: ':',
+        activeProfiles: ['prod'],
+        shell: 'powershell',
+      }),
+    ).toBe("& '.\\gradlew.bat' bootRun --args='--spring.profiles.active=prod'");
+    expect(detectShellKind('win32', 'C:\\Windows\\System32\\cmd.exe')).toBe('cmd');
+    expect(detectShellKind('win32', undefined)).toBe('powershell');
+    expect(detectShellKind('linux', '/bin/bash')).toBe('posix');
+  });
+});

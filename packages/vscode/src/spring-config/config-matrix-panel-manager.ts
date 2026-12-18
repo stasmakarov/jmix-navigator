@@ -106,16 +106,7 @@ export class ConfigMatrixPanelManager implements vscode.Disposable {
       await this.refreshHtml();
       return;
     }
-    if (m.type === 'toggleRevealSecrets') {
-      const { maskMode } = readMaskingFromConfiguration((k) =>
-        vscode.workspace.getConfiguration().get(k),
-      );
-      if (maskMode === 'off') {
-        return;
-      }
-      this.state = { ...this.state, revealSecrets: !this.state.revealSecrets };
-      await this.refreshHtml();
-    }
+    // `toggleRevealSecrets` is ignored: the matrix always follows the masking policy.
   }
 
   private async refreshHtml(): Promise<void> {
@@ -140,15 +131,15 @@ export class ConfigMatrixPanelManager implements vscode.Disposable {
       keyPrefix: this.state.keyPrefix,
       maskMode,
       sensitiveProfiles,
-      revealSecrets: this.state.revealSecrets,
+      revealSecrets: false,
     });
 
     const nonce = String(Date.now());
-    const canRevealSecrets = maskMode !== 'off';
+    const canRevealSecrets = false;
     this.panel.webview.html = renderConfigMatrixHtml(model, {
       nonce,
       canRevealSecrets,
-      revealSecrets: this.state.revealSecrets,
+      revealSecrets: false,
     });
   }
 }
