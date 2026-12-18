@@ -1,0 +1,2 @@
+rootProject.name = 'jmix-enum-id-field-mini'
+include 'app'

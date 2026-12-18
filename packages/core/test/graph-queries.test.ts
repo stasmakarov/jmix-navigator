@@ -11,6 +11,7 @@ import {
 } from '../src/index.js';
 
 const E2E = 'test/fixtures/jmix-composite-e2e';
+const ENUM_ID_FIELD = 'test/fixtures/jmix-enum-id-field-mini';
 
 describe('graph queries', () => {
   it('neighbors includes Ticket list view and related entities at depth 1', async () => {
@@ -87,6 +88,26 @@ describe('graph queries', () => {
       expect(ids.has(edge.from)).toBe(true);
       expect(ids.has(edge.to)).toBe(true);
     }
+  });
+
+  it('links String id field to enum via getter/setter accessor types (Jmix pattern)', async () => {
+    const scan = await scanProject(ENUM_ID_FIELD);
+    const workItemId = entityNodeId('com.fixture.enumid.TaskItem');
+    const enumId = enumNodeId('com.fixture.enumid.TaskState');
+    const attrId = attributeNodeId('com.fixture.enumid.TaskItem', 'state');
+    const statusAttr = scan.attributes.find((a) => a.id === attrId);
+    expect(statusAttr?.javaType).toBe('String');
+    expect(statusAttr?.enumTypeFqn).toBe('com.fixture.enumid.TaskState');
+
+    const aroundEnum = queryNeighbors(scan, { target: enumId, depth: 1, direction: 'in' });
+    expect(aroundEnum.nodes.some((n) => n.id === attrId)).toBe(true);
+    expect(
+      aroundEnum.edges.some((e) => e.kind === 'uses' && e.from === attrId && e.to === enumId),
+    ).toBe(true);
+
+    const path = queryPathsBetween(scan, { from: enumId, to: workItemId, maxDepth: 3 });
+    expect(path.error).toBeUndefined();
+    expect(path.paths.length).toBeGreaterThanOrEqual(1);
   });
 
   it('neighbors on enum includes attribute uses edge', async () => {

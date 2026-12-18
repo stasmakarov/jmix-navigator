@@ -131,7 +131,7 @@ Entity/view list tools (`find_entity`, `views_for_entity`, `roles_*`) use a sing
 
 ### Graph tools (`neighbors`, `paths_between`)
 
-Nodes are scan artifacts with stable ids (`entity:…`, `view:…`, `role:…`, `enum:…`, etc.). Edges use kinds aligned with the project graph model: `extends`, `relatesTo`, `lists`, `reads`, `edits`, `uses`, `grants`, `opens`. Every returned node and edge includes **provenance**: repo-relative `source` range, `extractor` id (for example `scanner/java-entity-relation` or `linking/entity-view-relation`), and `confidence` / `resolution` when known. View→entity links inferred only from heuristics (no data-container XML) carry `resolution: "inferred"` rather than `"resolved"`.
+Nodes are scan artifacts with stable ids (`entity:…`, `view:…`, `role:…`, `enum:…`, etc.). Edges use kinds aligned with the project graph model: `extends`, `relatesTo`, `lists`, `reads`, `edits`, `uses`, `grants`, `opens`. Every returned node and edge includes **provenance**: repo-relative `source` range, `extractor` id (for example `scanner/java-entity-relation` or `linking/entity-view-relation`), and `confidence` / `resolution` when known. View→entity edges in the graph are backed by descriptor data containers and are exported with `resolution: "resolved"`.
 
 | Input (`neighbors`) | Default | Max |
 |-----------------------|---------|-----|

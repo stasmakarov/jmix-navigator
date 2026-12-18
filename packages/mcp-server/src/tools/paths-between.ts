@@ -2,6 +2,7 @@ import {
   buildProjectGraph,
   filterGraphPathsForExport,
   GRAPH_EDGE_KINDS,
+  isGraphNodeExportable,
   SCHEMA_VERSION,
   queryPathsBetween,
   type GraphEdgeKind,
@@ -60,27 +61,6 @@ export function runPathsBetween(
     pathLimit: input.limit,
   });
 
-  const graph = buildProjectGraph(snapshotView.scan);
-  const pathNodeIds = new Set<string>();
-  for (const p of result.paths) {
-    for (const e of p.edges) {
-      pathNodeIds.add(e.from);
-      pathNodeIds.add(e.to);
-    }
-  }
-  const pathNodes = [...pathNodeIds]
-    .map((id) => graph.nodes.get(id))
-    .filter((n): n is NonNullable<typeof n> => n !== undefined);
-
-  const paths = filterGraphPathsForExport(result.paths, pathNodes, workspaceRoot);
-
-  const emptyOk = {
-    fromId: result.fromId,
-    toId: result.toId,
-    maxDepth: result.maxDepth,
-    paths,
-  };
-
   if (result.error === 'unknown_from') {
     const envelope = buildMcpEnvelope({
       coreSchemaVersion: SCHEMA_VERSION,
@@ -122,18 +102,60 @@ export function runPathsBetween(
     return mcpToolError(envelope, `Ambiguous to node: "${to}"`, workspaceRoot);
   }
 
+  const graph = buildProjectGraph(snapshotView.scan);
+  if (!isGraphNodeExportable(result.fromId, graph.nodes, workspaceRoot)) {
+    const envelope = buildMcpEnvelope({
+      coreSchemaVersion: SCHEMA_VERSION,
+      modelRevision: snapshotView.modelRevision,
+      truncated: false,
+      stale: snapshotView.stale,
+      data: { from, to, paths: [] },
+    });
+    return mcpToolError(envelope, `Unknown graph node: "${from}"`, workspaceRoot);
+  }
+  if (!isGraphNodeExportable(result.toId, graph.nodes, workspaceRoot)) {
+    const envelope = buildMcpEnvelope({
+      coreSchemaVersion: SCHEMA_VERSION,
+      modelRevision: snapshotView.modelRevision,
+      truncated: false,
+      stale: snapshotView.stale,
+      data: { from: result.fromId, to, paths: [] },
+    });
+    return mcpToolError(envelope, `Unknown graph node: "${to}"`, workspaceRoot);
+  }
+
+  const pathNodeIds = new Set<string>();
+  for (const p of result.paths) {
+    for (const e of p.edges) {
+      pathNodeIds.add(e.from);
+      pathNodeIds.add(e.to);
+    }
+  }
+  const pathNodes = [...pathNodeIds]
+    .map((id) => graph.nodes.get(id))
+    .filter((n): n is NonNullable<typeof n> => n !== undefined);
+
+  const paths = filterGraphPathsForExport(result.paths, pathNodes, workspaceRoot);
+
+  const data = {
+    fromId: result.fromId,
+    toId: result.toId,
+    maxDepth: result.maxDepth,
+    paths,
+  };
+
   const envelope = buildMcpEnvelope({
     coreSchemaVersion: SCHEMA_VERSION,
     modelRevision: snapshotView.modelRevision,
     truncated: result.truncated,
     stale: snapshotView.stale,
-    data: emptyOk,
+    data,
   });
 
   const lines = [
-    `paths_between: ${result.paths.length} shortest path(s) from ${result.fromId} to ${result.toId}`,
+    `paths_between: ${paths.length} shortest path(s) from ${result.fromId} to ${result.toId}`,
   ];
-  if (result.paths.length === 0) {
+  if (paths.length === 0) {
     lines.push('(no path within maxDepth)');
   }
   if (result.truncated) {

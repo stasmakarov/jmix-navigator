@@ -23,7 +23,7 @@ import {
   sliceSource,
   walkCst,
 } from './cst-helpers.js';
-import type { JavaCompilationUnitContext } from './imports.js';
+import { resolveJavaTypeName, type JavaCompilationUnitContext } from './imports.js';
 import {
   eraseToRawType,
   extractCollectionElementType,
@@ -128,6 +128,7 @@ export function extractEntityFromClassDeclaration(
   const body = firstChild<CstNode>(normal, 'classBody');
   if (body) {
     extractMembersFromClassBody(body, source, javaFile, entity, attributes, relations);
+    applyEnumAccessorTypeHints(body, source, ctx, attributes);
   }
 
   return { entities: [entity], attributes, relations };
@@ -291,6 +292,87 @@ function addJmixPropertyMethod(
   }
   const attr = buildAttribute(entity, propName, javaType, ann, methodTok, javaFile);
   attributes.push(attr);
+}
+
+const ENUM_ID_FIELD_TYPES = new Set(['String', 'Integer', 'int', 'Long', 'long']);
+
+function applyEnumAccessorTypeHints(
+  body: CstNode,
+  source: string,
+  ctx: JavaCompilationUnitContext,
+  attributes: AttributeFact[],
+): void {
+  const attrByName = new Map(attributes.map((a) => [a.name, a]));
+
+  for (const bodyDecl of (body.children.classBodyDeclaration ?? []) as CstNode[]) {
+    const member = firstChild<CstNode>(bodyDecl, 'classMemberDeclaration');
+    if (!member) {
+      continue;
+    }
+    const method = firstChild<CstNode>(member, 'methodDeclaration');
+    if (!method) {
+      continue;
+    }
+    const header = firstChild<CstNode>(method, 'methodHeader');
+    const declarator = header ? firstChild<CstNode>(header, 'methodDeclarator') : undefined;
+    const methodTok = childTokens(declarator, 'Identifier')[0];
+    if (!methodTok || !header) {
+      continue;
+    }
+    const methodName = methodTok.image;
+
+    let propName: string | undefined;
+    let typeRef: string | undefined;
+
+    const getterName = propertyNameFromAccessor(methodName);
+    if (getterName) {
+      const result = firstChild<CstNode>(header, 'result');
+      const unannType = result ? firstChild<CstNode>(result, 'unannType') : undefined;
+      if (unannType) {
+        propName = getterName;
+        typeRef = typeTextFromUnannType(unannType, source);
+      }
+    }
+
+    const setterName = setterPropertyName(methodName);
+    if (setterName) {
+      const params = declarator ? firstChild<CstNode>(declarator, 'formalParameterList') : undefined;
+      const param = params
+        ? (firstChild<CstNode>(params, 'formalParameter') ??
+          firstChild<CstNode>(params, 'lastFormalParameter'))
+        : undefined;
+      const paramType = param ? firstChild<CstNode>(param, 'unannType') : undefined;
+      if (paramType) {
+        propName = setterName;
+        typeRef = typeTextFromUnannType(paramType, source);
+      }
+    }
+
+    if (!propName || !typeRef) {
+      continue;
+    }
+    const attr = attrByName.get(propName);
+    if (!attr) {
+      continue;
+    }
+    const storage = eraseToRawType(attr.javaType);
+    if (!ENUM_ID_FIELD_TYPES.has(storage)) {
+      continue;
+    }
+    const enumRaw = eraseToRawType(typeRef);
+    if (ENUM_ID_FIELD_TYPES.has(enumRaw)) {
+      continue;
+    }
+    attr.enumTypeFqn = resolveJavaTypeName(enumRaw, ctx);
+  }
+}
+
+function setterPropertyName(methodName: string): string | undefined {
+  if (methodName.startsWith('set') && methodName.length > 3) {
+    const rest = methodName.slice(3);
+    return rest.charAt(0).toLowerCase() + rest.slice(1);
+  }
+  return undefined;
 }
 
 function propertyNameFromAccessor(methodName: string): string | undefined {

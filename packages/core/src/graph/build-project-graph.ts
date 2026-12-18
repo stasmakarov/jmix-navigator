@@ -173,6 +173,12 @@ function resolveEnumForAttribute(
   entity: EntityFact,
   enumByFqn: Map<string, EnumFact>,
 ): EnumFact | undefined {
+  if (attr.enumTypeFqn) {
+    const byAccessor = enumByFqn.get(attr.enumTypeFqn);
+    if (byAccessor) {
+      return byAccessor;
+    }
+  }
   const raw = attr.javaType.trim();
   if (!raw) {
     return undefined;
@@ -246,6 +252,13 @@ function addEntityEnumAttributeEdges(
       from: attrId,
       to: en.id,
       provenance: graphProvenanceFromProvenance(attr.provenance, 'scanner/java-enum-attribute', 'resolved'),
+    });
+    addEdge(bag, {
+      id: `uses:${entity.id}:${attrId}`,
+      kind: 'uses',
+      from: entity.id,
+      to: attrId,
+      provenance: graphProvenanceFromProvenance(attr.provenance, 'scanner/java-entity-attribute', 'resolved'),
     });
   }
 }
@@ -336,24 +349,21 @@ function addViewEntityEdges(
       if (!nodes.has(view.id)) {
         continue;
       }
-      const { relationKind, provenance } = classifyEntityViewRelation(indexes, view, entityId);
+      const { relationKind } = classifyEntityViewRelation(indexes, view, entityId);
       const primaryDc = (indexes.containersByViewId.get(view.viewId) ?? []).find(
         (dc) => dc.entityId === entityId,
       );
-      const linkResolution =
-        primaryDc || provenance === 'explicit' ? ('resolved' as const) : ('inferred' as const);
-      const prov = primaryDc
-        ? graphProvenanceFromProvenance(primaryDc.provenance, 'linking/entity-view-relation', linkResolution)
-        : graphProvenanceFromProvenance(view.provenance, 'linking/entity-view-relation', linkResolution);
+      const provSource = primaryDc?.provenance ?? view.provenance;
       addEdge(bag, {
         id: `view:${view.id}:entity:${entityId}:${relationKind}`,
         kind: viewEdgeKind(relationKind),
         from: view.id,
         to: entity.id,
-        provenance: {
-          ...prov,
-          confidence: primaryDc?.provenance.confidence ?? view.provenance.confidence,
-        },
+        provenance: graphProvenanceFromProvenance(
+          provSource,
+          'linking/entity-view-relation',
+          'resolved',
+        ),
       });
     }
   }

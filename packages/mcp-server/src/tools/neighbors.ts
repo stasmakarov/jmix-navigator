@@ -120,7 +120,7 @@ export function runNeighbors(
   });
 
   const lines = [
-    `neighbors: ${result.nodes.length} node(s), ${result.edges.length} edge(s) within depth ${result.depth}`,
+    `neighbors: ${filtered.nodes.length} node(s), ${filtered.edges.length} edge(s) within depth ${result.depth}`,
     `center: ${result.centerId}`,
   ];
   if (result.truncated) {

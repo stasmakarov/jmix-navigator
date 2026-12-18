@@ -10,8 +10,10 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import {
+  attributeNodeId,
   buildCheckData,
   entityNodeId,
+  enumNodeId,
   formatEntityContextMarkdown,
   formatViewContextMarkdown,
   parseDiagnosticRuleFilter,
@@ -32,6 +34,7 @@ const CORE_FIXTURES = path.resolve(PKG_ROOT, '../core/test/fixtures');
 const E2E_ROOT = path.join(CORE_FIXTURES, 'jmix-composite-e2e');
 const MINI_ROOT = path.join(CORE_FIXTURES, 'jmix-entities-mini');
 const PROPS_MINI_ROOT = path.join(CORE_FIXTURES, 'jmix-project-props-mini');
+const ENUM_ID_FIELD_ROOT = path.join(CORE_FIXTURES, 'jmix-enum-id-field-mini');
 
 async function connectInMemory(
   workspaceRoot: string,
@@ -526,6 +529,88 @@ describe('jmix-navigator MCP server', () => {
     expect(emptyRu?.status).toBe('empty');
     expect(containsWorkspaceRoot(JSON.stringify(result), PROPS_MINI_ROOT)).toBe(false);
     await client.close();
+  });
+
+  it('neighbors on enum id-field pattern returns attribute uses edges (MCP)', async () => {
+    const client = await connectInMemory(ENUM_ID_FIELD_ROOT);
+    const enumId = enumNodeId('com.fixture.enumid.TaskState');
+    const result = await client.callTool({
+      name: 'neighbors',
+      arguments: { target: enumId, depth: 1, direction: 'in' },
+    });
+    expect(result.isError).toBeFalsy();
+    const data = envelopeFromTool(result).data as {
+      edges: Array<{ kind: string; from: string; to: string }>;
+    };
+    const attrId = attributeNodeId('com.fixture.enumid.TaskItem', 'state');
+    expect(data.edges.some((e) => e.kind === 'uses' && e.from === attrId && e.to === enumId)).toBe(
+      true,
+    );
+    await client.close();
+  });
+
+  it('paths_between errors when from node is excluded by .cursorignore', async () => {
+    const ticketId = entityNodeId('com.e2e.common.entity.Ticket');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jmix-mcp-paths-ignore-'));
+    try {
+      fs.cpSync(E2E_ROOT, path.join(tmp, 'proj'), { recursive: true });
+      const workspace = path.join(tmp, 'proj');
+      fs.writeFileSync(
+        path.join(workspace, '.cursorignore'),
+        '**/com/e2e/common/entity/Ticket.java\n',
+      );
+      const client = await connectInMemory(workspace);
+      const reader = (await scanProject(workspace)).roles.find((r) => r.code === 'ticket-reader');
+      expect(reader).toBeDefined();
+      const result = await client.callTool({
+        name: 'paths_between',
+        arguments: { from: ticketId, to: reader!.id, maxDepth: 3 },
+      });
+      expect(result.isError).toBe(true);
+      const text = (result.content?.[0] as { text?: string })?.text ?? '';
+      expect(text).toContain('Unknown graph node');
+      await client.close();
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('graph tool summaries match filtered payload counts', async () => {
+    const ticketId = entityNodeId('com.e2e.common.entity.Ticket');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jmix-mcp-graph-summary-'));
+    try {
+      fs.cpSync(E2E_ROOT, path.join(tmp, 'proj'), { recursive: true });
+      const workspace = path.join(tmp, 'proj');
+      fs.writeFileSync(path.join(workspace, '.cursorignore'), '**/TicketReaderRole.java\n');
+
+      const client = await connectInMemory(workspace);
+      const neighbors = await client.callTool({
+        name: 'neighbors',
+        arguments: { target: ticketId, depth: 2 },
+      });
+      const nData = envelopeFromTool(neighbors).data as {
+        nodes: unknown[];
+        edges: unknown[];
+      };
+      const nText = (neighbors.content?.[0] as { text?: string })?.text ?? '';
+      expect(nText).toContain(`${nData.nodes.length} node(s)`);
+      expect(nText).toContain(`${nData.edges.length} edge(s)`);
+
+      await client.close();
+
+      const clientPlain = await connectInMemory(E2E_ROOT);
+      const readerRole = (await scanProject(E2E_ROOT)).roles.find((r) => r.code === 'ticket-reader');
+      const paths = await clientPlain.callTool({
+        name: 'paths_between',
+        arguments: { from: ticketId, to: readerRole!.id, maxDepth: 3 },
+      });
+      const pData = envelopeFromTool(paths).data as { paths: unknown[] };
+      const pText = (paths.content?.[0] as { text?: string })?.text ?? '';
+      expect(pText).toContain(`${pData.paths.length} shortest path(s)`);
+      await clientPlain.close();
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 
   it('honors .cursorignore in neighbors and find_entity', async () => {

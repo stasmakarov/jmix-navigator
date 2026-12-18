@@ -39,6 +39,18 @@ export function filterGraphNodesAndEdges(
   };
 }
 
+export function isGraphNodeExportable(
+  nodeId: string,
+  nodes: Map<string, GraphNode>,
+  workspaceRoot?: string,
+): boolean {
+  const node = nodes.get(nodeId);
+  if (!node) {
+    return false;
+  }
+  return filterGraphNodesAndEdges([node], [], workspaceRoot).nodes.length === 1;
+}
+
 export function filterGraphPathsForExport(
   paths: Array<{ edges: GraphEdge[] }>,
   nodes: GraphNode[],

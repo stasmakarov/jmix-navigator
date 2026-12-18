@@ -35,4 +35,5 @@ export {
 export {
   filterGraphNodesAndEdges,
   filterGraphPathsForExport,
+  isGraphNodeExportable,
 } from './prepare-graph-export.js';
