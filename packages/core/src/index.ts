@@ -9,3 +9,12 @@ export * from './resolver/message-index.js';
 export * from './indexes/index.js';
 export * from './linking/index.js';
 export * from './context/index.js';
+export * from './check/index.js';
+export * from './map/index.js';
+export {
+  DIAGNOSTIC_RULE_IDS,
+  isDiagnosticRuleId,
+  parseDiagnosticRuleFilter,
+  filterDiagnosticsByRules,
+  type ParsedDiagnosticRuleFilter,
+} from './diagnostics/diagnostic-rules.js';

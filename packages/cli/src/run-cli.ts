@@ -1,8 +1,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+import { runCheckCommand } from './commands/check.js';
 import { runContextCommand } from './commands/context.js';
 import { runFindCommand } from './commands/find.js';
+import { runMapCommand } from './commands/map.js';
 import { runSummaryCommand } from './commands/summary.js';
 import { defaultIo, type CliIo } from './io.js';
 import { ArgvUsageError, parseArgv } from './parse-argv.js';
@@ -92,6 +94,38 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
     }
     case 'context': {
       const result = await runContextCommand(
+        {
+          workspaceRoot: root,
+          format: parsed.format,
+          maxChars: parsed.maxChars,
+          commandArgs: parsed.commandArgs,
+        },
+        io,
+      );
+      if (result.exitCode === 2 && result.usageMessage) {
+        io.stderr(`Error: ${result.usageMessage}\n`);
+        printUsage(io);
+      }
+      return result.exitCode;
+    }
+    case 'check': {
+      const result = await runCheckCommand(
+        {
+          workspaceRoot: root,
+          format: parsed.format,
+          maxChars: parsed.maxChars,
+          commandArgs: parsed.commandArgs,
+        },
+        io,
+      );
+      if (result.exitCode === 2 && result.usageMessage) {
+        io.stderr(`Error: ${result.usageMessage}\n`);
+        printUsage(io);
+      }
+      return result.exitCode;
+    }
+    case 'map': {
+      const result = await runMapCommand(
         {
           workspaceRoot: root,
           format: parsed.format,
