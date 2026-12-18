@@ -15,8 +15,16 @@ const READ_ONLY_ANNOTATIONS = {
   openWorldHint: false as const,
 };
 
-export function createJmixNavigatorMcpServer(workspaceRoot: string): McpServer {
-  const snapshot = new WorkspaceSnapshotCache(workspaceRoot);
+export interface CreateJmixNavigatorMcpServerOptions {
+  /** Overrides default snapshot cache (tests). */
+  snapshot?: WorkspaceSnapshotCache;
+}
+
+export function createJmixNavigatorMcpServer(
+  workspaceRoot: string,
+  options?: CreateJmixNavigatorMcpServerOptions,
+): McpServer {
+  const snapshot = options?.snapshot ?? new WorkspaceSnapshotCache(workspaceRoot);
 
   const server = new McpServer(
     { name: 'jmix-navigator', version: '0.1.0' },

@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import {
   computeModelRevision,
   scanProject,
@@ -6,35 +8,77 @@ import {
 
 import { SNAPSHOT_DEBOUNCE_MS } from './constants.js';
 
+export type ScanProjectFn = (workspaceRoot: string) => Promise<ProjectScanResult>;
+
 export interface SnapshotView {
   scan: ProjectScanResult;
   modelRevision: string;
-  /** True when the scan was served from cache without a fresh disk read. */
+  /**
+   * True when the answer may be outdated because a fresh disk scan failed and an
+   * older cached snapshot is being served instead.
+   */
   stale: boolean;
 }
 
+export interface WorkspaceSnapshotCacheOptions {
+  debounceMs?: number;
+  scan?: ScanProjectFn;
+  logError?: (message: string) => void;
+}
+
 /**
- * Lazily scans the workspace on first use and refreshes after a debounce window
- * elapses between tool calls. Within the window, returns the cached scan with
- * `stale: true` so clients know answers may not reflect edits made milliseconds ago.
+ * Lazily scans the workspace on first use. Within the debounce window after a
+ * successful scan, returns the cached snapshot with `stale: false`. After the
+ * window, attempts a rescan; if rescan fails but a prior snapshot exists, returns
+ * that snapshot with `stale: true` (and logs to stderr). If there is no prior
+ * snapshot, `getSnapshot()` rejects.
  */
 export class WorkspaceSnapshotCache {
   private scan: ProjectScanResult | null = null;
   private modelRevision: string | null = null;
   private lastScanFinishedAt = 0;
+  private scanInFlight: Promise<SnapshotView> | null = null;
+
+  private readonly scanFn: ScanProjectFn;
+  private readonly logError: (message: string) => void;
 
   constructor(
     private readonly workspaceRoot: string,
-    private readonly debounceMs = SNAPSHOT_DEBOUNCE_MS,
-  ) {}
+    options?: WorkspaceSnapshotCacheOptions,
+  ) {
+    this.scanFn = options?.scan ?? scanProject;
+    this.debounceMs = options?.debounceMs ?? SNAPSHOT_DEBOUNCE_MS;
+    this.logError = options?.logError ?? ((message) => console.error(message));
+  }
+
+  private readonly debounceMs: number;
 
   async getSnapshot(): Promise<SnapshotView> {
     const now = Date.now();
-    const shouldRescan =
-      this.scan === null || now - this.lastScanFinishedAt >= this.debounceMs;
+    if (
+      this.scan !== null &&
+      this.modelRevision !== null &&
+      now - this.lastScanFinishedAt < this.debounceMs
+    ) {
+      return {
+        scan: this.scan,
+        modelRevision: this.modelRevision,
+        stale: false,
+      };
+    }
 
-    if (shouldRescan) {
-      const fresh = await scanProject(this.workspaceRoot);
+    if (!this.scanInFlight) {
+      this.scanInFlight = this.performScan().finally(() => {
+        this.scanInFlight = null;
+      });
+    }
+
+    return this.scanInFlight;
+  }
+
+  private async performScan(): Promise<SnapshotView> {
+    try {
+      const fresh = await this.scanFn(path.resolve(this.workspaceRoot));
       this.scan = fresh;
       this.modelRevision = computeModelRevision(fresh);
       this.lastScanFinishedAt = Date.now();
@@ -43,12 +87,17 @@ export class WorkspaceSnapshotCache {
         modelRevision: this.modelRevision,
         stale: false,
       };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (this.scan !== null && this.modelRevision !== null) {
+        this.logError(`jmix-navigator-mcp: scan failed, serving cached snapshot: ${message}`);
+        return {
+          scan: this.scan,
+          modelRevision: this.modelRevision,
+          stale: true,
+        };
+      }
+      throw err;
     }
-
-    return {
-      scan: this.scan!,
-      modelRevision: this.modelRevision!,
-      stale: true,
-    };
   }
 }

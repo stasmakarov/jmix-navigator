@@ -17,7 +17,9 @@ import {
 } from '@jmix-navigator/core';
 
 import { MCP_ENVELOPE_SCHEMA_VERSION } from '../src/constants.js';
+import { containsWorkspaceRoot } from '../src/privacy.js';
 import { createJmixNavigatorMcpServer } from '../src/server.js';
+import { WorkspaceSnapshotCache } from '../src/snapshot-cache.js';
 
 const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI_BIN = path.join(PKG_ROOT, 'dist/cli.js');
@@ -25,9 +27,12 @@ const CORE_FIXTURES = path.resolve(PKG_ROOT, '../core/test/fixtures');
 const E2E_ROOT = path.join(CORE_FIXTURES, 'jmix-composite-e2e');
 const MINI_ROOT = path.join(CORE_FIXTURES, 'jmix-entities-mini');
 
-async function connectInMemory(workspaceRoot: string): Promise<Client> {
+async function connectInMemory(
+  workspaceRoot: string,
+  serverOptions?: Parameters<typeof createJmixNavigatorMcpServer>[1],
+): Promise<Client> {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  const server = createJmixNavigatorMcpServer(workspaceRoot);
+  const server = createJmixNavigatorMcpServer(workspaceRoot, serverOptions);
   const client = new Client({ name: 'test-client', version: '1.0.0' });
 
   await server.connect(serverTransport);
@@ -69,8 +74,8 @@ describe('jmix-navigator MCP server', () => {
     expect(env.snapshotSource).toBe('disk');
     expect(env.stale).toBe(false);
 
-    const json = JSON.stringify(env);
-    expect(json).not.toContain(E2E_ROOT);
+    const json = JSON.stringify(result);
+    expect(containsWorkspaceRoot(json, E2E_ROOT)).toBe(false);
 
     const data = env.data as { candidates: { fqn: string }[] };
     expect(data.candidates.some((c) => c.fqn.includes('Ticket'))).toBe(true);
@@ -119,7 +124,23 @@ describe('jmix-navigator MCP server', () => {
     const data = env.data as { entity: unknown; markdown: string };
     expect(data.entity).toBeTruthy();
     expect(data.markdown).toContain('e2e_Ticket');
-    expect(JSON.stringify(env)).not.toContain(E2E_ROOT);
+    expect(containsWorkspaceRoot(JSON.stringify(result), E2E_ROOT)).toBe(false);
+    await client.close();
+  });
+
+  it('returns isError when the first scan fails', async () => {
+    const cache = new WorkspaceSnapshotCache(E2E_ROOT, {
+      scan: async () => {
+        throw new Error('first scan failed');
+      },
+    });
+    const client = await connectInMemory(E2E_ROOT, { snapshot: cache });
+    const result = await client.callTool({
+      name: 'find_entity',
+      arguments: { query: 'Ticket' },
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content?.[0]?.type).toBe('text');
     await client.close();
   });
 

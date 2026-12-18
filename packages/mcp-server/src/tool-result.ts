@@ -2,17 +2,18 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 
 import type { McpToolEnvelope } from './envelope.js';
 import { envelopeToStructuredContent } from './envelope.js';
-import { assertNoWorkspacePathLeak } from './privacy.js';
+import { redactWorkspacePaths } from './privacy.js';
 
 export function mcpToolSuccess(
   envelope: McpToolEnvelope,
   text: string,
   workspaceRoot: string,
 ): CallToolResult {
-  assertNoWorkspacePathLeak(envelope, workspaceRoot);
+  const safeEnvelope = redactWorkspacePaths(envelope, workspaceRoot);
+  const safeText = redactWorkspacePaths(text, workspaceRoot);
   return {
-    content: [{ type: 'text', text }],
-    structuredContent: envelopeToStructuredContent(envelope),
+    content: [{ type: 'text', text: safeText }],
+    structuredContent: envelopeToStructuredContent(safeEnvelope),
   };
 }
 
@@ -21,10 +22,11 @@ export function mcpToolError(
   message: string,
   workspaceRoot: string,
 ): CallToolResult {
-  assertNoWorkspacePathLeak(envelope, workspaceRoot);
+  const safeEnvelope = redactWorkspacePaths(envelope, workspaceRoot);
+  const safeText = redactWorkspacePaths(message, workspaceRoot);
   return {
-    content: [{ type: 'text', text: message }],
-    structuredContent: envelopeToStructuredContent(envelope),
+    content: [{ type: 'text', text: safeText }],
+    structuredContent: envelopeToStructuredContent(safeEnvelope),
     isError: true,
   };
 }

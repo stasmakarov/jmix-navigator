@@ -58,16 +58,16 @@ Every tool returns `structuredContent` plus a text content item. The envelope sh
 | `modelRevision` | Hash of the scan snapshot used for `data`. |
 | `snapshotSource` | Always `"disk"` for this server. |
 | `truncated` | Result lists or Markdown were capped by limits. |
-| `stale` | `true` if served from an in-process cache inside the debounce window (see below). |
+| `stale` | `true` only when a rescan was attempted after the debounce window but failed, so the answer may be outdated while an older cached snapshot is served (see below). |
 | `data` | Tool payload. |
 
-Absolute workspace paths are never included in responses.
+Absolute workspace paths are never included in responses (any accidental embedding is redacted to repo-relative form).
 
 ## Snapshot freshness
 
 - The workspace is scanned lazily on the first tool call and cached with its `modelRevision`.
-- Before each tool call, if at least **1 second** has passed since the last scan, the server rescans from disk; otherwise it reuses the cache and sets `stale: true`.
-- Scan failures return an MCP tool error (`isError: true`) with a clear message—never an empty success.
+- Within **1 second** after a successful scan, further tool calls reuse that cache with `stale: false`.
+- After the debounce window, the server attempts a fresh disk rescan (concurrent tool calls share one in-flight scan). On success, `stale: false`. If the rescan fails but an earlier snapshot exists, the server returns the previous snapshot with `stale: true` and logs the error on stderr. If there is no prior snapshot, tools return `isError: true`—never an empty success.
 
 ## Tools (current slice)
 
