@@ -359,25 +359,6 @@ export function buildViewsSection(
   }
 }
 
-function normalizeFullPath(base: string | undefined, routePath: string): string {
-  const join = (a: string, b: string): string => {
-    const left = a.endsWith('/') ? a.slice(0, -1) : a;
-    const right = b.startsWith('/') ? b : `/${b}`;
-    if (!left) {
-      return right;
-    }
-    if (!b) {
-      return left || '/';
-    }
-    return `${left}${right}`;
-  };
-  const full = join(base ?? '', routePath);
-  if (!full.startsWith('/')) {
-    return `/${full}`;
-  }
-  return full.replace(/\/+/g, '/');
-}
-
 function pathSegments(fullPath: string): string[] {
   return fullPath
     .split('/')
@@ -385,9 +366,42 @@ function pathSegments(fullPath: string): string[] {
     .filter((s) => s.length > 0);
 }
 
+function normalizeBasePath(basePath?: string): string {
+  if (!basePath?.trim()) {
+    return '';
+  }
+  let path = basePath.trim();
+  if (!path.startsWith('/')) {
+    path = `/${path}`;
+  }
+  path = path.replace(/\/+/g, '/');
+  if (path.length > 1 && path.endsWith('/')) {
+    path = path.slice(0, -1);
+  }
+  return path;
+}
+
+/** Segments of the class-level `@RequestMapping` base path (empty when unset). */
+function basePathSegments(basePath?: string): string[] {
+  const normalized = normalizeBasePath(basePath);
+  if (!normalized || normalized === '/') {
+    return [];
+  }
+  return pathSegments(normalized);
+}
+
+function normalizeMethodPath(routePath: string): string {
+  const trimmed = routePath.trim();
+  if (!trimmed) {
+    return '/';
+  }
+  const withSlash = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return withSlash.replace(/\/+/g, '/');
+}
+
 interface RouteLeaf {
   httpMethod?: string;
-  pathSuffix: string;
+  methodPath: string;
   returnType?: string;
   location: ReturnType<typeof loc>;
   id: string;
@@ -397,17 +411,13 @@ function httpSegmentNodeId(parentId: string, segment: string): string {
   return `${parentId}/http:${encodeURIComponent(segment)}`;
 }
 
-function insertRouteIntoTree(
-  parentId: string,
-  segments: string[],
-  leaf: RouteLeaf,
+function ensureHttpSegmentChain(
+  rootId: string,
+  baseSegments: string[],
   childrenByParentId: Map<string, TreeNode[]>,
-): void {
-  const segmentNodeCount = segments.length <= 1 ? 0 : Math.max(0, segments.length - 2);
-
-  let currentParent = parentId;
-  for (let i = 0; i < segmentNodeCount; i++) {
-    const segment = segments[i]!;
+): string {
+  let currentParent = rootId;
+  for (const segment of baseSegments) {
     const nodeId = httpSegmentNodeId(currentParent, segment);
     const existing = (childrenByParentId.get(currentParent) ?? []).find((n) => n.id === nodeId);
     if (!existing) {
@@ -416,18 +426,27 @@ function insertRouteIntoTree(
     }
     currentParent = nodeId;
   }
+  return currentParent;
+}
 
-  const suffixParts = segments.slice(segmentNodeCount);
-  const pathSuffix = suffixParts.length > 0 ? `/${suffixParts.join('/')}` : '/';
+function insertRouteIntoTree(
+  endpointsSectionId: string,
+  baseSegments: string[],
+  leaf: RouteLeaf,
+  childrenByParentId: Map<string, TreeNode[]>,
+): void {
+  const parentId = ensureHttpSegmentChain(endpointsSectionId, baseSegments, childrenByParentId);
   const method = leaf.httpMethod ?? 'HTTP';
-  const description = leaf.returnType ? `${method} : ${leaf.returnType}` : method;
+  const path = normalizeMethodPath(leaf.methodPath);
+  const label = `${method} ${path}`;
+  const description = leaf.returnType ? `: ${leaf.returnType}` : undefined;
 
-  pushChild(childrenByParentId, currentParent, {
+  pushChild(childrenByParentId, parentId, {
     id: leaf.id,
     kind: 'route',
-    label: pathSuffix,
+    label,
     description,
-    tooltip: `${method} ${pathSuffix}${leaf.returnType ? ` → ${leaf.returnType}` : ''}`,
+    tooltip: `${label}${leaf.returnType ? ` → ${leaf.returnType}` : ''}`,
     iconId: 'globe',
     location: leaf.location,
   });
@@ -438,13 +457,18 @@ export function buildEndpointsSection(
   childrenByParentId: Map<string, TreeNode[]>,
   parentId: string,
 ): void {
-  const leaves: RouteLeaf[] = [];
+  type RouteInsert = RouteLeaf & { baseSegments: string[]; sortKey: string };
+  const routes: RouteInsert[] = [];
   for (const endpoint of result.endpoints) {
+    const baseSegments = basePathSegments(endpoint.basePath);
+    const baseKey = baseSegments.join('/');
     for (const route of endpoint.routes) {
-      const full = normalizeFullPath(endpoint.basePath, route.path);
-      leaves.push({
+      const methodPath = normalizeMethodPath(route.path);
+      routes.push({
+        baseSegments,
+        sortKey: `${baseKey}\0${route.httpMethod ?? ''}\0${methodPath}`,
         httpMethod: route.httpMethod,
-        pathSuffix: full,
+        methodPath: route.path,
         returnType: route.returnType,
         location: loc(route.provenance.file, route.provenance.line),
         id: `tree:route:${endpoint.id}:${route.methodName}`,
@@ -453,18 +477,17 @@ export function buildEndpointsSection(
   }
 
   const sec = section('section:endpoints', 'Endpoints', 'globe');
-  sec.description = String(leaves.length);
+  sec.description = String(routes.length);
   pushChild(childrenByParentId, parentId, sec);
 
-  if (leaves.length === 0) {
+  if (routes.length === 0) {
     pushChild(childrenByParentId, sec.id, noneChild(sec.id, 'empty'));
     return;
   }
 
-  const sorted = [...leaves].sort((a, b) => a.pathSuffix.localeCompare(b.pathSuffix));
-  for (const leaf of sorted) {
-    const segments = pathSegments(leaf.pathSuffix);
-    insertRouteIntoTree(sec.id, segments, leaf, childrenByParentId);
+  for (const item of [...routes].sort((a, b) => a.sortKey.localeCompare(b.sortKey))) {
+    const { baseSegments, sortKey: _sortKey, ...leaf } = item;
+    insertRouteIntoTree(sec.id, baseSegments, leaf, childrenByParentId);
   }
 }
 

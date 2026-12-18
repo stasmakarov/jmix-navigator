@@ -7,12 +7,20 @@ import { describe, expect, it } from 'vitest';
 import { buildByTypeTree } from '../src/tree/build-by-type-tree.js';
 import { buildByFeatureTree } from '../src/tree/build-by-feature-tree.js';
 import { ROOT_ID } from '../src/tree/tree-helpers.js';
+import type { TreeNode } from '../src/tree/types.js';
 
 function childLabels(
   model: ReturnType<typeof buildByTypeTree>,
   parentId: string,
 ): string[] {
   return (model.childrenByParentId.get(parentId) ?? []).map((n) => n.label);
+}
+
+function childNodes(
+  model: ReturnType<typeof buildByTypeTree>,
+  parentId: string,
+): TreeNode[] {
+  return model.childrenByParentId.get(parentId) ?? [];
 }
 
 async function withSyntheticTreeProject(fn: (root: string) => Promise<void>): Promise<void> {
@@ -31,6 +39,7 @@ plugins { id 'io.jmix' version '2.7.0' }
 dependencies {
   implementation 'io.jmix.core:jmix-core-starter'
   implementation 'io.jmix.audit:jmix-audit-starter'
+  implementation 'io.jmix.audit:jmix-audit-flowui-starter'
 }
 `,
   );
@@ -50,18 +59,30 @@ public class SyntheticApplication {}
 `,
   );
   await writeFile(
-    path.join(javaDir, 'PublicApiController.java'),
+    path.join(javaDir, 'PublicAppController.java'),
     `package com.synthetic.app;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 @RestController
-@RequestMapping("/public")
-public class PublicApiController {
+@RequestMapping("/public/app")
+public class PublicAppController {
   @PostMapping("/auth/token")
   public ResponseEntity<?> token() { return null; }
   @GetMapping("/build-info")
   public Map<String, String> buildInfo() { return Map.of(); }
+}
+`,
+  );
+  await writeFile(
+    path.join(javaDir, 'PublicV1Controller.java'),
+    `package com.synthetic.app;
+import org.springframework.web.bind.annotation.*;
+@RestController
+@RequestMapping("/public/v1")
+public class PublicV1Controller {
+  @GetMapping
+  public String version() { return "v1"; }
 }
 `,
   );
@@ -116,26 +137,29 @@ describe('Studio-aligned by-type tree', () => {
       const model = buildByTypeTree(result);
       const addOns = model.childrenByParentId.get('section:addons') ?? [];
       const audit = addOns.find((n) => n.label === 'Audit');
-      expect(audit?.description).toBe('core');
+      expect(audit?.description).toBe('core, flowui');
     });
   });
 
-  it('nests HTTP routes by path segment with return types', async () => {
+  it('nests HTTP routes by controller base path with Studio leaf labels', async () => {
     await withSyntheticTreeProject(async (root) => {
       const result = await scanProject(root);
       const model = buildByTypeTree(result);
-      const underEndpoints = childLabels(model, 'section:endpoints');
-      expect(underEndpoints).toContain('HTTP /public');
 
       const publicId = 'section:endpoints/http:public';
-      const underPublic = childLabels(model, publicId);
-      expect(underPublic.some((l) => l === '/auth/token' || l === '/build-info')).toBe(true);
-
-      const routeNode = (model.childrenByParentId.get(publicId) ?? []).find(
-        (n) => n.kind === 'route',
+      expect(childLabels(model, 'section:endpoints')).toContain('HTTP /public');
+      expect(childLabels(model, publicId)).toEqual(
+        expect.arrayContaining(['HTTP /app', 'HTTP /v1']),
       );
-      expect(routeNode?.description).toMatch(/POST|GET/);
-      expect(routeNode?.description).toMatch(/ResponseEntity|Map/);
+
+      const appId = `${publicId}/http:app`;
+      const appRoutes = childNodes(model, appId);
+      const postToken = appRoutes.find((n) => n.label === 'POST /auth/token');
+      const getBuildInfo = appRoutes.find((n) => n.label === 'GET /build-info');
+      expect(postToken).toBeDefined();
+      expect(getBuildInfo).toBeDefined();
+      expect(postToken?.description).toBe(': ResponseEntity<?>');
+      expect(getBuildInfo?.description).toBe(': Map<String, String>');
     });
   });
 
