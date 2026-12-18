@@ -5,6 +5,7 @@ import { runCheckCommand } from './commands/check.js';
 import { runContextCommand } from './commands/context.js';
 import { runFindCommand } from './commands/find.js';
 import { runMapCommand } from './commands/map.js';
+import { runScanCommand } from './commands/scan.js';
 import { runSummaryCommand } from './commands/summary.js';
 import { defaultIo, type CliIo } from './io.js';
 import { ArgvUsageError, parseArgv } from './parse-argv.js';
@@ -52,6 +53,15 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
     io.stderr('Error: missing required <command>\n');
     printUsage(io);
     return 2;
+  }
+
+  if (parsed.command === 'scan') {
+    const scanArgv = [...parsed.commandArgs];
+    // Global `--json` after `scan` is consumed by parseArgv; scan uses it for raw ProjectScanResult.
+    if (parsed.format === 'json' && !scanArgv.includes('--json')) {
+      scanArgv.push('--json');
+    }
+    return runScanCommand(scanArgv, io);
   }
 
   const { root, exitCode: rootCode } = await resolveWorkspaceRoot(parsed.root, io);
