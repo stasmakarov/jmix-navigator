@@ -13,48 +13,35 @@ export class ArgvUsageError extends Error {
   readonly name = 'ArgvUsageError';
 }
 
+interface GlobalArgvState {
+  help: boolean;
+  root?: string;
+  json: boolean;
+  md: boolean;
+  maxChars?: number;
+}
+
 export function parseArgv(argv: string[]): ParsedArgv {
-  let help = false;
-  let root: string | undefined;
-  let json = false;
-  let md = false;
-  let maxChars: number | undefined;
-  const positionals: string[] = [];
+  const state: GlobalArgvState = {
+    help: false,
+    json: false,
+    md: false,
+  };
+  const commandArgs: string[] = [];
+  let command: string | undefined;
+  let commandSeen = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
 
-    if (arg === '--help' || arg === '-h') {
-      help = true;
+    const consumed = consumeGlobalOption(argv, i, state);
+    if (consumed > 0) {
+      i += consumed - 1;
       continue;
     }
 
-    if (arg === '--json') {
-      json = true;
-      continue;
-    }
-    if (arg === '--md') {
-      md = true;
-      continue;
-    }
-    if (arg === '--root') {
-      const value = argv[++i];
-      if (value === undefined || value.startsWith('-')) {
-        throw new ArgvUsageError('missing value for --root');
-      }
-      root = value;
-      continue;
-    }
-    if (arg === '--max-chars') {
-      const value = argv[++i];
-      if (value === undefined || value.startsWith('-')) {
-        throw new ArgvUsageError('missing value for --max-chars');
-      }
-      const parsed = Number(value);
-      if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
-        throw new ArgvUsageError('--max-chars requires a non-negative integer');
-      }
-      maxChars = parsed;
+    if (commandSeen) {
+      commandArgs.push(arg);
       continue;
     }
 
@@ -62,22 +49,68 @@ export function parseArgv(argv: string[]): ParsedArgv {
       throw new ArgvUsageError(`unknown option: ${arg}`);
     }
 
-    positionals.push(arg);
+    command = arg;
+    commandSeen = true;
   }
 
-  if (json && md) {
+  if (state.json && state.md) {
     throw new ArgvUsageError('--json and --md are mutually exclusive');
   }
 
   let format: OutputFormat = 'text';
-  if (json) {
+  if (state.json) {
     format = 'json';
-  } else if (md) {
+  } else if (state.md) {
     format = 'md';
   }
 
-  const command = positionals[0];
-  const commandArgs = positionals.slice(1);
+  return {
+    help: state.help,
+    root: state.root,
+    format,
+    maxChars: state.maxChars,
+    command,
+    commandArgs,
+  };
+}
 
-  return { help, root, format, maxChars, command, commandArgs };
+/** Returns how many argv slots were consumed (1 or 2), or 0 if not a global option. */
+function consumeGlobalOption(argv: string[], index: number, state: GlobalArgvState): number {
+  const arg = argv[index]!;
+
+  if (arg === '--help' || arg === '-h') {
+    state.help = true;
+    return 1;
+  }
+
+  if (arg === '--json') {
+    state.json = true;
+    return 1;
+  }
+  if (arg === '--md') {
+    state.md = true;
+    return 1;
+  }
+  if (arg === '--root') {
+    const value = argv[index + 1];
+    if (value === undefined || value.startsWith('-')) {
+      throw new ArgvUsageError('missing value for --root');
+    }
+    state.root = value;
+    return 2;
+  }
+  if (arg === '--max-chars') {
+    const value = argv[index + 1];
+    if (value === undefined || value.startsWith('-')) {
+      throw new ArgvUsageError('missing value for --max-chars');
+    }
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
+      throw new ArgvUsageError('--max-chars requires a non-negative integer');
+    }
+    state.maxChars = parsed;
+    return 2;
+  }
+
+  return 0;
 }

@@ -46,9 +46,107 @@ describe('runCli', () => {
 
   it('exits 2 for unknown commands', async () => {
     const { io, stderr } = captureIo(E2E_ROOT);
-    const code = await runCli(['find', 'foo'], io);
+    const code = await runCli(['nope-cmd', 'foo'], io);
     expect(code).toBe(2);
     expect(stderr()).toContain('unknown command');
+  });
+
+  it('find exits 2 when query is missing', async () => {
+    const { io, stderr } = captureIo(E2E_ROOT);
+    const code = await runCli(['--root', E2E_ROOT, 'find'], io);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('non-empty query');
+  });
+
+  it('find exits 2 for unknown kind', async () => {
+    const { io, stderr } = captureIo(E2E_ROOT);
+    const code = await runCli(['--root', E2E_ROOT, 'find', 'x', '--kind', 'wizard'], io);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('unknown kind');
+  });
+
+  it('find entity by FQN via JSON envelope', async () => {
+    const { io, stdout } = captureIo(E2E_ROOT);
+    const code = await runCli(
+      ['--root', E2E_ROOT, '--json', 'find', 'com.e2e.common.entity.Asset', '--kind', 'entity'],
+      io,
+    );
+    expect(code).toBe(0);
+    const envelope = JSON.parse(stdout()) as {
+      command: string;
+      ok: boolean;
+      truncated: boolean;
+      data: {
+        query: string;
+        matchCount: number;
+        matches: Array<{ kind: string; provenance: { file: string } }>;
+      };
+    };
+    expect(envelope.command).toBe('find');
+    expect(envelope.ok).toBe(true);
+    expect(envelope.data.query).toBe('com.e2e.common.entity.Asset');
+    expect(envelope.data.matchCount).toBe(1);
+    expect(envelope.data.matches[0]?.kind).toBe('entity');
+    expect(envelope.data.matches[0]?.provenance.file).toContain('Asset.java');
+  });
+
+  it('find reports ambiguous short names in jmix-entities-mini', async () => {
+    const miniRoot = path.join(CORE_FIXTURES, 'jmix-entities-mini');
+    const { io, stdout } = captureIo(miniRoot);
+    const code = await runCli(['--root', miniRoot, '--json', 'find', 'fixt_Dup'], io);
+    expect(code).toBe(0);
+    const envelope = JSON.parse(stdout()) as {
+      data: { matchCount: number; matches: Array<{ resolution: string }> };
+    };
+    expect(envelope.data.matchCount).toBe(2);
+    expect(envelope.data.matches.every((m) => m.resolution === 'ambiguous')).toBe(true);
+  });
+
+  it('find --limit sets truncated on the envelope', async () => {
+    const { io, stdout } = captureIo(E2E_ROOT);
+    const code = await runCli(
+      ['--root', E2E_ROOT, '--json', 'find', 'e', '--limit', '2'],
+      io,
+    );
+    expect(code).toBe(0);
+    const envelope = JSON.parse(stdout()) as {
+      truncated: boolean;
+      data: { matchCount: number; matches: unknown[] };
+    };
+    expect(envelope.data.matchCount).toBeGreaterThan(2);
+    expect(envelope.data.matches).toHaveLength(2);
+    expect(envelope.truncated).toBe(true);
+  });
+
+  it('find --exact is case-sensitive whole-field match', async () => {
+    const { io, stdout } = captureIo(E2E_ROOT);
+    const loose = await runCli(
+      ['--root', E2E_ROOT, '--json', 'find', 'ticket', '--kind', 'view'],
+      io,
+    );
+    expect(loose).toBe(0);
+    const looseData = JSON.parse(stdout()) as { data: { matchCount: number } };
+
+    const { io: io2, stdout: out2 } = captureIo(E2E_ROOT);
+    const strict = await runCli(
+      ['--root', E2E_ROOT, '--json', 'find', 'ticket', '--kind', 'view', '--exact'],
+      io2,
+    );
+    expect(strict).toBe(0);
+    const strictData = JSON.parse(out2()) as { data: { matchCount: number } };
+    expect(looseData.data.matchCount).toBeGreaterThan(0);
+    expect(strictData.data.matchCount).toBe(0);
+  });
+
+  it('find with zero hits exits 0', async () => {
+    const { io, stdout } = captureIo(E2E_ROOT);
+    const code = await runCli(
+      ['--root', E2E_ROOT, '--json', 'find', 'zzz-no-such-symbol-xyz'],
+      io,
+    );
+    expect(code).toBe(0);
+    const envelope = JSON.parse(stdout()) as { data: { matchCount: number } };
+    expect(envelope.data.matchCount).toBe(0);
   });
 
   it('exits 3 when workspace root does not exist', async () => {
