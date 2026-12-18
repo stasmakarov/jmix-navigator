@@ -10,9 +10,11 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import {
+  buildCheckData,
   entityNodeId,
   formatEntityContextMarkdown,
   formatViewContextMarkdown,
+  parseDiagnosticRuleFilter,
   SCHEMA_VERSION,
   scanProject,
   viewNodeId,
@@ -20,6 +22,7 @@ import {
 
 import { MCP_ENVELOPE_SCHEMA_VERSION } from '../src/constants.js';
 import { containsWorkspaceRoot } from '../src/privacy.js';
+import { encodeListCursor } from '../src/pagination.js';
 import { createJmixNavigatorMcpServer } from '../src/server.js';
 import { WorkspaceSnapshotCache } from '../src/snapshot-cache.js';
 
@@ -28,6 +31,7 @@ const CLI_BIN = path.join(PKG_ROOT, 'dist/cli.js');
 const CORE_FIXTURES = path.resolve(PKG_ROOT, '../core/test/fixtures');
 const E2E_ROOT = path.join(CORE_FIXTURES, 'jmix-composite-e2e');
 const MINI_ROOT = path.join(CORE_FIXTURES, 'jmix-entities-mini');
+const PROPS_MINI_ROOT = path.join(CORE_FIXTURES, 'jmix-project-props-mini');
 
 async function connectInMemory(
   workspaceRoot: string,
@@ -53,9 +57,12 @@ describe('jmix-navigator MCP server', () => {
     const listed = await client.listTools();
     const names = listed.tools.map((t) => t.name).sort();
     expect(names).toEqual([
+      'check_consistency',
       'find_entity',
       'get_entity_context',
       'get_view_context',
+      'list_missing_translations',
+      'list_unresolved',
       'roles_for_entity',
       'roles_for_view',
       'views_for_entity',
@@ -221,7 +228,7 @@ describe('jmix-navigator MCP server', () => {
     const client = new Client({ name: 'spawn-test', version: '1.0.0' });
     await client.connect(transport);
     const tools = await client.listTools();
-    expect(tools.tools.length).toBe(6);
+    expect(tools.tools.length).toBe(9);
     await client.close();
   });
 
@@ -376,6 +383,160 @@ describe('jmix-navigator MCP server', () => {
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  });
+
+  it('check_consistency matches CLI check counts on e2e fixture', async () => {
+    const scan = await scanProject(E2E_ROOT);
+    const cli = buildCheckData(scan, {
+      workspaceRoot: E2E_ROOT,
+      ruleFilter: parseDiagnosticRuleFilter([]),
+    });
+    const client = await connectInMemory(E2E_ROOT);
+    const result = await client.callTool({
+      name: 'check_consistency',
+      arguments: { limit: 500 },
+    });
+    expect(result.isError).toBeFalsy();
+    const data = envelopeFromTool(result).data as {
+      summary: { violations: number; unknown: number };
+      total: number;
+    };
+    expect(data.summary.violations).toBe(cli.diagnostics.violations.length);
+    expect(data.summary.unknown).toBe(cli.diagnostics.unknown.length);
+    expect(data.total).toBe(
+      cli.diagnostics.violations.length + cli.diagnostics.unknown.length,
+    );
+    await client.close();
+  });
+
+  it('check_consistency rejects unknown rule ids', async () => {
+    const client = await connectInMemory(E2E_ROOT);
+    const result = await client.callTool({
+      name: 'check_consistency',
+      arguments: { rules: ['not-a-real-rule'] },
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content?.[0]?.type).toBe('text');
+    const text = (result.content?.[0] as { text?: string })?.text ?? '';
+    expect(text).toContain('missing-message-key');
+    await client.close();
+  });
+
+  it('check_consistency paginates and reports stale cursor on modelRevision mismatch', async () => {
+    const cache = new WorkspaceSnapshotCache(E2E_ROOT);
+    const client = await connectInMemory(E2E_ROOT, { snapshot: cache });
+    const page1 = await client.callTool({
+      name: 'check_consistency',
+      arguments: { limit: 1 },
+    });
+    const d1 = envelopeFromTool(page1).data as {
+      nextCursor: string | null;
+      total: number;
+      findings: unknown[];
+    };
+    expect(d1.total).toBeGreaterThan(1);
+    expect(d1.nextCursor).toBeTruthy();
+    expect(d1.findings).toHaveLength(1);
+
+    const page2 = await client.callTool({
+      name: 'check_consistency',
+      arguments: { limit: 1, cursor: d1.nextCursor! },
+    });
+    const d2 = envelopeFromTool(page2).data as { nextCursor: string | null; findings: unknown[] };
+    expect(d2.findings).toHaveLength(1);
+
+    let cursor: string | null = d2.nextCursor;
+    while (cursor) {
+      const r = await client.callTool({
+        name: 'check_consistency',
+        arguments: { limit: 1, cursor },
+      });
+      const d = envelopeFromTool(r).data as { nextCursor: string | null };
+      cursor = d.nextCursor;
+    }
+
+    const stale = await client.callTool({
+      name: 'check_consistency',
+      arguments: {
+        limit: 1,
+        cursor: encodeListCursor('stale-revision', 0, {
+          tool: 'check_consistency',
+          filters: {
+            rules: null,
+            module: null,
+            file: null,
+            includeScanIssues: false,
+          },
+        }),
+      },
+    });
+    expect(stale.isError).toBe(true);
+
+    const wrongTool = await client.callTool({
+      name: 'list_unresolved',
+      arguments: { limit: 1, cursor: d1.nextCursor! },
+    });
+    expect(wrongTool.isError).toBe(true);
+    await client.close();
+  });
+
+  it('check_consistency counts .cursorignore excluded findings', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jmix-mcp-check-ignore-'));
+    try {
+      fs.cpSync(E2E_ROOT, path.join(tmp, 'proj'), { recursive: true });
+      const workspace = path.join(tmp, 'proj');
+      const beforeIgnore = buildCheckData(await scanProject(workspace), {
+        workspaceRoot: workspace,
+        ruleFilter: parseDiagnosticRuleFilter([]),
+      });
+
+      fs.writeFileSync(path.join(workspace, '.cursorignore'), '**/*.xml\n');
+
+      const client = await connectInMemory(workspace);
+      const result = await client.callTool({
+        name: 'check_consistency',
+        arguments: { limit: 500 },
+      });
+      const data = envelopeFromTool(result).data as {
+        summary: { violations: number; excluded: number };
+      };
+      expect(data.summary.excluded).toBeGreaterThan(0);
+      expect(data.summary.violations).toBeLessThan(
+        beforeIgnore.diagnostics.violations.length,
+      );
+      await client.close();
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('list_missing_translations reports missing vs empty on props mini', async () => {
+    const client = await connectInMemory(PROPS_MINI_ROOT);
+    const result = await client.callTool({
+      name: 'list_missing_translations',
+      arguments: { locales: ['en', 'ru'] },
+    });
+    expect(result.isError).toBeFalsy();
+    const data = envelopeFromTool(result).data as {
+      items: Array<{ key: string; locale: string; status: string }>;
+    };
+    const emptyRu = data.items.find((r) => r.key === 'app.title' && r.locale === 'ru');
+    expect(emptyRu?.status).toBe('empty');
+    expect(containsWorkspaceRoot(JSON.stringify(result), PROPS_MINI_ROOT)).toBe(false);
+    await client.close();
+  });
+
+  it('list_unresolved returns rows without absolute paths', async () => {
+    const client = await connectInMemory(E2E_ROOT);
+    const result = await client.callTool({
+      name: 'list_unresolved',
+      arguments: { limit: 5 },
+    });
+    expect(result.isError).toBeFalsy();
+    expect(containsWorkspaceRoot(JSON.stringify(result), E2E_ROOT)).toBe(false);
+    const data = envelopeFromTool(result).data as { total: number };
+    expect(data.total).toBeGreaterThan(0);
+    await client.close();
   });
 
   it('CLI --help exits 0 and prints to stderr only', () => {

@@ -66,14 +66,16 @@ function maskConflict(conflict: ScanConflict): ScanConflict {
 export function filterDiagnosticFindingsForExport(
   findings: DiagnosticFinding[],
   workspaceRoot?: string,
-): { items: DiagnosticFinding[]; excludedPathCount: number } {
+): { items: DiagnosticFinding[]; excludedPathCount: number; excludedFindingCount: number } {
   const rules = workspaceRoot ? loadCursorIgnoreRules(workspaceRoot) : undefined;
   const excluded = new Set<string>();
   const items: DiagnosticFinding[] = [];
+  let excludedFindingCount = 0;
 
   for (const raw of findings) {
     const file = raw.provenance?.file;
     if (!pathAllowed(file, rules)) {
+      excludedFindingCount++;
       if (file) {
         excluded.add(file);
       }
@@ -82,20 +84,22 @@ export function filterDiagnosticFindingsForExport(
     items.push(maskFinding(raw));
   }
 
-  return { items, excludedPathCount: excluded.size };
+  return { items, excludedPathCount: excluded.size, excludedFindingCount };
 }
 
 export function filterScanGapsForExport(
   gaps: ScanGap[],
   workspaceRoot?: string,
-): { items: ScanGap[]; excludedPathCount: number } {
+): { items: ScanGap[]; excludedPathCount: number; excludedFindingCount: number } {
   const rules = workspaceRoot ? loadCursorIgnoreRules(workspaceRoot) : undefined;
   const excluded = new Set<string>();
   const items: ScanGap[] = [];
+  let excludedFindingCount = 0;
 
   for (const raw of gaps) {
     const file = raw.path ?? raw.provenance?.file;
     if (!pathAllowed(file, rules)) {
+      excludedFindingCount++;
       if (file) {
         excluded.add(file);
       }
@@ -104,20 +108,22 @@ export function filterScanGapsForExport(
     items.push(maskGap(raw));
   }
 
-  return { items, excludedPathCount: excluded.size };
+  return { items, excludedPathCount: excluded.size, excludedFindingCount };
 }
 
 export function filterUnresolvedForExport(
   unresolved: UnresolvedReference[],
   workspaceRoot?: string,
-): { items: UnresolvedReference[]; excludedPathCount: number } {
+): { items: UnresolvedReference[]; excludedPathCount: number; excludedFindingCount: number } {
   const rules = workspaceRoot ? loadCursorIgnoreRules(workspaceRoot) : undefined;
   const excluded = new Set<string>();
   const items: UnresolvedReference[] = [];
+  let excludedFindingCount = 0;
 
   for (const raw of unresolved) {
     const file = raw.fromPath ?? raw.provenance?.file;
     if (!pathAllowed(file, rules)) {
+      excludedFindingCount++;
       if (file) {
         excluded.add(file);
       }
@@ -126,20 +132,22 @@ export function filterUnresolvedForExport(
     items.push(maskUnresolved(raw));
   }
 
-  return { items, excludedPathCount: excluded.size };
+  return { items, excludedPathCount: excluded.size, excludedFindingCount };
 }
 
 export function filterConflictsForExport(
   conflicts: ScanConflict[],
   workspaceRoot?: string,
-): { items: ScanConflict[]; excludedPathCount: number } {
+): { items: ScanConflict[]; excludedPathCount: number; excludedFindingCount: number } {
   const rules = workspaceRoot ? loadCursorIgnoreRules(workspaceRoot) : undefined;
   const excluded = new Set<string>();
   const items: ScanConflict[] = [];
+  let excludedFindingCount = 0;
 
   for (const raw of conflicts) {
     const file = raw.provenance?.file;
     if (!pathAllowed(file, rules)) {
+      excludedFindingCount++;
       if (file) {
         excluded.add(file);
       }
@@ -148,5 +156,5 @@ export function filterConflictsForExport(
     items.push(maskConflict(raw));
   }
 
-  return { items, excludedPathCount: excluded.size };
+  return { items, excludedPathCount: excluded.size, excludedFindingCount };
 }
