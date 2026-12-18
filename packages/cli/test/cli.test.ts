@@ -23,6 +23,8 @@ const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const CLI_BIN = path.join(PKG_ROOT, 'dist/cli.js');
 const CORE_FIXTURES = path.resolve(PKG_ROOT, '../core/test/fixtures');
 const E2E_ROOT = path.join(CORE_FIXTURES, 'jmix-composite-e2e');
+/** Full scan JSON can exceed default pipe buffers on some runners (e.g. macOS CI). */
+const SPAWN_SYNC_LARGE_OUTPUT = { encoding: 'utf8' as const, maxBuffer: 16 * 1024 * 1024 };
 
 function captureIo(cwd: string) {
   const stdout: string[] = [];
@@ -711,9 +713,11 @@ describe('scan command', () => {
 
 describe('jmix-navigator binary', () => {
   it('runs from dist after build with --json summary', () => {
-    const run = spawnSync(process.execPath, [CLI_BIN, '--root', E2E_ROOT, '--json', 'summary'], {
-      encoding: 'utf8',
-    });
+    const run = spawnSync(
+      process.execPath,
+      [CLI_BIN, '--root', E2E_ROOT, '--json', 'summary'],
+      SPAWN_SYNC_LARGE_OUTPUT,
+    );
     expect(run.status).toBe(0);
     expect(run.stderr).toBe('');
     const parsed = JSON.parse(run.stdout) as { command: string; ok: boolean };
@@ -722,9 +726,11 @@ describe('jmix-navigator binary', () => {
   });
 
   it('scan subcommand runs from dist with --json', () => {
-    const run = spawnSync(process.execPath, [CLI_BIN, 'scan', E2E_ROOT, '--json'], {
-      encoding: 'utf8',
-    });
+    const run = spawnSync(
+      process.execPath,
+      [CLI_BIN, 'scan', E2E_ROOT, '--json'],
+      SPAWN_SYNC_LARGE_OUTPUT,
+    );
     expect(run.status).toBe(0);
     expect(run.stderr).toBe('');
     const parsed = JSON.parse(run.stdout) as { schemaVersion: string; entities: unknown[] };
@@ -733,9 +739,11 @@ describe('jmix-navigator binary', () => {
   });
 
   it('scan subcommand returns exit code 1 for invalid path', () => {
-    const run = spawnSync(process.execPath, [CLI_BIN, 'scan', '/no/such/project-root'], {
-      encoding: 'utf8',
-    });
+    const run = spawnSync(
+      process.execPath,
+      [CLI_BIN, 'scan', '/no/such/project-root'],
+      SPAWN_SYNC_LARGE_OUTPUT,
+    );
     expect(run.status).toBe(1);
     expect(run.stderr).toContain('does not exist');
   });
