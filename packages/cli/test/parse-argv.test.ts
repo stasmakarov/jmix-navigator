@@ -31,4 +31,21 @@ describe('parseArgv', () => {
     expect(parsed.root).toBe('/tmp/proj');
     expect(parsed.format).toBe('md');
   });
+
+  it('passes command-specific flags through commandArgs', () => {
+    const parsed = parseArgv([
+      '--root',
+      '/tmp/proj',
+      '--json',
+      'find',
+      'Ticket',
+      '--kind',
+      'view',
+      '--limit',
+      '10',
+    ]);
+    expect(parsed.command).toBe('find');
+    expect(parsed.format).toBe('json');
+    expect(parsed.commandArgs).toEqual(['Ticket', '--kind', 'view', '--limit', '10']);
+  });
 });
