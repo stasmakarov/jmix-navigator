@@ -98,6 +98,10 @@ export interface BeanFact {
   packageName: string;
   stereotype: BeanStereotype;
   beanName?: string;
+  /** Spring `@Profile` expressions (class or enclosing type for `@Bean` methods). */
+  profileExpressions?: string[];
+  /** Set when the bean is a `@Bean` factory method on a configuration class. */
+  beanMethod?: string;
   referencedEntityIds: string[];
   entityRefConfidence?: 'heuristic';
   moduleId: string;

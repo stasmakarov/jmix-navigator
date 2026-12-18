@@ -76,6 +76,7 @@ All tools declare `readOnlyHint: true` and `openWorldHint: false`.
 | Tool | Purpose |
 |------|---------|
 | `find_entity` | Search entities by name / FQN / module; ambiguous short names stay unresolved. |
+| `get_effective_config` | Static Spring configuration preview for a module and profile selection (`mode: staticPreview`): effective properties with winner/override chain, expanded profile groups, unresolved `${…}` placeholders, `unknownSources`, and `@Profile` bean matching. Not runtime `Environment`; does not read process env or run the app. Honors `.cursorignore` and profile-aware `maskSecrets` (default on). |
 | `get_entity_context` | Entity card JSON + Markdown bundle (same hygiene as `jmix-navigator context entity --json`). |
 | `views_for_entity` | Views linked to an entity (`list` / `detail` / `read` / `lookup` / `uses`) with descriptor, route, and data-container evidence. |
 | `get_view_context` | View passport JSON + Markdown (same hygiene as `jmix-navigator context view --json`). |
@@ -89,7 +90,7 @@ All tools declare `readOnlyHint: true` and `openWorldHint: false`.
 
 ### Pagination
 
-`check_consistency`, `list_unresolved`, and `list_missing_translations` accept:
+`check_consistency`, `list_unresolved`, `list_missing_translations`, and `get_effective_config` accept:
 
 | Input | Default | Max |
 |-------|---------|-----|
@@ -99,6 +100,8 @@ All tools declare `readOnlyHint: true` and `openWorldHint: false`.
 Responses include `data.total`, `data.nextCursor` (`null` on the last page), and envelope `truncated: true` when more pages remain. Cursors are bound to `modelRevision`; if the snapshot changes, pagination returns `isError` and the client should restart from page one.
 
 Entity/view list tools (`find_entity`, `views_for_entity`, `roles_*`) use a single-page `limit` only (default 50, max 200) and set `truncated` when capped. `get_*_context` tools accept optional `maxChars` to cap Markdown.
+
+`get_effective_config` accepts `profiles` (ordered list) or `profile` (single name), optional `module` (required when the same profile name exists in multiple Gradle modules), `keyPrefix`, and `maskSecrets` (default `true`). Properties are paginated like other list tools; beans and metadata are returned on every page.
 
 ### Examples
 

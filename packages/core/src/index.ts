@@ -21,3 +21,4 @@ export {
   type ParsedDiagnosticRuleFilter,
 } from './diagnostics/diagnostic-rules.js';
 export { formatScanSummary } from './cli/format-scan-summary.js';
+export * from './config/index.js';

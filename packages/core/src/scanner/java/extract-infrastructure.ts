@@ -18,6 +18,7 @@ import {
   fragmentNodeId,
   projectFileNodeId,
 } from '../../model/index.js';
+import { annotationMemberStrings } from './annotation-values.js';
 import { collectAnnotations, hasAnnotation, type ParsedAnnotation } from './annotations.js';
 import {
   childTokens,
@@ -190,6 +191,8 @@ function extractFromClass(
     });
   }
 
+  const classProfileExpressions = profileExpressionsFromAnnotations(classAnnotations, source);
+
   const stereotype = resolveStereotype(classAnnotations);
   if (stereotype) {
     const beanName = annotationStringValue(classAnnotations, stereotype.annotation);
@@ -200,10 +203,17 @@ function extractFromClass(
       packageName: pkg,
       stereotype: stereotype.stereotype,
       beanName,
+      profileExpressions: classProfileExpressions,
       referencedEntityIds: [],
       moduleId,
       provenance: classProvenance,
     });
+  }
+
+  if (hasAnnotation(classAnnotations, 'Configuration')) {
+    out.beans.push(
+      ...extractProfileBeanMethods(classDecl, source, javaFile, fqn, className, pkg, moduleId),
+    );
   }
 
   if (stereotype?.stereotype === 'application') {
@@ -306,6 +316,7 @@ function extractFromInterface(
       packageName: pkg,
       stereotype: stereotype.stereotype,
       beanName: annotationStringValue(ifaceAnnotations, stereotype.annotation),
+      profileExpressions: profileExpressionsFromAnnotations(ifaceAnnotations, source),
       referencedEntityIds: [],
       moduleId,
       provenance: prov,
@@ -368,6 +379,78 @@ function resolveStereotype(
     }
   }
   return null;
+}
+
+function profileExpressionsFromAnnotations(
+  annotations: ParsedAnnotation[],
+  source: string,
+): string[] | undefined {
+  const profile = hasAnnotation(annotations, 'Profile');
+  if (!profile) {
+    return undefined;
+  }
+  const scalar = profile.members.get('value');
+  if (scalar !== undefined) {
+    const t = scalar.trim();
+    if (t.length > 0) {
+      return [stripAnnotationQuotes(t)];
+    }
+  }
+  const strings = annotationMemberStrings(profile, 'value', source);
+  if (strings.length > 0) {
+    return strings;
+  }
+  return undefined;
+}
+
+function stripAnnotationQuotes(token: string): string {
+  const t = token.trim();
+  if ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'"))) {
+    return t.slice(1, -1);
+  }
+  return t;
+}
+
+function extractProfileBeanMethods(
+  classDecl: CstNode,
+  source: string,
+  javaFile: string,
+  enclosingFqn: string,
+  className: string,
+  pkg: string,
+  moduleId: string,
+): BeanFact[] {
+  const beans: BeanFact[] = [];
+  const methods = findNodesByName(classDecl, 'methodDeclaration');
+  for (const method of methods) {
+    const mods = (method.children.methodModifier ?? []) as CstNode[];
+    const anns = collectAnnotations(mods, source);
+    if (!hasAnnotation(anns, 'Bean')) {
+      continue;
+    }
+    const profileExpressions = profileExpressionsFromAnnotations(anns, source);
+    if (!profileExpressions || profileExpressions.length === 0) {
+      continue;
+    }
+    const methodName = methodIdentifierName(method);
+    if (!methodName) {
+      continue;
+    }
+    const beanFqn = `${enclosingFqn}#${methodName}`;
+    beans.push({
+      id: beanNodeId(beanFqn),
+      name: `${className}.${methodName}`,
+      fqn: enclosingFqn,
+      packageName: pkg,
+      stereotype: 'configuration',
+      beanMethod: methodName,
+      profileExpressions,
+      referencedEntityIds: [],
+      moduleId,
+      provenance: provenanceFromNode(method, javaFile),
+    });
+  }
+  return beans;
 }
 
 function annotationStringValue(annotations: ParsedAnnotation[], simple: string): string | undefined {
