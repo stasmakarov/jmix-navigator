@@ -30,6 +30,12 @@ export function runListUnresolved(
   });
 
   const paged = paginateArray(listed.items, snapshotView.modelRevision, {
+    tool: 'list_unresolved',
+    filters: {
+      module: input.module ?? null,
+      kind: input.kind ?? null,
+    },
+  }, {
     limit: input.limit,
     cursor: input.cursor,
   });

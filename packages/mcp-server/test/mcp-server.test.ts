@@ -459,10 +459,24 @@ describe('jmix-navigator MCP server', () => {
       name: 'check_consistency',
       arguments: {
         limit: 1,
-        cursor: encodeListCursor('stale-revision', 0),
+        cursor: encodeListCursor('stale-revision', 0, {
+          tool: 'check_consistency',
+          filters: {
+            rules: null,
+            module: null,
+            file: null,
+            includeScanIssues: false,
+          },
+        }),
       },
     });
     expect(stale.isError).toBe(true);
+
+    const wrongTool = await client.callTool({
+      name: 'list_unresolved',
+      arguments: { limit: 1, cursor: d1.nextCursor! },
+    });
+    expect(wrongTool.isError).toBe(true);
     await client.close();
   });
 

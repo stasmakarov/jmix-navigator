@@ -34,6 +34,14 @@ export function runListMissingTranslations(
   });
 
   const paged = paginateArray(listed.items, snapshotView.modelRevision, {
+    tool: 'list_missing_translations',
+    filters: {
+      module: input.module ?? null,
+      bundle: input.bundle ?? null,
+      locales: input.locales ?? null,
+      includeEmpty: input.includeEmpty !== false,
+    },
+  }, {
     limit: input.limit,
     cursor: input.cursor,
   });

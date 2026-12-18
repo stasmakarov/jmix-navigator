@@ -63,6 +63,14 @@ export function runCheckConsistency(
   });
 
   const paged = paginateArray(built.findings, snapshotView.modelRevision, {
+    tool: 'check_consistency',
+    filters: {
+      rules: input.rules ?? null,
+      module: input.module ?? null,
+      file: input.file ?? null,
+      includeScanIssues: input.includeScanIssues === true,
+    },
+  }, {
     limit: input.limit,
     cursor: input.cursor,
   });

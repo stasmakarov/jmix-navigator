@@ -1,6 +1,6 @@
 import { isPathIgnored, loadCursorIgnoreRules } from '../context/cursorignore.js';
 import { maskSecretsInString } from '../context/secret-masking.js';
-import type { MessageEntryFact, ProjectScanResult } from '../model/index.js';
+import type { MessageBundleFact, MessageEntryFact, ProjectScanResult } from '../model/index.js';
 
 import { moduleNameForId } from './module-for-path.js';
 
@@ -62,9 +62,25 @@ function targetLocales(scan: ProjectScanResult, requested?: string[]): string[] 
   return [...new Set([...declared, ...fromFiles])].sort();
 }
 
-function bundleLabel(scan: ProjectScanResult, bundleId: string): string {
+/** Groups locale-specific bundle files (e.g. messages_en / messages_ru) into one logical bundle. */
+export function logicalBundleGroupKey(bundle: MessageBundleFact): string {
+  return `${bundle.moduleId}\0${bundle.logicalName}\0${bundle.packagePrefix ?? ''}`;
+}
+
+function logicalBundleGroupKeyForBundleId(
+  scan: ProjectScanResult,
+  bundleId: string,
+): string {
   const bundle = scan.messageBundles.find((b) => b.id === bundleId);
-  return bundle?.logicalName ?? bundle?.file ?? bundleId;
+  if (!bundle) {
+    return bundleId;
+  }
+  return logicalBundleGroupKey(bundle);
+}
+
+function bundleLabelForGroup(scan: ProjectScanResult, groupKey: string): string {
+  const bundle = scan.messageBundles.find((b) => logicalBundleGroupKey(b) === groupKey);
+  return bundle?.logicalName ?? bundle?.file ?? groupKey.split('\0')[1] ?? groupKey;
 }
 
 function bundleMatchesFilter(
@@ -83,7 +99,8 @@ function bundleMatchesFilter(
   return (
     bundle.logicalName.includes(needle) ||
     bundle.file.includes(needle) ||
-    bundle.id.includes(needle)
+    bundle.id.includes(needle) ||
+    (bundle.packagePrefix?.includes(needle) ?? false)
   );
 }
 
@@ -137,20 +154,23 @@ export function listMissingTranslations(
     return true;
   });
 
-  const byBundleKey = new Map<string, MessageEntryFact[]>();
+  const byLogicalBundleKey = new Map<string, MessageEntryFact[]>();
   for (const entry of entries) {
-    const mapKey = `${entry.bundleId}\0${entry.key}`;
-    const list = byBundleKey.get(mapKey) ?? [];
+    const logicalBundle = logicalBundleGroupKeyForBundleId(scan, entry.bundleId);
+    const mapKey = `${logicalBundle}\u001e${entry.key}`;
+    const list = byLogicalBundleKey.get(mapKey) ?? [];
     list.push(entry);
-    byBundleKey.set(mapKey, list);
+    byLogicalBundleKey.set(mapKey, list);
   }
 
   const rows: MissingTranslationRow[] = [];
 
-  for (const [mapKey, groupEntries] of byBundleKey) {
-    const [bundleId, key] = mapKey.split('\0');
+  for (const [mapKey, groupEntries] of byLogicalBundleKey) {
+    const sep = mapKey.indexOf('\u001e');
+    const logicalBundle = mapKey.slice(0, sep);
+    const key = mapKey.slice(sep + 1);
     const { group } = parseKeyGroup(key);
-    const bundle = bundleLabel(scan, bundleId);
+    const bundle = bundleLabelForGroup(scan, logicalBundle);
     const moduleId = groupEntries[0]?.moduleId ?? '';
     const module = moduleNameForId(moduleId, scan.modules);
 
@@ -182,8 +202,9 @@ export function listMissingTranslations(
         continue;
       }
 
+      const stableBundleId = logicalBundle.replace(/\0/g, ':');
       rows.push({
-        id: `missing-tr:${bundleId}:${key}@${locale}`,
+        id: `missing-tr:${stableBundleId}:${key}@${locale}`,
         key: maskSecretsInString(key),
         bundle: maskSecretsInString(bundle),
         group,

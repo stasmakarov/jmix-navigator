@@ -21,6 +21,11 @@ const PROPS_MINI = path.resolve(
   'fixtures',
   'jmix-project-props-mini',
 );
+const PARITY_MINI = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  'fixtures',
+  'jmix-messages-parity-mini',
+);
 
 describe('check consistency (MCP / CLI parity)', () => {
   it('matches CLI check violation and unknown counts', async () => {
@@ -70,6 +75,28 @@ describe('list missing translations', () => {
     const missingSoloRu = items.find((r) => r.key === 'solo.en' && r.locale === 'ru');
     expect(missingSoloRu?.status).toBe('missing');
     expect(missingSoloRu?.fallback.inDefaultBundle).toBe(false);
+  });
+
+  it('returns zero rows when en and ru share the same key set', async () => {
+    const scan = await scanProject(PARITY_MINI);
+    const { items } = listMissingTranslations(scan, {
+      workspaceRoot: PARITY_MINI,
+      locales: ['en', 'ru'],
+    });
+    expect(items).toHaveLength(0);
+  });
+
+  it('does not treat translated keys as missing across locale bundle files (e2e)', async () => {
+    const scan = await scanProject(E2E_ROOT);
+    const { items } = listMissingTranslations(scan, {
+      workspaceRoot: E2E_ROOT,
+      locales: ['', 'ru'],
+    });
+    const enEntryCount = scan.messageEntries.filter(
+      (e) => e.file.includes('e2e/common/messages') && !e.file.includes('_ru'),
+    ).length;
+    expect(items.length).toBeLessThan(enEntryCount * 2);
+    expect(items.length).toBeGreaterThan(0);
   });
 
   it('omits empty rows when includeEmpty is false', async () => {
