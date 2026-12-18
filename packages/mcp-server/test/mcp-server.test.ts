@@ -12,8 +12,10 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import {
   entityNodeId,
   formatEntityContextMarkdown,
+  formatViewContextMarkdown,
   SCHEMA_VERSION,
   scanProject,
+  viewNodeId,
 } from '@jmix-navigator/core';
 
 import { MCP_ENVELOPE_SCHEMA_VERSION } from '../src/constants.js';
@@ -50,7 +52,14 @@ describe('jmix-navigator MCP server', () => {
     const client = await connectInMemory(E2E_ROOT);
     const listed = await client.listTools();
     const names = listed.tools.map((t) => t.name).sort();
-    expect(names).toEqual(['find_entity', 'get_entity_context']);
+    expect(names).toEqual([
+      'find_entity',
+      'get_entity_context',
+      'get_view_context',
+      'roles_for_entity',
+      'roles_for_view',
+      'views_for_entity',
+    ]);
 
     for (const tool of listed.tools) {
       expect(tool.annotations?.readOnlyHint).toBe(true);
@@ -212,8 +221,161 @@ describe('jmix-navigator MCP server', () => {
     const client = new Client({ name: 'spawn-test', version: '1.0.0' });
     await client.connect(transport);
     const tools = await client.listTools();
-    expect(tools.tools.length).toBe(2);
+    expect(tools.tools.length).toBe(6);
     await client.close();
+  });
+
+  it('views_for_entity returns linked views without absolute paths', async () => {
+    const client = await connectInMemory(E2E_ROOT);
+    const result = await client.callTool({
+      name: 'views_for_entity',
+      arguments: { target: 'e2e_Ticket', limit: 10 },
+    });
+    expect(result.isError).toBeFalsy();
+    const data = envelopeFromTool(result).data as {
+      views: { viewId: string; relationKind: string }[];
+    };
+    expect(data.views.some((v) => v.viewId === 'Ticket.list')).toBe(true);
+    expect(containsWorkspaceRoot(JSON.stringify(result), E2E_ROOT)).toBe(false);
+    await client.close();
+  });
+
+  it('views_for_entity truncates with envelope flag', async () => {
+    const client = await connectInMemory(E2E_ROOT);
+    const result = await client.callTool({
+      name: 'views_for_entity',
+      arguments: { target: 'e2e_Ticket', limit: 1 },
+    });
+    const env = envelopeFromTool(result);
+    expect(env.truncated).toBe(true);
+    await client.close();
+  });
+
+  it('views_for_entity isError when not found or ambiguous', async () => {
+    const client = await connectInMemory(E2E_ROOT);
+    const notFound = await client.callTool({
+      name: 'views_for_entity',
+      arguments: { target: 'NoSuchEntity_XYZ' },
+    });
+    expect(notFound.isError).toBe(true);
+    await client.close();
+
+    const clientMini = await connectInMemory(MINI_ROOT);
+    const ambiguous = await clientMini.callTool({
+      name: 'views_for_entity',
+      arguments: { target: 'fixt_Dup' },
+    });
+    expect(ambiguous.isError).toBe(true);
+    await clientMini.close();
+  });
+
+  it('get_view_context returns markdown aligned with core export', async () => {
+    const scan = await scanProject(E2E_ROOT);
+    const expected = formatViewContextMarkdown(scan, viewNodeId('Ticket.list'), {
+      workspaceRoot: E2E_ROOT,
+    });
+    const client = await connectInMemory(E2E_ROOT);
+    const result = await client.callTool({
+      name: 'get_view_context',
+      arguments: { target: 'Ticket.list' },
+    });
+    expect(result.isError).toBeFalsy();
+    const data = envelopeFromTool(result).data as { markdown: string };
+    expect(data.markdown).toBe(expected);
+    await client.close();
+  });
+
+  it('get_view_context isError for ambiguous view id in jmix-views-mini', async () => {
+    const viewsRoot = path.join(CORE_FIXTURES, 'jmix-views-mini');
+    const client = await connectInMemory(viewsRoot);
+    const result = await client.callTool({
+      name: 'get_view_context',
+      arguments: { target: 'Dup.shared' },
+    });
+    expect(result.isError).toBe(true);
+    await client.close();
+  });
+
+  it('roles_for_entity reports explicit and wildcard grants', async () => {
+    const client = await connectInMemory(E2E_ROOT);
+    const result = await client.callTool({
+      name: 'roles_for_entity',
+      arguments: { target: 'e2e_Ticket' },
+    });
+    expect(result.isError).toBeFalsy();
+    const data = envelopeFromTool(result).data as {
+      roles: Array<{ code: string; grantKind: string }>;
+    };
+    expect(data.roles.find((r) => r.code === 'ticket-reader')?.grantKind).toBe('explicit');
+    expect(data.roles.find((r) => r.code === 'wildcard-pack')?.grantKind).toBe('wildcard');
+    await client.close();
+  });
+
+  it('roles_for_view lists ticket-reader and menu item', async () => {
+    const client = await connectInMemory(E2E_ROOT);
+    const result = await client.callTool({
+      name: 'roles_for_view',
+      arguments: { target: 'Ticket.list' },
+    });
+    expect(result.isError).toBeFalsy();
+    const data = envelopeFromTool(result).data as {
+      roles: Array<{ code: string; policies: Array<{ grantKind: string }> }>;
+      menuItems: unknown[];
+    };
+    const reader = data.roles.find((r) => r.code === 'ticket-reader');
+    expect(reader?.policies.some((p) => p.grantKind === 'explicit')).toBe(true);
+    expect(data.menuItems.length).toBeGreaterThan(0);
+    await client.close();
+  });
+
+  it('honors .cursorignore for descriptors in views_for_entity', async () => {
+    const ticketId = entityNodeId('com.e2e.common.entity.Ticket');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jmix-mcp-views-'));
+    try {
+      fs.cpSync(E2E_ROOT, path.join(tmp, 'proj'), { recursive: true });
+      const workspace = path.join(tmp, 'proj');
+      fs.writeFileSync(
+        path.join(workspace, '.cursorignore'),
+        '**/ticket-list-view.xml\n',
+      );
+
+      const client = await connectInMemory(workspace);
+      const result = await client.callTool({
+        name: 'views_for_entity',
+        arguments: { target: ticketId },
+      });
+      const data = envelopeFromTool(result).data as {
+        views: Array<{ viewId: string; descriptorFile?: string }>;
+      };
+      const list = data.views.find((v) => v.viewId === 'Ticket.list');
+      expect(list?.descriptorFile).toBe('[excluded]');
+      await client.close();
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('honors .cursorignore for role sources in roles_for_entity', async () => {
+    const ticketId = entityNodeId('com.e2e.common.entity.Ticket');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jmix-mcp-roles-'));
+    try {
+      fs.cpSync(E2E_ROOT, path.join(tmp, 'proj'), { recursive: true });
+      const workspace = path.join(tmp, 'proj');
+      fs.writeFileSync(path.join(workspace, '.cursorignore'), '**/TicketReaderRole.java\n');
+
+      const client = await connectInMemory(workspace);
+      const result = await client.callTool({
+        name: 'roles_for_entity',
+        arguments: { target: ticketId },
+      });
+      const data = envelopeFromTool(result).data as {
+        roles: Array<{ code: string }>;
+      };
+      expect(data.roles.some((r) => r.code === 'ticket-reader')).toBe(false);
+      await client.close();
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 
   it('CLI --help exits 0 and prints to stderr only', () => {

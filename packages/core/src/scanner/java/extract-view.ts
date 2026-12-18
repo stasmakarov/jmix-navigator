@@ -90,6 +90,10 @@ export function extractViewFromClassDeclaration(
 
   const entityHintFqn = resolveEntityHintFqn(classAnnotations, normal, source, ctx);
 
+  const lookupAnn = hasAnnotation(classAnnotations, 'LookupComponent');
+  const lookupComponentId = lookupAnn?.members.get('value')?.replace(/^"|"$/g, '').trim();
+  const standardViewKind = resolveStandardViewKind(normal, source);
+
   const logicalViewId = viewId || `controller:${fqn}`;
   const fact: ViewFact = {
     id: viewId ? viewNodeId(viewId) : `view:${logicalViewId}`,
@@ -103,9 +107,38 @@ export function extractViewFromClassDeclaration(
     entityHintFqn,
     controllerFile: javaFile,
     provenance: viewId ? viewIdProvenance : classProvenance,
+    lookupComponentId: lookupComponentId || undefined,
+    standardViewKind,
   };
 
   return { view: fact, gaps };
+}
+
+function resolveStandardViewKind(
+  normal: CstNode,
+  source: string,
+): 'list' | 'detail' | 'read' | undefined {
+  const extendsClause = firstChild<CstNode>(normal, 'classExtends');
+  if (!extendsClause) {
+    return undefined;
+  }
+  const classType = firstChild<CstNode>(extendsClause, 'classType');
+  if (!classType) {
+    return undefined;
+  }
+  const extendsText = sliceSource(classType, source).replace(/\s+/g, ' ').trim();
+  const angle = extendsText.indexOf('<');
+  const baseSimple = (angle >= 0 ? extendsText.slice(0, angle) : extendsText).split('.').pop()?.trim();
+  if (baseSimple === 'StandardListView') {
+    return 'list';
+  }
+  if (baseSimple === 'StandardDetailView') {
+    return 'detail';
+  }
+  if (baseSimple === 'StandardReadView') {
+    return 'read';
+  }
+  return undefined;
 }
 
 function resolveEntityHintFqn(

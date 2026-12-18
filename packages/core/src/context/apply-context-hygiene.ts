@@ -1,3 +1,6 @@
+import type { ListRolesForViewResult } from '../queries/roles-for-view.js';
+import type { RolesForEntityRow } from '../queries/roles-for-entity.js';
+import type { ViewsForEntityRow } from '../queries/views-for-entity.js';
 import type { EntityCardModel } from './entity-card-types.js';
 import type { ViewContextModel } from './view-context-types.js';
 import type { CursorIgnoreRules } from './cursorignore.js';
@@ -372,4 +375,120 @@ export function prepareViewContextForExport(
     model: maskSecretsInViewContextModel(prepared),
     excludedPathCount,
   };
+}
+
+function redactPathField(file: string | undefined, rules: CursorIgnoreRules): string | undefined {
+  if (!file) {
+    return file;
+  }
+  return pathIgnored(file, rules) ? '[excluded]' : file;
+}
+
+function redactProvenanceRef<T extends { file: string }>(row: T, rules: CursorIgnoreRules): T {
+  if (pathIgnored(row.file, rules)) {
+    return { ...row, file: '[excluded]' };
+  }
+  return row;
+}
+
+export function prepareViewsForEntityForExport(
+  views: ViewsForEntityRow[],
+  workspaceRoot?: string,
+): ViewsForEntityRow[] {
+  let prepared = views;
+  if (workspaceRoot) {
+    const rules = loadCursorIgnoreRules(workspaceRoot);
+    if (rules) {
+      prepared = views.map((row) => ({
+        ...row,
+        descriptorFile: redactPathField(row.descriptorFile, rules),
+        descriptorPath: redactPathField(row.descriptorPath, rules),
+        descriptorProvenance: row.descriptorProvenance
+          ? redactProvenanceRef(row.descriptorProvenance, rules)
+          : undefined,
+        controllerSource: redactProvenanceRef(row.controllerSource, rules),
+      }));
+    }
+  }
+  return maskSecretsDeep(prepared);
+}
+
+export function prepareRolesForEntityForExport(
+  roles: RolesForEntityRow[],
+  workspaceRoot?: string,
+): RolesForEntityRow[] {
+  let prepared = roles;
+  if (workspaceRoot) {
+    const rules = loadCursorIgnoreRules(workspaceRoot);
+    if (rules) {
+      prepared = roles
+        .map((row) => {
+          if (pathIgnored(row.roleSource.file, rules)) {
+            return undefined;
+          }
+          const attributePolicies = row.attributePolicies
+            .map((p) =>
+              pathIgnored(p.provenance.file, rules) ? undefined : {
+                ...p,
+                provenance: redactProvenanceRef(p.provenance, rules),
+              },
+            )
+            .filter((p): p is NonNullable<typeof p> => p !== undefined);
+          return {
+            ...row,
+            roleSource: redactProvenanceRef(row.roleSource, rules),
+            attributePolicies,
+          };
+        })
+        .filter((r): r is NonNullable<typeof r> => r !== undefined);
+    }
+  }
+  return maskSecretsDeep(prepared);
+}
+
+export function prepareRolesForViewForExport(
+  data: ListRolesForViewResult,
+  workspaceRoot?: string,
+): ListRolesForViewResult {
+  let prepared = data;
+  if (workspaceRoot) {
+    const rules = loadCursorIgnoreRules(workspaceRoot);
+    if (rules) {
+      prepared = {
+        ...data,
+        roles: data.roles
+          .map((row) => {
+            if (pathIgnored(row.roleSource.file, rules)) {
+              return undefined;
+            }
+            const policies = row.policies
+              .map((p) =>
+                pathIgnored(p.provenance.file, rules) ? undefined : {
+                  ...p,
+                  provenance: redactProvenanceRef(p.provenance, rules),
+                },
+              )
+              .filter((p): p is NonNullable<typeof p> => p !== undefined);
+            if (policies.length === 0) {
+              return undefined;
+            }
+            return {
+              ...row,
+              roleSource: redactProvenanceRef(row.roleSource, rules),
+              policies,
+            };
+          })
+          .filter((r): r is NonNullable<typeof r> => r !== undefined),
+        menuItems: data.menuItems
+          .map((m) =>
+            pathIgnored(m.provenance.file, rules) ? undefined : {
+              ...m,
+              provenance: redactProvenanceRef(m.provenance, rules),
+            },
+          )
+          .filter((m): m is NonNullable<typeof m> => m !== undefined),
+      };
+    }
+  }
+  return maskSecretsDeep(prepared);
 }
