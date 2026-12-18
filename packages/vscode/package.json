@@ -107,6 +107,16 @@
         "command": "jmixNavigator.openEntityCard",
         "title": "Jmix: Open Entity Card",
         "icon": "$(open-preview)"
+      },
+      {
+        "command": "jmixNavigator.configureCursorMcp",
+        "title": "Jmix Navigator: Configure MCP for Cursor"
+      }
+    ],
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "jmixNavigator",
+        "label": "Jmix Navigator"
       }
     ],
     "configuration": {
@@ -120,6 +130,11 @@
           ],
           "default": "type",
           "description": "Project tree layout: by domain type or by entity feature slices."
+        },
+        "jmixNavigator.mcp.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically register the bundled read-only Jmix Navigator MCP server for agent tooling (VS Code MCP provider and Cursor extension API when available)."
         }
       }
     },
@@ -177,7 +192,8 @@
     }
   },
   "dependencies": {
-    "@jmix-navigator/core": "*"
+    "@jmix-navigator/core": "*",
+    "@jmix-navigator/mcp-server": "*"
   },
   "scripts": {
     "build": "node ./scripts/build.mjs",
