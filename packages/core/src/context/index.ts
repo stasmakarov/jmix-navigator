@@ -2,6 +2,8 @@ export { buildEntityCardModel } from './build-entity-card-model.js';
 export {
   applyExportHygiene,
   filterEntityCardModelForExport,
+  maskSecretsInEntityCardModel,
+  prepareEntityCardModelForExport,
 } from './apply-context-hygiene.js';
 export {
   parseCursorIgnoreContent,

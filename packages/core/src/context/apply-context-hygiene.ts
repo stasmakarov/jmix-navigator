@@ -1,6 +1,6 @@
 import type { EntityCardModel } from './entity-card-types.js';
 import type { CursorIgnoreRules } from './cursorignore.js';
-import { isPathIgnored } from './cursorignore.js';
+import { isPathIgnored, loadCursorIgnoreRules } from './cursorignore.js';
 import { maskSecretsInString } from './secret-masking.js';
 
 function pathIgnored(file: string | undefined, rules: CursorIgnoreRules): boolean {
@@ -85,12 +85,16 @@ export function filterEntityCardModelForExport(
   const filterRows = <T extends { provenance: { file: string } }>(rows: T[]): T[] =>
     rows.filter((r) => !pathIgnored(r.provenance.file, rules));
 
+  const headerJavaIgnored = pathIgnored(model.header.javaFile, rules);
+  const headerProvIgnored = pathIgnored(model.header.provenance.file, rules);
   const header =
-    pathIgnored(model.header.provenance.file, rules) ||
-    pathIgnored(model.header.javaFile, rules)
+    headerJavaIgnored || headerProvIgnored
       ? {
           ...model.header,
-          javaFile: pathIgnored(model.header.javaFile, rules) ? '[excluded]' : model.header.javaFile,
+          javaFile: headerJavaIgnored ? '[excluded]' : model.header.javaFile,
+          provenance: headerProvIgnored
+            ? { ...model.header.provenance, file: '[excluded]' }
+            : model.header.provenance,
         }
       : model.header;
 
@@ -163,4 +167,48 @@ export function filterEntityCardModelForExport(
 
 export function applyExportHygiene(markdown: string): string {
   return maskSecretsInString(markdown);
+}
+
+function maskSecretsDeep<T>(value: T): T {
+  if (typeof value === 'string') {
+    return maskSecretsInString(value) as T;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => maskSecretsDeep(item)) as T;
+  }
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, child] of Object.entries(value)) {
+      out[key] = maskSecretsDeep(child);
+    }
+    return out as T;
+  }
+  return value;
+}
+
+/** Mask secret patterns in all string fields without changing model shape. */
+export function maskSecretsInEntityCardModel(model: EntityCardModel): EntityCardModel {
+  return maskSecretsDeep(model);
+}
+
+export function prepareEntityCardModelForExport(
+  model: EntityCardModel,
+  workspaceRoot?: string,
+): { model: EntityCardModel; excludedPathCount: number } {
+  let prepared = model;
+  let excludedPathCount = 0;
+
+  if (workspaceRoot) {
+    const rules = loadCursorIgnoreRules(workspaceRoot);
+    if (rules) {
+      const filtered = filterEntityCardModelForExport(prepared, rules);
+      prepared = filtered.model;
+      excludedPathCount = filtered.excludedPathCount;
+    }
+  }
+
+  return {
+    model: maskSecretsInEntityCardModel(prepared),
+    excludedPathCount,
+  };
 }

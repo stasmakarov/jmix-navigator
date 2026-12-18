@@ -7,11 +7,7 @@ import type {
   EntityCardScanIssueRow,
   ProvenanceRef,
 } from './entity-card-types.js';
-import {
-  applyExportHygiene,
-  filterEntityCardModelForExport,
-} from './apply-context-hygiene.js';
-import { loadCursorIgnoreRules } from './cursorignore.js';
+import { prepareEntityCardModelForExport } from './apply-context-hygiene.js';
 import { formatProvenance } from './provenance-format.js';
 
 export interface FormatEntityContextOptions {
@@ -266,21 +262,14 @@ export function formatEntityContextMarkdown(
     return `# Entity not found\n\nNo entity with id \`${entityId}\` in the current scan.\n`;
   }
 
-  let model = built;
-  let excludedPathCount = 0;
-
-  if (options?.workspaceRoot) {
-    const rules = loadCursorIgnoreRules(options.workspaceRoot);
-    if (rules) {
-      const filtered = filterEntityCardModelForExport(model, rules);
-      model = filtered.model;
-      excludedPathCount = filtered.excludedPathCount;
-    }
-  }
+  const { model, excludedPathCount } = prepareEntityCardModelForExport(
+    built,
+    options?.workspaceRoot,
+  );
 
   let md = formatEntityContextFromModel(model);
   if (excludedPathCount > 0) {
     md += `\n\n_Excluded ${excludedPathCount} file(s) by .cursorignore._\n`;
   }
-  return applyExportHygiene(md);
+  return md;
 }

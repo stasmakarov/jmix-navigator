@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -309,6 +311,32 @@ describe('runCli', () => {
       const code = await runCli(['--root', E2E_ROOT, 'context', 'entity', target], io);
       expect(code).toBe(0);
       expect(stdout()).toBe(`${expected}\n`);
+    }
+  });
+
+  it('context entity --json applies .cursorignore export filtering like Markdown', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jmix-ctx-json-'));
+    try {
+      fs.cpSync(E2E_ROOT, tmp, { recursive: true });
+      fs.writeFileSync(path.join(tmp, '.cursorignore'), '**/Ticket.java\n');
+
+      const { io, stdout } = captureIo(tmp);
+      const code = await runCli(['--root', tmp, '--json', 'context', 'entity', 'Ticket'], io);
+      expect(code).toBe(0);
+
+      const envelope = JSON.parse(stdout()) as {
+        ok: boolean;
+        data: {
+          header: { javaFile: string; provenance: { file: string } };
+          attributes: unknown[];
+        };
+      };
+      expect(envelope.ok).toBe(true);
+      expect(envelope.data.header.javaFile).toBe('[excluded]');
+      expect(envelope.data.header.provenance.file).toBe('[excluded]');
+      expect(envelope.data.attributes).toHaveLength(0);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
 

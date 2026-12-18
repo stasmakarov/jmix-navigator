@@ -10,6 +10,7 @@ import {
   buildEntityCardModel,
   computeModelRevision,
   formatEntityContextMarkdown,
+  prepareEntityCardModelForExport,
   resolveEntityContextTarget,
   scanProject,
   type EntityContextTargetMatch,
@@ -92,6 +93,10 @@ export async function runContextCommand(
   }
 
   if (outFormat === 'json') {
+    const exportModel = prepareEntityCardModelForExport(
+      model,
+      options.workspaceRoot,
+    ).model;
     const envelope = buildEnvelope({
       coreSchemaVersion: SCHEMA_VERSION,
       command: 'context',
@@ -100,7 +105,7 @@ export async function runContextCommand(
       truncated: false,
       ok: true,
       error: null,
-      data: model,
+      data: exportModel,
     });
     io.stdout(`${JSON.stringify(envelope, null, 2)}\n`);
     return { exitCode: 0, truncated: false };
