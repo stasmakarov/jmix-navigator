@@ -13,10 +13,10 @@
   ],
   "scripts": {
     "typecheck": "npm run build -w @jmix-navigator/core && npm run typecheck --workspaces --if-present",
-    "test": "npm run build -w @jmix-navigator/core && npm run test -w @jmix-navigator/core && npm run test -w jmix-navigator",
-    "build": "npm run build -w @jmix-navigator/core && npm run build -w jmix-navigator",
-    "package": "npm run build -w @jmix-navigator/core && npm run package -w jmix-navigator",
-    "lint": "eslint packages/core packages/vscode",
+    "test": "npm run build -w @jmix-navigator/core && npm run test -w @jmix-navigator/core && npm run build -w @jmix-navigator/cli && npm run test -w @jmix-navigator/cli && npm run test -w jmix-navigator",
+    "build": "npm run build -w @jmix-navigator/core && npm run build -w @jmix-navigator/cli && npm run build -w jmix-navigator",
+    "package": "npm run build -w @jmix-navigator/core && npm run build -w @jmix-navigator/cli && npm run package -w jmix-navigator",
+    "lint": "eslint packages/core packages/cli packages/vscode",
     "scan": "node packages/core/dist/cli/scan.js"
   },
   "devDependencies": {
