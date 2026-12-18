@@ -108,6 +108,8 @@ export interface EndpointRouteFact {
   httpMethod?: string;
   path: string;
   methodName: string;
+  /** Method return type as written in source (e.g. `ResponseEntity<?>`). */
+  returnType?: string;
   provenance: Provenance;
 }
 

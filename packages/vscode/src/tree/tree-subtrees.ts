@@ -1,4 +1,6 @@
 import type {
+  BeanFact,
+  DataRepositoryFact,
   DiagnosticFinding,
   EntityFact,
   EnumFact,
@@ -7,6 +9,7 @@ import type {
   MenuItemFact,
   MessageBundleFact,
   ProjectScanResult,
+  RelationFact,
   RoleFact,
   ScanConflict,
   ScanGap,
@@ -165,24 +168,6 @@ export function buildProjectPropertiesSubtree(
     }
   }
 
-  if (pp?.jmixDependencies && pp.jmixDependencies.length > 0) {
-    const depSection = section(
-      'prop:addons',
-      `Add-ons (${pp.jmixDependencies.length})`,
-      'extensions',
-    );
-    pushChild(childrenByParentId, sectionId, depSection);
-    for (const d of pp.jmixDependencies) {
-      pushChild(childrenByParentId, depSection.id, {
-        id: `prop:dep:${d.id}`,
-        kind: 'property',
-        label: d.coordinate,
-        location: loc(d.provenance?.file, d.provenance?.line),
-        iconId: 'extensions',
-      });
-    }
-  }
-
   if (result.modules.length > 1) {
     const modSection = section(
       'prop:modules',
@@ -226,13 +211,42 @@ export function buildEntityNode(
   };
 }
 
+function relationLeaf(
+  rel: RelationFact,
+  indexes: ProjectIndexes,
+  incoming: boolean,
+): TreeNode {
+  const attr = indexes.attributeById.get(rel.attributeId);
+  const sourceEntity = indexes.entityById.get(rel.entityId);
+  const name = incoming
+    ? (sourceEntity?.entityName ?? rel.entityId)
+  : (attr?.name ?? rel.attributeId);
+  const parts = [rel.kind.replace(/_/g, ' '), rel.targetEntityFqn ?? rel.targetEntityRef ?? '?'];
+  if (rel.mappedBy) {
+    parts.push(`mappedBy=${rel.mappedBy}`);
+  }
+  if (rel.composition) {
+    parts.push('composition');
+  }
+  const arrow = incoming ? '←' : '→';
+  return {
+    id: `tree:relation:${incoming ? 'in' : 'out'}:${rel.id}`,
+    kind: 'relation',
+    label: incoming
+      ? `${name} ${arrow} ${parts.join(', ')}`
+      : `${name} ${arrow} ${parts.join(', ')}`,
+    iconId: 'references',
+    location: loc(rel.provenance.file, rel.provenance.line),
+  };
+}
+
 export function buildEntityAttributesRelations(
   entity: EntityFact,
   indexes: ProjectIndexes,
   childrenByParentId: Map<string, TreeNode[]>,
   entityNodeId: string,
   idPrefix: string | undefined,
-  includeViewRefs: boolean,
+  options: { includeViews?: boolean; includeReposAndBeans?: boolean },
 ): void {
   const attrsSection = section(`entity:${entity.id}:attrs`, 'Attributes', 'symbol-field');
   pushChild(childrenByParentId, entityNodeId, attrsSection);
@@ -254,59 +268,111 @@ export function buildEntityAttributesRelations(
     }
   }
 
-  const relSection = section(`entity:${entity.id}:rels`, 'Relations', 'references');
-  pushChild(childrenByParentId, entityNodeId, relSection);
+  const refersSection = section(`entity:${entity.id}:refers-to`, 'Refers to', 'references');
+  pushChild(childrenByParentId, entityNodeId, refersSection);
   const relations = indexes.relationsByEntityId.get(entity.id) ?? [];
   if (relations.length === 0) {
-    pushChild(childrenByParentId, relSection.id, noneChild(relSection.id, 'empty'));
+    pushChild(childrenByParentId, refersSection.id, noneChild(refersSection.id, 'empty'));
   } else {
     for (const rel of relations) {
-      const attr = indexes.attributeById.get(rel.attributeId);
-      const name = attr?.name ?? rel.attributeId;
-      const parts = [rel.kind.replace(/_/g, ' '), rel.targetEntityFqn ?? rel.targetEntityRef ?? '?'];
-      if (rel.mappedBy) {
-        parts.push(`mappedBy=${rel.mappedBy}`);
-      }
-      if (rel.composition) {
-        parts.push('composition');
-      }
-      pushChild(childrenByParentId, relSection.id, {
-        id: `tree:relation:${rel.id}`,
-        kind: 'relation',
-        label: `${name} → ${parts.join(', ')}`,
-        iconId: 'references',
-        location: loc(rel.provenance.file, rel.provenance.line),
-      });
+      pushChild(childrenByParentId, refersSection.id, relationLeaf(rel, indexes, false));
     }
   }
 
-  if (!includeViewRefs) {
-    return;
-  }
-
-  const viewsSection = section(`entity:${entity.id}:views`, 'Used in Views', 'link');
-  pushChild(childrenByParentId, entityNodeId, viewsSection);
-  const views = indexes.viewsByEntityId.get(entity.id) ?? [];
-  if (views.length === 0) {
-    pushChild(childrenByParentId, viewsSection.id, noneChild(viewsSection.id, 'empty'));
+  const referencedSection = section(
+    `entity:${entity.id}:referenced-by`,
+    'Referenced by',
+    'references',
+  );
+  pushChild(childrenByParentId, entityNodeId, referencedSection);
+  const incoming = indexes.incomingRelationsByEntityId.get(entity.id) ?? [];
+  if (incoming.length === 0) {
+    pushChild(childrenByParentId, referencedSection.id, noneChild(referencedSection.id, 'empty'));
   } else {
-    for (const view of views) {
-      const route = view.route ? ` · ${view.route}` : '';
-      const { label: viewLabel, tooltip: viewTooltip } = displayId(
-        view.viewId,
-        idPrefix,
-        view.viewId,
-      );
-      pushChild(childrenByParentId, viewsSection.id, {
-        id: `tree:entityView:${entity.id}:${view.id}`,
-        kind: 'viewRef',
-        label: `${viewLabel}${route}`,
-        tooltip: viewTooltip,
-        iconId: 'link',
-        location: loc(view.controllerFile ?? view.descriptorFile, view.provenance.line),
-      });
+    for (const rel of incoming) {
+      pushChild(childrenByParentId, referencedSection.id, relationLeaf(rel, indexes, true));
     }
   }
+
+  const includeViews = options.includeViews === true;
+  const includeReposAndBeans = options.includeReposAndBeans === true;
+
+  if (includeReposAndBeans) {
+    const repos = indexes.dataRepositoriesByEntityId.get(entity.id) ?? [];
+    const repoSection = section(`entity:${entity.id}:data-repos`, 'Data Repositories', 'repo');
+    repoSection.description = String(repos.length);
+    pushChild(childrenByParentId, entityNodeId, repoSection);
+    if (repos.length === 0) {
+      pushChild(childrenByParentId, repoSection.id, noneChild(repoSection.id, 'empty'));
+    } else {
+      for (const repo of repos) {
+        pushChild(childrenByParentId, repoSection.id, entityDataRepositoryNode(repo, indexes));
+      }
+    }
+
+    const entityBeans = indexes.beansByEntityId.get(entity.id) ?? [];
+    const beanSection = section(`entity:${entity.id}:beans`, 'Beans', 'symbol-class');
+    beanSection.description = String(entityBeans.length);
+    pushChild(childrenByParentId, entityNodeId, beanSection);
+    if (entityBeans.length === 0) {
+      pushChild(childrenByParentId, beanSection.id, noneChild(beanSection.id, 'empty'));
+    } else {
+      for (const bean of entityBeans) {
+        pushChild(childrenByParentId, beanSection.id, entityBeanNode(bean, indexes));
+      }
+    }
+  }
+
+  if (includeViews) {
+    const viewsSection = section(`entity:${entity.id}:views`, 'Views', 'link');
+    pushChild(childrenByParentId, entityNodeId, viewsSection);
+    const views = indexes.viewsByEntityId.get(entity.id) ?? [];
+    if (views.length === 0) {
+      pushChild(childrenByParentId, viewsSection.id, noneChild(viewsSection.id, 'empty'));
+    } else {
+      for (const view of views) {
+        const route = view.route ? ` · ${view.route}` : '';
+        const { label: viewLabel, tooltip: viewTooltip } = displayId(
+          view.viewId,
+          idPrefix,
+          view.viewId,
+        );
+        pushChild(childrenByParentId, viewsSection.id, {
+          id: `tree:entityView:${entity.id}:${view.id}`,
+          kind: 'viewRef',
+          label: `${viewLabel}${route}`,
+          tooltip: viewTooltip,
+          iconId: 'link',
+          location: loc(view.controllerFile ?? view.descriptorFile, view.provenance.line),
+        });
+      }
+    }
+  }
+}
+
+function entityDataRepositoryNode(repo: DataRepositoryFact, indexes: ProjectIndexes): TreeNode {
+  return {
+    id: `tree:entityRepo:${repo.id}`,
+    kind: 'dataRepository',
+    label: repo.name,
+    description: repo.packageName,
+    tooltip: repo.fqn,
+    iconId: 'repo',
+    location: loc(repo.provenance.file, repo.provenance.line),
+  };
+}
+
+function entityBeanNode(bean: BeanFact, indexes: ProjectIndexes): TreeNode {
+  void indexes;
+  return {
+    id: `tree:entityBean:${bean.id}`,
+    kind: 'bean',
+    label: bean.name,
+    description: bean.packageName,
+    tooltip: bean.fqn,
+    iconId: 'symbol-class',
+    location: loc(bean.provenance.file, bean.provenance.line),
+  };
 }
 
 export function buildEntitySubtreeUnderParent(
@@ -315,7 +381,7 @@ export function buildEntitySubtreeUnderParent(
   childrenByParentId: Map<string, TreeNode[]>,
   parentSectionId: string,
   idPrefix: string | undefined,
-  includeViewRefs: boolean,
+  entityLinkOptions: { includeViews?: boolean; includeReposAndBeans?: boolean },
 ): TreeNode {
   const entityNode = buildEntityNode(entity, indexes, idPrefix);
   pushChild(childrenByParentId, parentSectionId, entityNode);
@@ -325,7 +391,7 @@ export function buildEntitySubtreeUnderParent(
     childrenByParentId,
     entityNode.id,
     idPrefix,
-    includeViewRefs,
+    entityLinkOptions,
   );
   return entityNode;
 }

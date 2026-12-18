@@ -28,6 +28,7 @@ import {
 } from './cst-helpers.js';
 import type { JavaCompilationUnitContext } from './imports.js';
 import { resolveJavaTypeName } from './imports.js';
+import { typeTextFromUnannType } from './java-types.js';
 import { packageFromJavaFile } from '../view/descriptor-path.js';
 import {
   pickExistingDescriptorPath,
@@ -432,10 +433,15 @@ function extractHttpRoutes(classDecl: CstNode, source: string, javaFile: string)
       continue;
     }
     const path = mappingPathFromAnnotation(pathAnn) ?? '';
+    const header = firstChild<CstNode>(method, 'methodHeader');
+    const resultType = header ? firstChild<CstNode>(header, 'result') : undefined;
+    const unannType = resultType ? firstChild<CstNode>(resultType, 'unannType') : undefined;
+    const returnType = unannType ? typeTextFromUnannType(unannType, source) : undefined;
     routes.push({
       httpMethod,
       path,
       methodName,
+      returnType: returnType || undefined,
       provenance: provenanceFromNode(method, javaFile),
     });
   }

@@ -25,6 +25,11 @@ export const DEFAULT_ICON_BY_KIND: Partial<Record<TreeNodeKind, string>> = {
   messageBundle: 'comment',
   messageKey: 'comment-discussion',
   menuItem: 'circle-outline',
+  fragment: 'library',
+  bean: 'symbol-class',
+  dataRepository: 'repo',
+  projectFile: 'file',
+  addOn: 'extensions',
 };
 
 export function resolveTreeIconId(

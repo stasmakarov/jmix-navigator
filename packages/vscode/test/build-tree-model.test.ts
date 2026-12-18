@@ -34,13 +34,10 @@ describe('buildTreeModel', () => {
     expect(underRoot).toEqual(
       expect.arrayContaining([
         'Project Properties',
-        'Entities',
-        'Views',
-        'Enums',
-        'Roles',
-        'Liquibase',
-        'Messages',
-        'Menu',
+        'Data Model',
+        'User Interface',
+        'Security',
+        'Endpoints',
       ]),
     );
 
@@ -65,7 +62,7 @@ describe('buildTreeModel', () => {
     expect(attrs.some((l) => l.startsWith('name:'))).toBe(true);
 
     const order = result.entities.find((e) => e.fqn === 'com.fixture.entity.Order');
-    const relLabels = childLabels(model, `entity:${order!.id}:rels`);
+    const relLabels = childLabels(model, `entity:${order!.id}:refers-to`);
     expect(relLabels.length).toBeGreaterThanOrEqual(4);
   });
 
@@ -106,7 +103,7 @@ describe('buildTreeModel', () => {
     expect(useModuleTags(indexes)).toBe(true);
 
     const model = buildTreeModel(result);
-    const entities = model.childrenByParentId.get('section:entities') ?? [];
+    const entities = model.childrenByParentId.get('section:data-model:entities') ?? [];
     expect(entities.length).toBeGreaterThanOrEqual(8);
     expect(entities.some((e) => e.description?.includes('app-common-root'))).toBe(true);
     expect(entities.some((e) => e.description?.includes('app-admin-root'))).toBe(true);
@@ -148,6 +145,6 @@ describe('buildTreeModel', () => {
     const typeModel = buildTreeModel(result, { mode: 'type' });
     const featureModel = buildTreeModel(result, { mode: 'feature' });
     expect(childLabels(featureModel, ROOT_ID)).toContain('Features (by Entity)');
-    expect(childLabels(typeModel, ROOT_ID)).toContain('Entities');
+    expect(childLabels(typeModel, ROOT_ID)).toContain('Data Model');
   });
 });

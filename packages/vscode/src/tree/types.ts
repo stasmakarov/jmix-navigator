@@ -28,7 +28,12 @@ export type TreeNodeKind =
   | 'liquibaseOperation'
   | 'messageBundle'
   | 'messageKey'
-  | 'menuItem';
+  | 'menuItem'
+  | 'fragment'
+  | 'bean'
+  | 'dataRepository'
+  | 'projectFile'
+  | 'addOn';
 
 export interface TreeNodeBase {
   id: string;

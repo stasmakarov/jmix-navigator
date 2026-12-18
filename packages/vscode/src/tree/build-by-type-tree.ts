@@ -7,14 +7,25 @@ import {
   buildDiagnosticsSubtree,
   buildEntitySubtreeUnderParent,
   buildEnumSubtree,
-  buildLiquibaseSection,
   buildMenuSection,
   buildMessagesSection,
   buildProjectPropertiesSubtree,
   buildProjectRootNode,
-  buildRoleSubtree,
-  buildViewSubtree,
 } from './tree-subtrees.js';
+import {
+  buildAddOnsSection,
+  buildBeansSection,
+  buildBuildScriptsSection,
+  buildConfigurationSection,
+  buildDataRepositoriesSection,
+  buildDataStoresSection,
+  buildDeploymentSection,
+  buildEndpointsSection,
+  buildFragmentsSection,
+  buildSecurityRolesSection,
+  buildStylesSection,
+  buildViewsSection,
+} from './tree-studio-sections.js';
 
 export function buildByTypeTree(result: ProjectScanResult): TreeModel {
   const childrenByParentId = new Map<string, TreeNode[]>();
@@ -35,33 +46,51 @@ export function buildByTypeTree(result: ProjectScanResult): TreeModel {
   roots.push(buildProjectRootNode(result));
   buildProjectPropertiesSubtree(result, childrenByParentId);
 
-  const entitiesSection = section('section:entities', 'Entities', 'database');
+  buildBuildScriptsSection(result, childrenByParentId, ROOT_ID);
+  buildConfigurationSection(result, childrenByParentId, ROOT_ID);
+  buildAddOnsSection(result, childrenByParentId, ROOT_ID);
+  buildDataStoresSection(result, childrenByParentId, ROOT_ID);
+
+  const dataModelSection = section('section:data-model', 'Data Model', 'database');
+  pushChild(childrenByParentId, ROOT_ID, dataModelSection);
+
+  const entitiesSection = section('section:data-model:entities', 'Entities', 'database');
   entitiesSection.description = String(result.entities.length);
-  pushChild(childrenByParentId, ROOT_ID, entitiesSection);
+  pushChild(childrenByParentId, dataModelSection.id, entitiesSection);
 
-  const viewsSection = section('section:views', 'Views', 'browser');
-  viewsSection.description = String(result.views.length);
-  pushChild(childrenByParentId, ROOT_ID, viewsSection);
-
-  const enumsSection = section('section:enums', 'Enums', 'symbol-enum');
+  const enumsSection = section('section:data-model:enums', 'Enumerations', 'symbol-enum');
   enumsSection.description = String(result.enums.length);
-  pushChild(childrenByParentId, ROOT_ID, enumsSection);
+  pushChild(childrenByParentId, dataModelSection.id, enumsSection);
 
-  const rolesSection = section('section:roles', 'Roles', 'shield');
-  rolesSection.description = String(result.roles.length);
-  pushChild(childrenByParentId, ROOT_ID, rolesSection);
+  buildDataRepositoriesSection(result, indexes, childrenByParentId, dataModelSection.id);
 
-  const liquibaseSection = section('section:liquibase', 'Liquibase', 'database');
-  liquibaseSection.description = String(result.liquibaseChangesets.length);
-  pushChild(childrenByParentId, ROOT_ID, liquibaseSection);
+  const uiSection = section('section:user-interface', 'User Interface', 'browser');
+  pushChild(childrenByParentId, ROOT_ID, uiSection);
 
-  const messagesSection = section('section:messages', 'Messages', 'comment');
+  buildViewsSection(result, indexes, childrenByParentId, uiSection.id, idPrefix);
+  buildFragmentsSection(result, indexes, childrenByParentId, uiSection.id);
+  buildStylesSection(result, childrenByParentId, uiSection.id);
+
+  const messagesSection = section('section:ui:messages', 'Message Bundle', 'comment');
   messagesSection.description = String(result.messageBundles.length);
-  pushChild(childrenByParentId, ROOT_ID, messagesSection);
+  pushChild(childrenByParentId, uiSection.id, messagesSection);
+  buildMessagesSection(result, childrenByParentId, messagesSection.id);
+  if (result.messageBundles.length === 0) {
+    pushChild(childrenByParentId, messagesSection.id, noneChild(messagesSection.id, 'empty'));
+  }
 
-  const menuSection = section('section:menu', 'Menu', 'list-tree');
+  const menuSection = section('section:ui:menu', 'Main Menu', 'list-tree');
   menuSection.description = String(result.menuItems.length);
-  pushChild(childrenByParentId, ROOT_ID, menuSection);
+  pushChild(childrenByParentId, uiSection.id, menuSection);
+  buildMenuSection(result, childrenByParentId, menuSection.id, undefined, idPrefix);
+  if (result.menus.length === 0) {
+    pushChild(childrenByParentId, menuSection.id, noneChild(menuSection.id, 'empty'));
+  }
+
+  buildBeansSection(result, indexes, childrenByParentId, ROOT_ID);
+  buildSecurityRolesSection(result, childrenByParentId, ROOT_ID, idPrefix);
+  buildEndpointsSection(result, childrenByParentId, ROOT_ID);
+  buildDeploymentSection(result, childrenByParentId, ROOT_ID);
 
   const sortedEntities = [...result.entities].sort((a, b) => a.fqn.localeCompare(b.fqn));
   for (const entity of sortedEntities) {
@@ -71,19 +100,11 @@ export function buildByTypeTree(result: ProjectScanResult): TreeModel {
       childrenByParentId,
       entitiesSection.id,
       idPrefix,
-      true,
+      { includeViews: true, includeReposAndBeans: true },
     );
   }
   if (sortedEntities.length === 0) {
     pushChild(childrenByParentId, entitiesSection.id, noneChild(entitiesSection.id, 'empty'));
-  }
-
-  const sortedViews = [...result.views].sort((a, b) => a.viewId.localeCompare(b.viewId));
-  for (const view of sortedViews) {
-    buildViewSubtree(view, indexes, childrenByParentId, viewsSection.id, idPrefix);
-  }
-  if (sortedViews.length === 0) {
-    pushChild(childrenByParentId, viewsSection.id, noneChild(viewsSection.id, 'empty'));
   }
 
   const sortedEnums = [...result.enums].sort((a, b) => a.fqn.localeCompare(b.fqn));
@@ -92,48 +113,6 @@ export function buildByTypeTree(result: ProjectScanResult): TreeModel {
   }
   if (sortedEnums.length === 0) {
     pushChild(childrenByParentId, enumsSection.id, noneChild(enumsSection.id, 'empty'));
-  }
-
-  const resourceRoles = result.roles
-    .filter((r) => r.roleKind === 'resource')
-    .sort((a, b) => (a.code ?? a.fqn).localeCompare(b.code ?? b.fqn));
-  const rowRoles = result.roles
-    .filter((r) => r.roleKind === 'row-level')
-    .sort((a, b) => (a.code ?? a.fqn).localeCompare(b.code ?? b.fqn));
-
-  if (resourceRoles.length > 0) {
-    const resSec = section('section:roles:resource', 'Resource roles', 'shield');
-    resSec.description = String(resourceRoles.length);
-    pushChild(childrenByParentId, rolesSection.id, resSec);
-    for (const role of resourceRoles) {
-      buildRoleSubtree(role, result, childrenByParentId, resSec.id, idPrefix);
-    }
-  }
-  if (rowRoles.length > 0) {
-    const rowSec = section('section:roles:row', 'Row-level roles', 'lock');
-    rowSec.description = String(rowRoles.length);
-    pushChild(childrenByParentId, rolesSection.id, rowSec);
-    for (const role of rowRoles) {
-      buildRoleSubtree(role, result, childrenByParentId, rowSec.id, idPrefix);
-    }
-  }
-  if (result.roles.length === 0) {
-    pushChild(childrenByParentId, rolesSection.id, noneChild(rolesSection.id, 'empty'));
-  }
-
-  buildLiquibaseSection(result, childrenByParentId, liquibaseSection.id);
-  if (result.liquibaseChangelogs.length === 0) {
-    pushChild(childrenByParentId, liquibaseSection.id, noneChild(liquibaseSection.id, 'empty'));
-  }
-
-  buildMessagesSection(result, childrenByParentId, messagesSection.id);
-  if (result.messageBundles.length === 0) {
-    pushChild(childrenByParentId, messagesSection.id, noneChild(messagesSection.id, 'empty'));
-  }
-
-  buildMenuSection(result, childrenByParentId, menuSection.id, undefined, idPrefix);
-  if (result.menus.length === 0) {
-    pushChild(childrenByParentId, menuSection.id, noneChild(menuSection.id, 'empty'));
   }
 
   buildDiagnosticsSubtree(result, childrenByParentId, ROOT_ID, { includeScanIssues: true });
