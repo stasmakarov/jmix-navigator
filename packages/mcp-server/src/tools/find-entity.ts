@@ -1,4 +1,5 @@
 import {
+  filterFindNodeMatchesForExport,
   findNodes,
   SCHEMA_VERSION,
   type EntityFact,
@@ -79,11 +80,13 @@ export function runFindEntity(
   });
 
   const byId = entityById(snapshotView.scan);
+  const exportedMatches = filterFindNodeMatchesForExport(result.matches, workspaceRoot);
+  const candidates = exportedMatches.map((m) => toCandidate(m, byId.get(m.nodeId)));
   const data: FindEntityData = {
     query: result.query,
-    matchCount: result.matchCount,
-    candidates: result.matches.map((m) => toCandidate(m, byId.get(m.nodeId))),
-    truncated: result.truncated,
+    matchCount: candidates.length,
+    candidates,
+    truncated: result.truncated || candidates.length < result.matches.length,
   };
 
   const envelope = buildMcpEnvelope({

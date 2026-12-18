@@ -177,6 +177,8 @@ export interface AttributeFact {
   composition?: boolean;
   transient?: boolean;
   embedded?: boolean;
+  /** Enum type from getter/setter when the field stores an enum id (`String`, `Integer`, …). */
+  enumTypeFqn?: string;
 }
 
 export interface RelationFact {

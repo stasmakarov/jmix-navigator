@@ -2,13 +2,15 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
-import { SCHEMA_VERSION } from '@jmix-navigator/core';
+import { GRAPH_EDGE_KINDS, SCHEMA_VERSION } from '@jmix-navigator/core';
 
 import { buildMcpEnvelope } from './envelope.js';
 import { mcpToolError } from './tool-result.js';
 import { WorkspaceSnapshotCache } from './snapshot-cache.js';
 import { runFindEntity } from './tools/find-entity.js';
 import { runGetEntityContext } from './tools/get-entity-context.js';
+import { runNeighbors } from './tools/neighbors.js';
+import { runPathsBetween } from './tools/paths-between.js';
 import { runGetViewContext } from './tools/get-view-context.js';
 import { runRolesForEntity } from './tools/roles-for-entity.js';
 import { runRolesForView } from './tools/roles-for-view.js';
@@ -271,6 +273,78 @@ export function createJmixNavigatorMcpServer(
     },
     async (args) =>
       withSnapshot((view) => runListMissingTranslations(view, args, workspaceRoot)),
+  );
+
+  const graphEdgeKindSchema = z.enum(GRAPH_EDGE_KINDS);
+
+  server.registerTool(
+    'neighbors',
+    {
+      description:
+        'Graph neighbourhood around a node (entity, view, role, enum, menu item): nodes and connecting edges within depth 1–3. Deterministic ordering; sets truncated when nodeLimit is hit.',
+      inputSchema: {
+        target: z
+          .string()
+          .min(1)
+          .describe('Node id or symbol (entity FQN/name, view id, role code, etc.)'),
+        depth: z
+          .number()
+          .int()
+          .min(1)
+          .max(3)
+          .optional()
+          .describe('Hop depth from center (default 1, max 3)'),
+        edgeKinds: z
+          .array(graphEdgeKindSchema)
+          .optional()
+          .describe('Restrict traversal to these edge kinds'),
+        direction: z
+          .enum(['in', 'out', 'both'])
+          .optional()
+          .describe('Edge direction relative to center (default both)'),
+        nodeLimit: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe('Max nodes returned (default 100, max 500)'),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runNeighbors(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'paths_between',
+    {
+      description:
+        'Shortest paths between two graph nodes as edge lists (maxDepth 1–3). Empty paths when disconnected; error on unknown nodes.',
+      inputSchema: {
+        from: z.string().min(1).describe('Start node id or symbol'),
+        to: z.string().min(1).describe('End node id or symbol'),
+        maxDepth: z
+          .number()
+          .int()
+          .min(1)
+          .max(3)
+          .optional()
+          .describe('Maximum path length in edges (default 1, max 3)'),
+        edgeKinds: z
+          .array(graphEdgeKindSchema)
+          .optional()
+          .describe('Only traverse these edge kinds'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe('Max paths returned (default 20, max 100)'),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runPathsBetween(view, args, workspaceRoot)),
   );
 
   server.registerTool(

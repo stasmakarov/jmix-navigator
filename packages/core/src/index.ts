@@ -9,6 +9,7 @@ export * from './queries/index.js';
 export * from './resolver/message-index.js';
 export * from './indexes/index.js';
 export * from './linking/index.js';
+export * from './graph/index.js';
 export * from './context/index.js';
 export * from './check/index.js';
 export * from './map/index.js';

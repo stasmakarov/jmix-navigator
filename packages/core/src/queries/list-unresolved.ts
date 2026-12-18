@@ -1,5 +1,6 @@
 import type { ScanUnresolvedKind, UnresolvedReference } from '../model/issues.js';
 import type { Provenance } from '../model/provenance.js';
+import type { GraphProvenance } from '../graph/types.js';
 import type { ProjectScanResult } from '../model/index.js';
 import { candidateNodeIdsForUnresolved } from './unresolved-candidates.js';
 import { filterUnresolvedForExport } from '../check/prepare-check-export.js';
@@ -16,6 +17,7 @@ export interface ListUnresolvedRow {
     file: string;
     range: { line: number; column?: number; endLine?: number };
   };
+  provenance: Pick<GraphProvenance, 'source' | 'extractor' | 'confidence'>;
   module?: string;
 }
 
@@ -56,6 +58,18 @@ function toRow(scan: ProjectScanResult, ref: UnresolvedReference): ListUnresolve
         column: prov.column,
         endLine: prov.endLine,
       },
+    },
+    provenance: {
+      source: {
+        file,
+        range: {
+          line: prov.line,
+          column: prov.column,
+          endLine: prov.endLine,
+        },
+      },
+      extractor: 'scanner/unresolved-reference',
+      confidence: prov.confidence,
     },
     module: moduleNameForId(moduleId, scan.modules),
   };

@@ -84,6 +84,8 @@ All tools declare `readOnlyHint: true` and `openWorldHint: false`.
 | `check_consistency` | Read-only diagnostics aligned with `jmix-navigator check --json` (rules, violations / unknown, optional scan issues). Never writes files or fixes. |
 | `list_unresolved` | Unresolved references from the scan (kind, symbol, reason, candidate ids when ambiguous, source range). |
 | `list_missing_translations` | Per-key missing or empty translations across locales (bundle grid semantics). |
+| `neighbors` | Nodes and edges within depth 1–3 of a graph node (entity / view / role / enum / menu item). |
+| `paths_between` | Shortest paths between two nodes as edge lists (`maxDepth` 1–3). |
 
 ### Pagination
 
@@ -127,7 +129,49 @@ Entity/view list tools (`find_entity`, `views_for_entity`, `roles_*`) use a sing
 - **`missing-message-key`** (via `check_consistency` / CLI `check`): a `msg://` or menu key is **used** in UI XML/menu but absent (or missing a declared locale) in project bundles.
 - **`list_missing_translations`**: for keys **already present** in bundle files, reports locales where the key is missing or whitespace-only (`empty`), with fallback hints from the default bundle / other locales. It does not invent ranges in files that do not exist; entirely missing locale files are reflected as `missing` rows for keys defined in sibling locale files.
 
-Later phases will add graph tools and effective config preview (see [DESIGN.md](DESIGN.md) §9.2).
+### Graph tools (`neighbors`, `paths_between`)
+
+Nodes are scan artifacts with stable ids (`entity:…`, `view:…`, `role:…`, `enum:…`, etc.). Edges use kinds aligned with the project graph model: `extends`, `relatesTo`, `lists`, `reads`, `edits`, `uses`, `grants`, `opens`. Every returned node and edge includes **provenance**: repo-relative `source` range, `extractor` id (for example `scanner/java-entity-relation` or `linking/entity-view-relation`), and `confidence` / `resolution` when known. View→entity edges in the graph are backed by descriptor data containers and are exported with `resolution: "resolved"`.
+
+| Input (`neighbors`) | Default | Max |
+|-----------------------|---------|-----|
+| `depth` | 1 | 3 |
+| `nodeLimit` | 100 | 500 |
+| `direction` | `both` | `in` / `out` / `both` |
+
+| Input (`paths_between`) | Default | Max |
+|---------------------------|---------|-----|
+| `maxDepth` | 1 | 3 |
+| `limit` | 20 | 100 |
+
+```json
+{
+  "name": "neighbors",
+  "arguments": {
+    "target": "com.e2e.common.entity.Ticket",
+    "depth": 2,
+    "edgeKinds": ["lists", "grants"],
+    "direction": "both"
+  }
+}
+```
+
+```json
+{
+  "name": "paths_between",
+  "arguments": {
+    "from": "entity:com.e2e.common.entity.Ticket",
+    "to": "ticket-reader",
+    "maxDepth": 3
+  }
+}
+```
+
+`paths_between` returns `data.paths[].edges` (empty array when no route exists within `maxDepth`). Unknown or ambiguous node symbols yield `isError: true` with a clear message — not an empty success.
+
+List tools `views_for_entity` and `list_unresolved` also attach link/reference provenance on rows where the graph already computed a source range. Graph tools and `find_entity` honor `.cursorignore` the same way as context export: nodes whose source file is ignored are omitted with their incident edges, and entity find candidates in ignored files are not returned.
+
+Later phases will add effective config preview (see [DESIGN.md](DESIGN.md) §9.2).
 
 ## Privacy
 
