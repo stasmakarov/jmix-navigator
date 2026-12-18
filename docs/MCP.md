@@ -77,7 +77,7 @@ All tools declare `readOnlyHint: true` and `openWorldHint: false`.
 |------|---------|
 | `find_entity` | Search entities by name / FQN / module; ambiguous short names stay unresolved. |
 | `get_entity_context` | Entity card JSON + Markdown bundle (same hygiene as `jmix-navigator context entity --json`). |
-| `views_for_entity` | Views linked to an entity (`list` / `detail` / `read` / `lookup` / `uses`) with descriptor, route, and data-container evidence. |
+| `views_for_entity` | Views linked to an entity (`list` / `detail` / `read` / `lookup` / `uses`) with descriptor, route, and data-container evidence. `list` / `detail` / `read` apply only to the view’s own entity (from `Standard*View`, `@EditedEntityContainer`, or the `@LookupComponent` grid). Foreign data containers are `uses`. `lookup: true` when `@LookupComponent` is present; `relationKind` stays `list` for `StandardListView` screens. |
 | `get_view_context` | View passport JSON + Markdown (same hygiene as `jmix-navigator context view --json`). |
 | `roles_for_entity` | Resource roles with entity or attribute policies on the entity (`explicit` or wildcard `*`); not effective user permissions. |
 | `roles_for_view` | Roles with view policies for a screen (`explicit` or wildcard `*`), plus menu items; not effective user permissions. |

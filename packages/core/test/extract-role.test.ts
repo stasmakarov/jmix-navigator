@@ -33,4 +33,22 @@ public interface OrderRole {
     const viewWild = facts.roleViewPolicies.find((p) => p.wildcardViews);
     expect(viewWild).toBeDefined();
   });
+
+  it('resolves role code from a static String constant on the same type', () => {
+    const facts = extractJavaFileFacts(
+      `
+package com.fixture.security;
+import io.jmix.security.role.annotation.ResourceRole;
+@ResourceRole(code = CODE)
+public interface AuthorRole {
+  String CODE = "fixture-author";
+}
+`,
+      'AuthorRole.java',
+      MODULE,
+    );
+    expect(facts.roles).toHaveLength(1);
+    expect(facts.roles[0].code).toBe('fixture-author');
+    expect(facts.roles[0].codeExpression).toBe('CODE');
+  });
 });

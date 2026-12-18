@@ -18,6 +18,7 @@ export interface ViewsForEntityRow {
   descriptorProvenance?: ProvenanceRef;
   route?: string;
   relationKind: EntityViewRelationKind;
+  lookup: boolean;
   evidence: string[];
   provenance: ProvenanceConfidence;
 }
@@ -47,7 +48,7 @@ export function listViewsForEntity(
   const slice = sorted.slice(0, limit);
 
   const views: ViewsForEntityRow[] = slice.map((view) => {
-    const { relationKind, evidence, provenance } = classifyEntityViewRelation(
+    const { relationKind, lookup, evidence, provenance } = classifyEntityViewRelation(
       indexes,
       view,
       entityId,
@@ -65,6 +66,7 @@ export function listViewsForEntity(
         : undefined,
       route: view.route,
       relationKind,
+      lookup,
       evidence,
       provenance,
     };

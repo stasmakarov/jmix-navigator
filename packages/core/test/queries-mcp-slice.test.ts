@@ -19,7 +19,8 @@ describe('MCP slice queries', () => {
     expect(result.matchCount).toBeGreaterThanOrEqual(2);
     const list = result.views.find((v) => v.viewId === 'Ticket.list');
     const detail = result.views.find((v) => v.viewId === 'Ticket.detail');
-    expect(list?.relationKind).toBe('lookup');
+    expect(list?.relationKind).toBe('list');
+    expect(list?.lookup).toBe(true);
     expect(list?.evidence.some((e) => e.includes('@LookupComponent'))).toBe(true);
     expect(detail?.relationKind).toBe('detail');
   });

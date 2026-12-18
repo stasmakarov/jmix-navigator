@@ -264,6 +264,8 @@ export interface RoleFact {
   id: string;
   roleKind: RoleKind;
   code?: string;
+  /** Unresolved `code = …` member when it differs from {@link code} (e.g. `ROLE_CODE`). */
+  codeExpression?: string;
   name?: string;
   scope?: string;
   fqn: string;
