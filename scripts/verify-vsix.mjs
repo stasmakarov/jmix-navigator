@@ -2,7 +2,6 @@
  * Verify a jmix-navigator VSIX contains only allowed paths (no src/, test/, etc.).
  * Invoked via `node scripts/verify-vsix.mjs` (no shebang: Vitest imports this on Windows).
  */
-import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,13 +10,43 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 const vscodePkg = path.join(repoRoot, 'packages/vscode');
 
-/** @param {string} vsixPath */
+const EOCD_SIG = 0x06054b50;
+const CD_SIG = 0x02014b50;
+
+/**
+ * List zip entry names by reading the central directory (no `unzip` binary,
+ * which is not available on Windows runners).
+ * @param {string} vsixPath
+ */
 export function listVsixEntryNames(vsixPath) {
-  const out = execFileSync('unzip', ['-Z1', vsixPath], { encoding: 'utf8' });
-  return out
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
+  const buf = readFileSync(vsixPath);
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 0xffff); i--) {
+    if (buf.readUInt32LE(i) === EOCD_SIG) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) {
+    throw new Error(`Not a zip archive (no end of central directory): ${vsixPath}`);
+  }
+  const count = buf.readUInt16LE(eocd + 10);
+  let offset = buf.readUInt32LE(eocd + 16);
+  if (count === 0xffff || offset === 0xffffffff) {
+    throw new Error(`ZIP64 archives are not supported: ${vsixPath}`);
+  }
+  const names = [];
+  for (let n = 0; n < count; n++) {
+    if (offset + 46 > buf.length || buf.readUInt32LE(offset) !== CD_SIG) {
+      throw new Error(`Corrupt zip central directory in ${vsixPath}`);
+    }
+    const nameLen = buf.readUInt16LE(offset + 28);
+    const extraLen = buf.readUInt16LE(offset + 30);
+    const commentLen = buf.readUInt16LE(offset + 32);
+    names.push(buf.toString('utf8', offset + 46, offset + 46 + nameLen));
+    offset += 46 + nameLen + extraLen + commentLen;
+  }
+  return names;
 }
 
 const FORBIDDEN_PATTERNS = [

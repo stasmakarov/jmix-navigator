@@ -1,5 +1,4 @@
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -44,7 +43,7 @@ describe('listVsixEntryNames', () => {
   afterEach(() => {
     for (const dir of tmpDirs) {
       try {
-        execFileSync('rm', ['-rf', dir]);
+        rmSync(dir, { recursive: true, force: true });
       } catch {
         /* ignore */
       }
@@ -52,7 +51,7 @@ describe('listVsixEntryNames', () => {
     tmpDirs.length = 0;
   });
 
-  it('reads entry names from a zip via unzip', () => {
+  it('reads entry names from a zip archive', () => {
     const dir = mkdirSync(path.join(os.tmpdir(), `vsix-test-${Date.now()}`), {
       recursive: true,
     });
@@ -65,8 +64,45 @@ describe('listVsixEntryNames', () => {
     writeFileSync(path.join(staging, 'README.md'), '#');
     writeFileSync(path.join(staging, 'CHANGELOG.md'), '#');
     writeFileSync(path.join(staging, 'LICENSE'), 'Apache');
-    execFileSync('zip', ['-qr', vsix, 'extension'], { cwd: path.join(dir, 'staging') });
+    writeStoredZip(vsix, [
+      'extension/package.json',
+      'extension/dist/extension.js',
+      'extension/README.md',
+      'extension/CHANGELOG.md',
+      'extension/LICENSE',
+    ]);
     const names = listVsixEntryNames(vsix);
     expect(names).toContain('extension/dist/extension.js');
   });
 });
+
+/** Write a minimal ZIP with stored (uncompressed) empty entries. */
+function writeStoredZip(zipPath: string, names: string[]): void {
+  const locals: Buffer[] = [];
+  const centrals: Buffer[] = [];
+  let offset = 0;
+  for (const name of names) {
+    const n = Buffer.from(name, 'utf8');
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(n.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(n.length, 28);
+    central.writeUInt32LE(offset, 42);
+    locals.push(local, n);
+    centrals.push(central, n);
+    offset += local.length + n.length;
+  }
+  const cd = Buffer.concat(centrals);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(names.length, 8);
+  eocd.writeUInt16LE(names.length, 10);
+  eocd.writeUInt32LE(cd.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  writeFileSync(zipPath, Buffer.concat([...locals, cd, eocd]));
+}
