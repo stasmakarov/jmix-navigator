@@ -253,8 +253,8 @@
     "build": "node ./scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "package": "NODE_ENV=production npm run build && vsce package --no-dependencies && node ../../scripts/verify-vsix.mjs",
-    "vscode:prepublish": "NODE_ENV=production npm run build"
+    "package": "node ./scripts/build.mjs --production && vsce package --no-dependencies && node ../../scripts/verify-vsix.mjs",
+    "vscode:prepublish": "node ./scripts/build.mjs --production"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

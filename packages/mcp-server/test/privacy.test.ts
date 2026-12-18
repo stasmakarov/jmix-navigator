@@ -1,3 +1,4 @@
+import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -14,7 +15,8 @@ import { mcpToolSuccess } from '../src/tool-result.js';
 
 describe('workspace path redaction', () => {
   const root = path.resolve('/agent/repos/jmix-composite-e2e');
-  const tmpWs = '/tmp/ws';
+  /** Use a resolved path so inputs match workspaceRootBases on Windows and Unix. */
+  const tmpWs = path.join(os.tmpdir(), 'jmix-navigator-privacy-ws');
 
   it('redacts multiple occurrences in one string (repro)', () => {
     const input = `a ${tmpWs}/x.java and ${tmpWs}/y.xml; root ${tmpWs} end`;

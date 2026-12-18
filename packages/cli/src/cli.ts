@@ -6,7 +6,7 @@ import { runCli } from './run-cli.js';
 
 async function main(): Promise<void> {
   const code = await runCli(process.argv.slice(2));
-  process.exit(code);
+  process.exitCode = code;
 }
 
 const entry = process.argv[1];

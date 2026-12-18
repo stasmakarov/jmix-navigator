@@ -1,0 +1,136 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-release:
+    name: Build and draft GitHub release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      vsix_path: ${{ steps.locate.outputs.vsix_path }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm run test
+
+      - name: Package VSIX
+        run: npm run package
+
+      - name: Read extension version
+        id: version
+        run: |
+          VERSION=$(node -p "require('./packages/vscode/package.json').version")
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify tag matches extension version
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          EXT_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          if [ "$TAG" != "$EXT_VERSION" ]; then
+            echo "::error::Tag version v${TAG} does not match packages/vscode/package.json version ${EXT_VERSION}"
+            exit 1
+          fi
+          echo "Tag v${TAG} matches extension version ${EXT_VERSION}"
+
+      - name: Locate VSIX
+        id: locate
+        env:
+          EXT_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          VSIX="packages/vscode/jmix-navigator-${EXT_VERSION}.vsix"
+          if [ ! -f "$VSIX" ]; then
+            echo "::error::Expected VSIX not found: ${VSIX}"
+            exit 1
+          fi
+          echo "vsix_path=${VSIX}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload VSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jmix-navigator-release-vsix
+          path: ${{ steps.locate.outputs.vsix_path }}
+          if-no-files-found: error
+
+      - name: Create draft GitHub Release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Jmix Navigator v${{ steps.version.outputs.version }}
+          draft: true
+          generate_release_notes: true
+          files: ${{ steps.locate.outputs.vsix_path }}
+
+  publish-openvsx:
+    name: Publish to Open VSX
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment: openvsx
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Download VSIX
+        uses: actions/download-artifact@v4
+        with:
+          name: jmix-navigator-release-vsix
+
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OVSX_PAT:-}" ]; then
+            echo "::notice::Skipping Open VSX publish: repository secret OVSX_PAT is not set."
+            echo "Configure OVSX_PAT and re-run the publish-openvsx job after approving the openvsx environment."
+            exit 0
+          fi
+          export OVSX_PAT
+          VSIX=$(ls -1 *.vsix 2>/dev/null | head -1)
+          if [ -z "$VSIX" ]; then
+            echo "::error::No .vsix file in artifact download directory"
+            exit 1
+          fi
+          echo "Publishing ${VSIX} to Open VSX (publisher from package.json)…"
+          npx --yes ovsx@1.1.1 publish "$VSIX"

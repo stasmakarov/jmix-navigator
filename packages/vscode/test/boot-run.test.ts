@@ -30,8 +30,11 @@ describe('bootRun args', () => {
   });
 
   it('resolves gradle wrapper relative to build root', () => {
-    expect(resolveGradleWrapperCommand('.')).toBe('./gradlew');
-    expect(resolveGradleWrapperCommand('nested')).toBe('nested/gradlew');
+    expect(resolveGradleWrapperCommand('.', 'linux')).toBe('./gradlew');
+    expect(resolveGradleWrapperCommand('nested', 'linux')).toBe('nested/gradlew');
+    expect(resolveGradleWrapperCommand('.', 'darwin')).toBe('./gradlew');
+    expect(resolveGradleWrapperCommand('.', 'win32')).toBe('.\\gradlew.bat');
+    expect(resolveGradleWrapperCommand('nested', 'win32')).toBe('nested\\gradlew.bat');
   });
 });
 import {

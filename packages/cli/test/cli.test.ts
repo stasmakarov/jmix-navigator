@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import fs from 'node:fs';
+import fs, { closeSync, openSync, readFileSync, unlinkSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +23,40 @@ const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const CLI_BIN = path.join(PKG_ROOT, 'dist/cli.js');
 const CORE_FIXTURES = path.resolve(PKG_ROOT, '../core/test/fixtures');
 const E2E_ROOT = path.join(CORE_FIXTURES, 'jmix-composite-e2e');
+/** Capture child stdout via a temp file (macOS CI truncates pipe reads at 8 KiB). */
+function spawnCliCaptured(argv: string[]) {
+  const stdoutPath = path.join(
+    os.tmpdir(),
+    `jmix-cli-stdout-${process.pid}-${Date.now()}.txt`,
+  );
+  const stderrPath = path.join(
+    os.tmpdir(),
+    `jmix-cli-stderr-${process.pid}-${Date.now()}.txt`,
+  );
+  const outFd = openSync(stdoutPath, 'w');
+  const errFd = openSync(stderrPath, 'w');
+  try {
+    const run = spawnSync(process.execPath, [CLI_BIN, ...argv], {
+      stdio: ['ignore', outFd, errFd],
+    });
+    closeSync(outFd);
+    closeSync(errFd);
+    const stdout = readFileSync(stdoutPath, 'utf8');
+    const stderr = readFileSync(stderrPath, 'utf8');
+    return { ...run, stdout, stderr };
+  } finally {
+    try {
+      unlinkSync(stdoutPath);
+    } catch {
+      /* ignore */
+    }
+    try {
+      unlinkSync(stderrPath);
+    } catch {
+      /* ignore */
+    }
+  }
+}
 
 function captureIo(cwd: string) {
   const stdout: string[] = [];
@@ -711,9 +745,7 @@ describe('scan command', () => {
 
 describe('jmix-navigator binary', () => {
   it('runs from dist after build with --json summary', () => {
-    const run = spawnSync(process.execPath, [CLI_BIN, '--root', E2E_ROOT, '--json', 'summary'], {
-      encoding: 'utf8',
-    });
+    const run = spawnCliCaptured(['--root', E2E_ROOT, '--json', 'summary']);
     expect(run.status).toBe(0);
     expect(run.stderr).toBe('');
     const parsed = JSON.parse(run.stdout) as { command: string; ok: boolean };
@@ -722,9 +754,7 @@ describe('jmix-navigator binary', () => {
   });
 
   it('scan subcommand runs from dist with --json', () => {
-    const run = spawnSync(process.execPath, [CLI_BIN, 'scan', E2E_ROOT, '--json'], {
-      encoding: 'utf8',
-    });
+    const run = spawnCliCaptured(['scan', E2E_ROOT, '--json']);
     expect(run.status).toBe(0);
     expect(run.stderr).toBe('');
     const parsed = JSON.parse(run.stdout) as { schemaVersion: string; entities: unknown[] };
@@ -733,9 +763,7 @@ describe('jmix-navigator binary', () => {
   });
 
   it('scan subcommand returns exit code 1 for invalid path', () => {
-    const run = spawnSync(process.execPath, [CLI_BIN, 'scan', '/no/such/project-root'], {
-      encoding: 'utf8',
-    });
+    const run = spawnCliCaptured(['scan', '/no/such/project-root']);
     expect(run.status).toBe(1);
     expect(run.stderr).toContain('does not exist');
   });

@@ -7,11 +7,16 @@ export function workspaceRootPrefixes(workspaceRoot: string): string[] {
   }
 
   const resolved = path.resolve(workspaceRoot);
+  // Also keep the root as given: on Windows path.resolve('/tmp/ws') becomes
+  // 'D:\tmp\ws', which would not match POSIX-style paths in payloads.
+  const given = workspaceRoot.replace(/[/\\]+$/, '') || workspaceRoot;
   const forward = resolved.replace(/\\/g, '/');
   const backslash = resolved.replace(/\//g, '\\');
   const set = new Set<string>();
 
-  for (const base of [resolved, forward, backslash]) {
+  const givenForward = given.replace(/\\/g, '/');
+  const givenBackslash = given.replace(/\//g, '\\');
+  for (const base of [resolved, forward, backslash, given, givenForward, givenBackslash]) {
     set.add(base);
     set.add(`${base}/`);
     set.add(`${base}\\`);

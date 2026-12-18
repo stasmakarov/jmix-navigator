@@ -1,12 +1,29 @@
 # Change Log
 
-## 0.1.0 — MVP
+All notable changes to the **Jmix Navigator** VS Code extension are documented here.
 
-- Project tree with seven groups and Project Properties
-- By Type / By Feature tree modes
-- Incremental index updates (watcher + save debounce)
-- MVP consistency diagnostics
-- Entity Card webview
-- Copy / preview entity context with provenance
-- `.cursorignore` filtering and secret masking in exports
-- VSIX packaging (`npm run package`)
+## [0.1.0] — 2026-12-18
+
+Initial public 0.x release.
+
+### Extension UI
+
+- **Project tree** — Jmix-aware navigation (entities, views, roles, Liquibase, messages, menus) with Project Properties; **By Type** and **By Feature** layouts
+- **Entity Card** webview with attributes, relationships, and gaps
+- **Diagnostics** — consistency findings in the tree and entity card (read-only)
+- **Entity context** — copy or preview Markdown/JSON exports with provenance, `.cursorignore` filtering, and configurable secret masking
+- Incremental rescans via file watcher and save debounce
+
+### CLI and agents
+
+- Headless **`@jmix-navigator/cli`** in the monorepo (`summary`, `find`, `context`, `check`, `map`, `scan`); see [docs/CLI.md](../../docs/CLI.md)
+- **Bundled MCP server** — 12 read-only tools (`find_entity`, `get_entity_context`, `get_view_context`, `views_for_entity`, `roles_for_entity`, `roles_for_view`, `check_consistency`, `list_unresolved`, `list_missing_translations`, `neighbors`, `paths_between`, `get_effective_config`) with **auto-registration** in VS Code / Cursor when the setting is enabled
+- VSIX ships `dist/mcp-server/cli.js` for zero-config agent tooling
+
+### Spring configuration
+
+- Spring **profile** tree nodes, config matrix webview, profile picker for the next run, `bootRun` helper, and launch-configuration merge — static effective-config preview (not runtime Environment)
+
+### Packaging
+
+- `npm run package` at the repo root produces a verified `.vsix` (includes `LICENSE`, `CHANGELOG.md`, and bundled MCP server)
