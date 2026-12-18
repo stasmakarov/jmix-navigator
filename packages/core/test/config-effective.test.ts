@@ -165,7 +165,15 @@ describe('resolveEffectiveConfig', () => {
       profiles: ['prod'],
     });
     expect(result.unknownSources.some((s) => s.includes('cursorignore'))).toBe(true);
-    expect(result.properties.find((p) => p.key === 'app.prod.password')).toBeUndefined();
+    // The ignored prod file is the winner for its keys: report unknown, never fall back
+    // to a lower layer and never expose the excluded content.
+    const ignoredWinner = result.properties.find((p) => p.key === 'app.prod.password');
+    expect(ignoredWinner?.display.state).toBe('unknown');
+    expect(ignoredWinner?.winner).toBeNull();
+    expect(JSON.stringify(result)).not.toContain('prod-secret');
+    const greeting = result.properties.find((p) => p.key === 'app.greeting');
+    expect(greeting?.display.state).toBe('unknown');
+    expect(JSON.stringify(result)).not.toContain('hello-prod');
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 });

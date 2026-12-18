@@ -30,8 +30,9 @@ export function shouldMaskConfigValue(params: {
   if (!isSensitiveConfigKey(params.key)) {
     return false;
   }
-  const fromFilename = filenameProfileFromPath(params.sourceFile);
-  const effectiveProfile = fromFilename ?? params.sourceProfile;
+  // Policy is filename-based: `on-profile` in a base multi-document file does not
+  // turn it into `application-<profile>.*` (DESIGN §9.6).
+  const effectiveProfile = filenameProfileFromPath(params.sourceFile);
 
   if (params.maskMode === 'all') {
     return true;

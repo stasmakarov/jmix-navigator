@@ -69,8 +69,10 @@ export async function buildSpringConfigIndex(scan: ProjectScanResult): Promise<S
   const byModule = new Map<string, ParsedConfigDocument[]>();
 
   for (const file of discovered) {
-    const content =
-      file.ignored ? '' : ((await readConfigFileContent(scan.workspaceRoot, file.repoRelativePath)) ?? '');
+    // `.cursorignore` files are parsed in memory so that an excluded winner can be
+    // reported as unknown instead of silently falling back to a lower layer;
+    // their keys/values are never exported (see resolveEffectiveConfig).
+    const content = (await readConfigFileContent(scan.workspaceRoot, file.repoRelativePath)) ?? '';
     const parsed = isYamlPath(file.repoRelativePath)
       ? parseApplicationYamlFile({
           content,

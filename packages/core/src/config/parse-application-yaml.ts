@@ -31,10 +31,14 @@ function findPlaceholders(value: string): string[] {
   return refs;
 }
 
+const ACTIVATE_ON_PROFILE = 'spring.config.activate.on-profile';
+const ACTIVATE_ON_CLOUD = 'spring.config.activate.on-cloud-platform';
+
 function flattenObject(
   obj: unknown,
   prefix: string,
   out: Map<string, string>,
+  lists: Map<string, string[]>,
 ): void {
   if (obj === null || obj === undefined) {
     return;
@@ -48,8 +52,16 @@ function flattenObject(
   for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
     const path = prefix ? `${prefix}.${key}` : key;
     if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-      flattenObject(value, path, out);
+      flattenObject(value, path, out, lists);
     } else if (Array.isArray(value)) {
+      lists.set(path, value.map(String));
+      value.forEach((item, i) => {
+        if (item !== null && typeof item === 'object' && !Array.isArray(item)) {
+          flattenObject(item, `${path}[${i}]`, out, lists);
+        } else if (item !== undefined && item !== null) {
+          out.set(`${path}[${i}]`, String(item));
+        }
+      });
       out.set(path, value.map(String).join(','));
     } else if (value !== undefined) {
       out.set(path, String(value));
@@ -57,16 +69,16 @@ function flattenObject(
   }
 }
 
-function lineForKey(content: string, key: string, searchFromLine: number): number {
+function lineForKey(content: string, key: string, _searchFromLine: number, startLine = 1): number {
   const last = key.split('.').pop() ?? key;
   const lines = content.split(/\r\n|\n|\r/);
   const keyRe = new RegExp(`^\\s*${escapeRegExp(last)}\\s*:`);
-  for (let i = Math.max(0, searchFromLine - 1); i < lines.length; i++) {
+  for (let i = 0; i < lines.length; i++) {
     if (keyRe.test(lines[i] ?? '')) {
-      return i + 1;
+      return i + startLine;
     }
   }
-  return Math.max(1, searchFromLine);
+  return startLine;
 }
 
 function escapeRegExp(s: string): string {
@@ -98,21 +110,6 @@ export function parseApplicationYamlFile(input: ParseApplicationYamlInput): Pars
   const filenameProfile = extractFilenameProfile(fileName);
   const format: ConfigFormat = 'yaml';
 
-  if (input.ignored) {
-    return [
-      {
-        uri: input.repoRelativePath,
-        ordinal: 0,
-        format,
-        location: input.location,
-        filenameProfile,
-        ignored: true,
-        properties: [],
-        issues: ['cursorignore'],
-      },
-    ];
-  }
-
   const docParts = splitYamlDocuments(input.content);
   const documents: ParsedConfigDocument[] = [];
 
@@ -135,17 +132,22 @@ export function parseApplicationYamlFile(input: ParseApplicationYamlInput): Pars
     }
 
     const flat = new Map<string, string>();
-    flattenObject(parsed, '', flat);
+    const lists = new Map<string, string[]>();
+    flattenObject(parsed, '', flat, lists);
 
     let onProfile: string | undefined;
-    const activate = flat.get('spring.config.activate.on-profile');
-    if (activate) {
+    const activateList = lists.get(ACTIVATE_ON_PROFILE);
+    const activate = flat.get(ACTIVATE_ON_PROFILE);
+    if (activateList && activateList.length > 0) {
+      // A list of expressions: the document is active when at least one matches.
+      onProfile = activateList.join(',');
+    } else if (activate) {
       onProfile = activate;
-      flat.delete('spring.config.activate.on-profile');
     }
-    const onCloud = flat.get('spring.config.activate.on-cloud-platform');
+    flat.delete(ACTIVATE_ON_PROFILE);
+    const onCloud = flat.get(ACTIVATE_ON_CLOUD);
     if (onCloud) {
-      flat.delete('spring.config.activate.on-cloud-platform');
+      flat.delete(ACTIVATE_ON_CLOUD);
     }
 
     const keyCounts = new Map<string, number>();
@@ -153,7 +155,7 @@ export function parseApplicationYamlFile(input: ParseApplicationYamlInput): Pars
     for (const [key, rawValue] of flat) {
       const count = (keyCounts.get(key) ?? 0) + 1;
       keyCounts.set(key, count);
-      const line = lineForKey(part.text, key, part.startLine);
+      const line = lineForKey(part.text, key, 1, part.startLine);
       properties.push({
         key,
         rawValue,
@@ -173,9 +175,9 @@ export function parseApplicationYamlFile(input: ParseApplicationYamlInput): Pars
       filenameProfile,
       onProfile,
       onCloudPlatform: onCloud,
-      ignored: false,
+      ignored: input.ignored,
       properties,
-      issues: [],
+      issues: input.ignored ? ['cursorignore'] : [],
     });
   });
 

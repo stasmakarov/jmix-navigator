@@ -212,7 +212,7 @@ function extractFromClass(
 
   if (hasAnnotation(classAnnotations, 'Configuration')) {
     out.beans.push(
-      ...extractProfileBeanMethods(classDecl, source, javaFile, fqn, className, pkg, moduleId),
+      ...extractProfileBeanMethods(classDecl, source, javaFile, fqn, className, pkg, moduleId, classProfileExpressions),
     );
   }
 
@@ -381,6 +381,20 @@ function resolveStereotype(
   return null;
 }
 
+function profileArrayStrings(profile: ParsedAnnotation, source: string): string[] | undefined {
+  const text = sliceSource(profile.node, source);
+  const open = text.indexOf('{');
+  const close = text.lastIndexOf('}');
+  if (open < 0 || close < open) {
+    return undefined;
+  }
+  const values: string[] = [];
+  for (const m of text.slice(open + 1, close).matchAll(/"([^"]*)"/g)) {
+    values.push(m[1]!);
+  }
+  return values;
+}
+
 function profileExpressionsFromAnnotations(
   annotations: ParsedAnnotation[],
   source: string,
@@ -389,16 +403,20 @@ function profileExpressionsFromAnnotations(
   if (!profile) {
     return undefined;
   }
+  // Array form means any of the listed profiles (OR).
+  const strings = profileArrayStrings(profile, source) ?? annotationMemberStrings(profile, 'value', source);
+  if (strings.length > 1) {
+    return [strings.map((v) => '(' + v + ')').join(' | ')];
+  }
+  if (strings.length === 1) {
+    return strings;
+  }
   const scalar = profile.members.get('value');
   if (scalar !== undefined) {
     const t = scalar.trim();
     if (t.length > 0) {
       return [stripAnnotationQuotes(t)];
     }
-  }
-  const strings = annotationMemberStrings(profile, 'value', source);
-  if (strings.length > 0) {
-    return strings;
   }
   return undefined;
 }
@@ -419,6 +437,7 @@ function extractProfileBeanMethods(
   className: string,
   pkg: string,
   moduleId: string,
+  classProfileExpressions: string[] | undefined,
 ): BeanFact[] {
   const beans: BeanFact[] = [];
   const methods = findNodesByName(classDecl, 'methodDeclaration');
@@ -428,8 +447,13 @@ function extractProfileBeanMethods(
     if (!hasAnnotation(anns, 'Bean')) {
       continue;
     }
-    const profileExpressions = profileExpressionsFromAnnotations(anns, source);
-    if (!profileExpressions || profileExpressions.length === 0) {
+    const methodProfileExpressions = profileExpressionsFromAnnotations(anns, source);
+    // Conditions of the enclosing @Configuration and of the @Bean method apply together.
+    const profileExpressions = [
+      ...(classProfileExpressions ?? []),
+      ...(methodProfileExpressions ?? []),
+    ];
+    if (profileExpressions.length === 0) {
       continue;
     }
     const methodName = methodIdentifierName(method);

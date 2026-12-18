@@ -81,23 +81,6 @@ function resolveTargetModule(
   );
 }
 
-function documentApplies(
-  doc: ParsedConfigDocument,
-  expandedProfiles: ReadonlySet<string>,
-): boolean {
-  if (doc.ignored) {
-    return false;
-  }
-  if (doc.onProfile) {
-    const state = evaluateProfileExpression(doc.onProfile, expandedProfiles);
-    return state === 'true';
-  }
-  if (doc.filenameProfile) {
-    return expandedProfiles.has(doc.filenameProfile);
-  }
-  return true;
-}
-
 function isProfileSpecificDocument(doc: ParsedConfigDocument): boolean {
   return Boolean(doc.filenameProfile || doc.onProfile);
 }
@@ -129,22 +112,67 @@ function buildProfileMeta(baseDocuments: ParsedConfigDocument[]): ProfileMeta {
   return { groups, includes, defaults, activeDeclarations };
 }
 
-function orderedDocuments(module: SpringConfigModuleIndex): ParsedConfigDocument[] {
-  return [...module.documents].sort((a, b) => {
-    const loc = a.location.localeCompare(b.location);
-    if (loc !== 0) {
-      return loc;
+function locationRank(location: string): number {
+  // `src/main/resources/config` overrides `src/main/resources`.
+  return /(^|\/)config$/.test(location.replace(/\\/g, '/')) ? 1 : 0;
+}
+
+
+/** Within one location and specificity: YAML is loaded before .properties, so .properties wins. */
+function compareWithinLocation(a: ParsedConfigDocument, b: ParsedConfigDocument): number {
+  const fa = a.format === 'yaml' ? 0 : 1;
+  const fb = b.format === 'yaml' ? 0 : 1;
+  if (fa !== fb) {
+    return fa - fb;
+  }
+  const uri = a.uri.localeCompare(b.uri);
+  if (uri !== 0) {
+    return uri;
+  }
+  return a.ordinal - b.ordinal;
+}
+
+function profileIndex(expanded: readonly string[], name: string): number {
+  return expanded.indexOf(name);
+}
+
+/**
+ * Spring Boot precedence, lowest first (later entries override earlier ones):
+ * for each location (classpath root, then classpath config/):
+ *   non-profile documents (yaml before properties, later documents of a file later),
+ *   then profile-specific documents in active-profile order (last profile wins).
+ * Profile-specific documents activated by `on-profile` follow the filename-specific
+ * documents of the same location.
+ */
+export function orderDocumentsByPrecedence(
+  documents: ParsedConfigDocument[],
+  expanded: readonly string[],
+  applies: (doc: ParsedConfigDocument) => boolean,
+): ParsedConfigDocument[] {
+  const locations = [...new Set(documents.map((d) => d.location))].sort(
+    (a, b) => locationRank(a) - locationRank(b) || a.localeCompare(b),
+  );
+  const out: ParsedConfigDocument[] = [];
+  for (const location of locations) {
+    const inLoc = documents.filter((d) => d.location === location);
+    const base = inLoc.filter((d) => !isProfileSpecificDocument(d) && !d.filenameProfile);
+    out.push(...base.sort(compareWithinLocation));
+
+    const specific: { doc: ParsedConfigDocument; rank: number }[] = [];
+    for (const doc of inLoc) {
+      if (doc.filenameProfile && profileIndex(expanded, doc.filenameProfile) >= 0) {
+        specific.push({ doc, rank: profileIndex(expanded, doc.filenameProfile) });
+      }
     }
-    const propsBeforeYaml = a.format === b.format ? 0 : a.format === 'properties' ? -1 : 1;
-    if (propsBeforeYaml !== 0) {
-      return propsBeforeYaml;
+    for (const doc of inLoc) {
+      if (!doc.filenameProfile && doc.onProfile && applies(doc)) {
+        specific.push({ doc, rank: expanded.length });
+      }
     }
-    const uri = a.uri.localeCompare(b.uri);
-    if (uri !== 0) {
-      return uri;
-    }
-    return a.ordinal - b.ordinal;
-  });
+    specific.sort((a, b) => a.rank - b.rank || compareWithinLocation(a.doc, b.doc));
+    out.push(...specific.map((s) => s.doc));
+  }
+  return out;
 }
 
 function provenanceFromProp(
@@ -167,8 +195,13 @@ export async function resolveEffectiveConfig(
   const maskEnabled = options.maskSecrets !== false;
   const sensitiveProfiles = options.sensitiveProfiles ?? DEFAULT_SENSITIVE_PROFILES;
 
-  const orderedDocs = orderedDocuments(module);
-  const meta = buildProfileMeta(orderedDocs);
+  // Profile declarations come from every document; precedence order is computed
+  // after the active profile list is known.
+  const orderedDocs = [...module.documents];
+  // Lowest precedence first, so the last declaration of active/default is the winner.
+  const meta = buildProfileMeta(
+    orderDocumentsByPrecedence(orderedDocs, [], () => false).filter((d) => !d.ignored),
+  );
 
   let orderedProfiles: string[] = [];
   if (options.profiles && options.profiles.length > 0) {
@@ -176,12 +209,23 @@ export async function resolveEffectiveConfig(
   } else if (options.profile) {
     orderedProfiles = [options.profile];
   } else if (meta.activeDeclarations.length > 0) {
-    orderedProfiles = meta.activeDeclarations.flat();
+    // Not a list merge: the highest-precedence declaration wins.
+    orderedProfiles = [...meta.activeDeclarations[meta.activeDeclarations.length - 1]!];
   } else if (meta.defaults.length > 0) {
     orderedProfiles = [...meta.defaults];
   } else {
     orderedProfiles = ['default'];
   }
+  // `spring.profiles.default=none` disables the default profile.
+  if (orderedProfiles.length === 1 && orderedProfiles[0] === 'none' && !(options.profiles?.length || options.profile)) {
+    orderedProfiles = [];
+  }
+
+  // `spring.profiles.include` adds profiles before the active ones.
+  const included = meta.includes.flat();
+  const selectionWithIncludes = [...included, ...orderedProfiles].filter(
+    (p, i, arr) => arr.indexOf(p) === i,
+  );
 
   const knownNames = new Set(module.profiles.map((p) => p.name));
   for (const g of meta.groups.keys()) {
@@ -192,7 +236,7 @@ export async function resolveEffectiveConfig(
   }
 
   const { expanded, cycles, unknownGroupMembers } = expandProfilesOrdered(
-    orderedProfiles,
+    selectionWithIncludes,
     meta,
     knownNames,
   );
@@ -217,16 +261,44 @@ export async function resolveEffectiveConfig(
     }
   }
 
-  const winners = new Map<string, { raw: string; chain: ConfigPropertyProvenance[] }>();
+  type WinnerEntry = {
+    raw: string;
+    chain: ConfigPropertyProvenance[];
+    excluded: boolean;
+    excludedKeys?: never;
+  };
+  const winners = new Map<string, WinnerEntry>();
   const unresolvedPlaceholders: EffectiveConfigResult['unresolvedPlaceholders'] = [];
 
-  const applyDoc = (doc: ParsedConfigDocument, layer: 'base' | 'profile') => {
-    if (doc.ignored) {
-      return;
+  const appliesIgnoringCursorIgnore = (doc: ParsedConfigDocument): boolean => {
+    if (doc.onCloudPlatform) {
+      // Cloud platform is a runtime condition: unknown in a static preview.
+      return false;
+    }
+    if (doc.onProfile) {
+      return evaluateProfileExpression(doc.onProfile, expandedSet) === 'true';
+    }
+    return true;
+  };
+
+  for (const doc of orderedDocs) {
+    if (doc.onCloudPlatform && !doc.ignored) {
+      unknownSources.push(
+        `on-cloud-platform=${doc.onCloudPlatform} in ${doc.uri}#${doc.ordinal} (runtime condition, not applied)`,
+      );
+    }
+  }
+
+  const precedence = orderDocumentsByPrecedence(orderedDocs, expanded, appliesIgnoringCursorIgnore);
+  for (const doc of precedence) {
+    if (doc.onCloudPlatform) {
+      continue;
     }
     for (const prop of doc.properties) {
       if (IMPORT_KEYS.has(prop.key) || prop.key.startsWith('spring.config.import')) {
-        unknownSources.push(`spring.config.import in ${prop.source.file}:${prop.source.line}`);
+        if (!doc.ignored) {
+          unknownSources.push(`spring.config.import in ${prop.source.file}:${prop.source.line}`);
+        }
       }
       const prov = provenanceFromProp(
         prop.source.file,
@@ -235,8 +307,14 @@ export async function resolveEffectiveConfig(
         prop.sourceProfile ?? doc.filenameProfile,
       );
       const prev = winners.get(prop.key);
+      if (doc.ignored) {
+        // Excluded source: remember that it defines the key, never keep its value.
+        const chain = prev ? [...prev.chain] : [];
+        winners.set(prop.key, { raw: '', chain, excluded: true });
+        continue;
+      }
       const chain = prev ? [...prev.chain, prov] : [prov];
-      winners.set(prop.key, { raw: prop.rawValue, chain });
+      winners.set(prop.key, { raw: prop.rawValue, chain, excluded: false });
       for (const ph of prop.placeholderRefs) {
         unresolvedPlaceholders.push({
           key: prop.key,
@@ -245,37 +323,6 @@ export async function resolveEffectiveConfig(
           line: prop.source.line,
         });
       }
-      void layer;
-    }
-  };
-
-  for (const doc of orderedDocs) {
-    if (isProfileSpecificDocument(doc)) {
-      continue;
-    }
-    applyDoc(doc, 'base');
-  }
-
-  const appliedOnProfile = new Set<string>();
-  for (const profileName of expanded) {
-    for (const doc of orderedDocs) {
-      if (!doc.filenameProfile || doc.filenameProfile !== profileName) {
-        continue;
-      }
-      applyDoc(doc, 'profile');
-    }
-  }
-  for (const doc of orderedDocs) {
-    if (!doc.onProfile) {
-      continue;
-    }
-    const docKey = `${doc.uri}#${doc.ordinal}`;
-    if (appliedOnProfile.has(docKey)) {
-      continue;
-    }
-    if (documentApplies(doc, expandedSet)) {
-      appliedOnProfile.add(docKey);
-      applyDoc(doc, 'profile');
     }
   }
 
@@ -283,6 +330,18 @@ export async function resolveEffectiveConfig(
   const properties: EffectiveConfigProperty[] = [];
   for (const [key, entry] of [...winners.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
     if (keyPrefix && !key.startsWith(keyPrefix)) {
+      continue;
+    }
+    if (entry.excluded) {
+      // The winning source is excluded by .cursorignore: report unknown rather
+      // than substituting a lower-precedence value.
+      properties.push({
+        key,
+        display: { state: 'unknown', reason: 'winning source excluded by .cursorignore' },
+        winner: null,
+        overrideChain: [],
+        sensitivity: 'unknown',
+      });
       continue;
     }
     const winner = entry.chain[entry.chain.length - 1]!;

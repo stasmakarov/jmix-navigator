@@ -10,7 +10,26 @@ export function evaluateProfileExpression(
     return 'unknown';
   }
   try {
-    return evalProfileExpr(trimmed, activeProfiles) ? 'true' : 'false';
+    // Comma-separated list (e.g. `on-profile: dev,qa`): active when any element matches.
+    const parts = splitTopLevelCommas(trimmed);
+    if (parts.length > 1) {
+      let sawUnknown = false;
+      for (const part of parts) {
+        const r = evalProfileExpr(part, activeProfiles);
+        if (r === true) {
+          return 'true';
+        }
+        if (r === null) {
+          sawUnknown = true;
+        }
+      }
+      return sawUnknown ? 'unknown' : 'false';
+    }
+    const single = evalProfileExpr(trimmed, activeProfiles);
+    if (single === null) {
+      return 'unknown';
+    }
+    return single ? 'true' : 'false';
   } catch {
     return 'unknown';
   }
@@ -129,4 +148,22 @@ export function beanMatchesProfiles(
     }
   }
   return anyUnknown ? 'partial' : 'active';
+}
+function splitTopLevelCommas(expr: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < expr.length; i++) {
+    const ch = expr[i];
+    if (ch === '(') {
+      depth++;
+    } else if (ch === ')') {
+      depth--;
+    } else if (ch === ',' && depth === 0) {
+      parts.push(expr.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(expr.slice(start).trim());
+  return parts.filter(Boolean);
 }

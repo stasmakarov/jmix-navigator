@@ -1,6 +1,8 @@
 import type { ConfigFormat, ParsedConfigDocument, ParsedConfigProperty } from './types.js';
+import { extractActivationProperties } from './activation.js';
 
-const DOC_SEP_RE = /^\s*[!#]---\s*$/;
+// Boot: separator has no leading whitespace and exactly three hyphens.
+const DOC_SEP_RE = /^[!#]---\s*$/;
 
 const FILENAME_PROFILE_RE = /^application-(?<profile>[a-zA-Z0-9._-]+)\.properties$/i;
 const FILENAME_BASE_RE = /^application\.properties$/i;
@@ -37,21 +39,6 @@ export function parseApplicationPropertiesFile(
   const fileName = input.repoRelativePath.split('/').pop() ?? input.repoRelativePath;
   const filenameProfile = extractFilenameProfile(fileName);
   const format: ConfigFormat = 'properties';
-
-  if (input.ignored) {
-    return [
-      {
-        uri: input.repoRelativePath,
-        ordinal: 0,
-        format,
-        location: input.location,
-        filenameProfile,
-        ignored: true,
-        properties: [],
-        issues: ['cursorignore'],
-      },
-    ];
-  }
 
   const lines = input.content.split(/\r\n|\n|\r/);
   const documents: ParsedConfigDocument[] = [];
@@ -168,6 +155,13 @@ export function parseApplicationPropertiesFile(
   }
 
   void docStartLine;
+  for (const doc of documents) {
+    extractActivationProperties(doc);
+    if (input.ignored) {
+      doc.ignored = true;
+      doc.issues.push('cursorignore');
+    }
+  }
   return documents;
 }
 
