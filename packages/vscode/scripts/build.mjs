@@ -29,3 +29,24 @@ await esbuild.build({
     '@jmix-navigator/core': coreDist,
   },
 });
+
+const mcpOutdir = path.join(outdir, 'mcp-server');
+await mkdir(mcpOutdir, { recursive: true });
+
+const mcpEntry = path.join(repoRoot, 'packages/mcp-server/src/cli.ts');
+await esbuild.build({
+  entryPoints: [mcpEntry],
+  bundle: true,
+  outfile: path.join(mcpOutdir, 'cli.js'),
+  format: 'esm',
+  platform: 'node',
+  sourcemap: true,
+  minify: production,
+  target: 'node20',
+  banner: {
+    js: '#!/usr/bin/env node',
+  },
+  alias: {
+    '@jmix-navigator/core': coreDist,
+  },
+});

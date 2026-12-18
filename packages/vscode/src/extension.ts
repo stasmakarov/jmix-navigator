@@ -14,6 +14,7 @@ import {
   TREE_MODE_CONTEXT,
   type TreeMode,
 } from './tree/tree-mode.js';
+import { McpAutoRegistration } from './mcp/mcp-auto-registration.js';
 import { getWorkspaceRootPath } from './workspace/workspace-root.js';
 
 const TREE_VIEW_ID = 'jmixNavigator.projectTree';
@@ -224,7 +225,8 @@ export function activate(context: vscode.ExtensionContext): void {
     scanService,
     getWorkspaceRootPath,
   );
-  disposables.push(treeProvider, scanService, entityCardManager);
+  const mcpRegistration = new McpAutoRegistration(context);
+  disposables.push(treeProvider, scanService, entityCardManager, mcpRegistration);
 
   disposables.push(
     vscode.window.registerTreeDataProvider(TREE_VIEW_ID, treeProvider),

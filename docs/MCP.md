@@ -27,9 +27,36 @@ Required flag:
 
 MCP JSON-RPC is written **only to stdout**. Logs and errors use **stderr**.
 
-## Cursor configuration
+## Editor auto-registration (VS Code / Cursor)
 
-Add to `.cursor/mcp.json` (use an absolute path to `cli.js` on your machine):
+Installing the **Jmix Navigator** VS Code extension bundles this MCP server (`dist/mcp-server/cli.js` inside the VSIX). When `jmixNavigator.mcp.enabled` is `true` (default), the extension registers the server for workspace folders that look like Jmix Gradle projects (`io.jmix` plugin), with no manual `mcp.json` editing.
+
+| Host | Mechanism |
+|------|-----------|
+| **VS Code** | `vscode.lm.registerMcpServerDefinitionProvider` (see `contributes.mcpServerDefinitionProviders` with id `jmixNavigator`). Older builds without this API skip registration safely. |
+| **Cursor** | `vscode.cursor.mcp.registerServer()` when the Cursor extension API is present at runtime. |
+| **Cursor fallback** | Command **Jmix Navigator: Configure MCP for Cursor** merges an entry into the workspace `.cursor/mcp.json` (preserves other servers). |
+
+The child process is started with:
+
+- **Command**: `node` on `PATH`, unless `process.execPath` is already a Node binary (then that path is used). Electron app binaries (`Code`, `Cursor`, …) are not used as the Node runtime.
+- **Args**: bundled `cli.js`, `--workspace`, and the workspace folder path (or `${workspaceFolder}` in generated `mcp.json`).
+
+Set **`jmixNavigator.mcp.enabled`** to `false` to disable auto-registration. Changes apply when workspace folders or that setting change.
+
+### `.cursor/mcp.json` written by the fallback command
+
+The configure command uses `${workspaceFolder}` for the workspace path (safe to commit), but the path to the bundled `cli.js` is the **absolute** extension install location on your machine. Treat that file as machine-local or add it to `.gitignore` if your team does not share extension paths.
+
+## Manual configuration (CLI / CI / without the extension)
+
+Run or point MCP clients at the monorepo build:
+
+```bash
+node packages/mcp-server/dist/cli.js --workspace /path/to/jmix-project
+```
+
+Example `.cursor/mcp.json` when not using the extension (replace the `cli.js` path):
 
 ```json
 {

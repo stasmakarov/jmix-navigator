@@ -13,6 +13,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@jmix-navigator/core': path.join(repoRoot, 'packages/core/dist/index.js'),
+      vscode: path.join(__dirname, 'test/stubs/vscode.ts'),
     },
   },
 });
