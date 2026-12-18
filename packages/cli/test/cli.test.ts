@@ -534,6 +534,128 @@ describe('runCli', () => {
     expect(await runCli(['--root', E2E_ROOT, 'context', 'module', 'x'], io3)).toBe(2);
     expect(err3()).toContain('unknown context subject');
   });
+
+  it('check exits 1 when violations exist on jmix-composite-e2e', async () => {
+    const { io, stdout } = captureIo(E2E_ROOT);
+    const code = await runCli(['--root', E2E_ROOT, '--json', 'check'], io);
+    expect(code).toBe(1);
+    const envelope = JSON.parse(stdout()) as {
+      command: string;
+      ok: boolean;
+      data: {
+        rulesRequested: null;
+        diagnostics: { violations: unknown[]; unknown: unknown[] };
+        scanIssues: { gaps: unknown[]; unresolved: unknown[]; conflicts: unknown[] };
+      };
+    };
+    expect(envelope.command).toBe('check');
+    expect(envelope.ok).toBe(false);
+    expect(envelope.data.diagnostics.violations.length).toBeGreaterThan(0);
+    expect(envelope.data.scanIssues.gaps).toEqual(expect.any(Array));
+  });
+
+  it('check exits 0 when only unknown diagnostics exist in a temp copy', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jmix-check-unknown-'));
+    try {
+      fs.cpSync(E2E_ROOT, tmp, { recursive: true });
+      const removeMessageBundles = (dir: string) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            removeMessageBundles(full);
+            continue;
+          }
+          if (entry.name === 'messages.properties' || entry.name.startsWith('messages_')) {
+            fs.unlinkSync(full);
+          }
+        }
+      };
+      removeMessageBundles(tmp);
+
+      const { io, stdout } = captureIo(tmp);
+      const code = await runCli(
+        ['--root', tmp, '--json', 'check', '--rule', 'missing-message-key'],
+        io,
+      );
+      expect(code).toBe(0);
+      const envelope = JSON.parse(stdout()) as {
+        ok: boolean;
+        data: { diagnostics: { violations: unknown[]; unknown: unknown[] } };
+      };
+      expect(envelope.ok).toBe(true);
+      expect(envelope.data.diagnostics.violations).toHaveLength(0);
+      expect(envelope.data.diagnostics.unknown.length).toBeGreaterThan(0);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('check --rule filters and unknown rule exits 2', async () => {
+    const { io, stdout } = captureIo(E2E_ROOT);
+    const filtered = await runCli(
+      [
+        '--root',
+        E2E_ROOT,
+        '--json',
+        'check',
+        '--rule',
+        'missing-message-key',
+        '--rule',
+        'column-not-in-liquibase',
+      ],
+      io,
+    );
+    expect(filtered).toBe(1);
+    const data = JSON.parse(stdout()) as { data: { rulesRequested: string[] | null } };
+    expect(data.data.rulesRequested).toBeNull();
+
+    const { io: io2, stderr } = captureIo(E2E_ROOT);
+    const badRule = await runCli(['--root', E2E_ROOT, 'check', '--rule', 'wizard-lint'], io2);
+    expect(badRule).toBe(2);
+    expect(stderr()).toContain('unknown diagnostic rule');
+
+    const { io: io3, stderr: err3 } = captureIo(E2E_ROOT);
+    const changed = await runCli(
+      ['--root', E2E_ROOT, 'check', '--changed-since', 'HEAD'],
+      io3,
+    );
+    expect(changed).toBe(2);
+    expect(err3()).toContain('not implemented');
+  });
+
+  it('map includes properties and counts as Markdown by default', async () => {
+    const { io, stdout } = captureIo(E2E_ROOT);
+    const code = await runCli(['--root', E2E_ROOT, 'map'], io);
+    expect(code).toBe(0);
+    const out = stdout();
+    expect(out).toContain('# Jmix project map');
+    expect(out).toContain('## Counts');
+    expect(out).toContain('## Gradle modules');
+    expect(out).toContain('jmix-navigator summary --json');
+    expect(out).not.toContain(path.resolve(E2E_ROOT));
+    expect(out).not.toContain('**Workspace:**');
+
+    const { io: io2, stdout: out2 } = captureIo(E2E_ROOT);
+    await runCli(['--root', E2E_ROOT, '--json', 'map'], io2);
+    const envelope = JSON.parse(out2()) as {
+      command: string;
+      workspaceRoot: string;
+      data: { counts: { entities: number }; refreshCommands: string[] };
+    };
+    expect(envelope.command).toBe('map');
+    expect(envelope.workspaceRoot).toBe(path.resolve(E2E_ROOT));
+    expect(envelope.data.counts.entities).toBeGreaterThan(0);
+    expect(envelope.data.refreshCommands.length).toBeGreaterThan(0);
+    expect(envelope.data).not.toHaveProperty('workspaceRoot');
+    expect(JSON.stringify(envelope.data)).not.toContain(path.resolve(E2E_ROOT));
+  });
+
+  it('map modules exits 2 with roadmap message', async () => {
+    const { io, stderr } = captureIo(E2E_ROOT);
+    const code = await runCli(['--root', E2E_ROOT, 'map', 'modules'], io);
+    expect(code).toBe(2);
+    expect(stderr()).toContain('module coupling');
+  });
 });
 
 describe('jmix-navigator binary', () => {

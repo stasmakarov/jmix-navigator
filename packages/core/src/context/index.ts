@@ -18,6 +18,7 @@ export {
 } from './format-entity-context.js';
 export { maskSecretsInString } from './secret-masking.js';
 export { formatProvenance } from './provenance-format.js';
+export { formatProjectPropertiesMarkdown } from './format-project-properties.js';
 export {
   collectEntityRelatedPaths,
   entityScopedConflicts,
