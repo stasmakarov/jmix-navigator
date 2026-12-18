@@ -250,6 +250,8 @@ dependencies {
       expect(endpoint?.basePath).toBe('/api/orders');
       expect(endpoint?.routes.some((r) => r.httpMethod === 'GET')).toBe(true);
       expect(endpoint?.routes.some((r) => r.path === '/submit')).toBe(true);
+      const getRoute = endpoint?.routes.find((r) => r.httpMethod === 'GET');
+      expect(getRoute?.returnType).toBe('String');
 
       expect(result.buildScripts.some((f) => f.path.endsWith('build.gradle'))).toBe(true);
       expect(result.configurationFiles.some((f) => f.path.endsWith('application.properties'))).toBe(

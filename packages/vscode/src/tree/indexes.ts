@@ -1,5 +1,8 @@
 import type {
   AttributeFact,
+  BeanFact,
+  DataRepositoryFact,
+  EntityFact,
   GradleModuleInfo,
   ProjectScanResult,
   RelationFact,
@@ -10,10 +13,15 @@ import type {
 export interface ProjectIndexes {
   moduleById: Map<string, GradleModuleInfo>;
   moduleNameById: Map<string, string>;
+  entityById: Map<string, EntityFact>;
+  entityByFqn: Map<string, EntityFact>;
   attributesByEntityId: Map<string, AttributeFact[]>;
   relationsByEntityId: Map<string, RelationFact[]>;
+  incomingRelationsByEntityId: Map<string, RelationFact[]>;
   attributeById: Map<string, AttributeFact>;
   viewsByEntityId: Map<string, ViewFact[]>;
+  dataRepositoriesByEntityId: Map<string, DataRepositoryFact[]>;
+  beansByEntityId: Map<string, BeanFact[]>;
   containersByViewId: Map<string, ViewDataContainerFact[]>;
   modulesWithFacts: Set<string>;
 }
@@ -21,6 +29,9 @@ export interface ProjectIndexes {
 export function buildProjectIndexes(result: ProjectScanResult): ProjectIndexes {
   const moduleById = new Map(result.modules.map((m) => [m.id, m]));
   const moduleNameById = new Map(result.modules.map((m) => [m.id, m.name]));
+
+  const entityById = new Map(result.entities.map((e) => [e.id, e]));
+  const entityByFqn = new Map(result.entities.map((e) => [e.fqn, e]));
 
   const attributesByEntityId = new Map<string, AttributeFact[]>();
   for (const attr of result.attributes) {
@@ -35,12 +46,26 @@ export function buildProjectIndexes(result: ProjectScanResult): ProjectIndexes {
   const attributeById = new Map(result.attributes.map((a) => [a.id, a]));
 
   const relationsByEntityId = new Map<string, RelationFact[]>();
+  const incomingRelationsByEntityId = new Map<string, RelationFact[]>();
   for (const rel of result.relations) {
-    const list = relationsByEntityId.get(rel.entityId) ?? [];
-    list.push(rel);
-    relationsByEntityId.set(rel.entityId, list);
+    const outList = relationsByEntityId.get(rel.entityId) ?? [];
+    outList.push(rel);
+    relationsByEntityId.set(rel.entityId, outList);
+
+    const targetFqn = rel.targetEntityFqn;
+    if (targetFqn) {
+      const target = entityByFqn.get(targetFqn);
+      if (target) {
+        const inList = incomingRelationsByEntityId.get(target.id) ?? [];
+        inList.push(rel);
+        incomingRelationsByEntityId.set(target.id, inList);
+      }
+    }
   }
   for (const [, list] of relationsByEntityId) {
+    list.sort((a, b) => a.kind.localeCompare(b.kind));
+  }
+  for (const [, list] of incomingRelationsByEntityId) {
     list.sort((a, b) => a.kind.localeCompare(b.kind));
   }
 
@@ -61,6 +86,31 @@ export function buildProjectIndexes(result: ProjectScanResult): ProjectIndexes {
   }
   for (const [, list] of viewsByEntityId) {
     list.sort((a, b) => a.viewId.localeCompare(b.viewId));
+  }
+
+  const dataRepositoriesByEntityId = new Map<string, DataRepositoryFact[]>();
+  for (const repo of result.dataRepositories) {
+    if (!repo.entityId) {
+      continue;
+    }
+    const list = dataRepositoriesByEntityId.get(repo.entityId) ?? [];
+    list.push(repo);
+    dataRepositoriesByEntityId.set(repo.entityId, list);
+  }
+  for (const [, list] of dataRepositoriesByEntityId) {
+    list.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  const beansByEntityId = new Map<string, BeanFact[]>();
+  for (const bean of result.beans) {
+    for (const entityId of bean.referencedEntityIds) {
+      const list = beansByEntityId.get(entityId) ?? [];
+      list.push(bean);
+      beansByEntityId.set(entityId, list);
+    }
+  }
+  for (const [, list] of beansByEntityId) {
+    list.sort((a, b) => a.name.localeCompare(b.name));
   }
 
   const containersByViewId = new Map<string, ViewDataContainerFact[]>();
@@ -87,10 +137,15 @@ export function buildProjectIndexes(result: ProjectScanResult): ProjectIndexes {
   return {
     moduleById,
     moduleNameById,
+    entityById,
+    entityByFqn,
     attributesByEntityId,
     relationsByEntityId,
+    incomingRelationsByEntityId,
     attributeById,
     viewsByEntityId,
+    dataRepositoriesByEntityId,
+    beansByEntityId,
     containersByViewId,
     modulesWithFacts,
   };

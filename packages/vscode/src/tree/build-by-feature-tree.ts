@@ -3,7 +3,7 @@ import type { ProjectScanResult, RoleFact, ViewFact } from '@jmix-navigator/core
 import { buildFeatureBindings } from './feature-linking.js';
 import { buildProjectIndexes } from './indexes.js';
 import type { TreeModel, TreeNode } from './types.js';
-import { noneChild, pushChild, ROOT_ID, section } from './tree-helpers.js';
+import { pushChild, ROOT_ID, section } from './tree-helpers.js';
 import {
   buildDiagnosticsSubtree,
   buildEntityAttributesRelations,
@@ -18,6 +18,15 @@ import {
   buildViewSubtree,
   consistencyFindingNode,
 } from './tree-subtrees.js';
+import {
+  buildAddOnsSection,
+  beanNode,
+  buildBuildScriptsSection,
+  buildConfigurationSection,
+  buildDeploymentSection,
+  buildEndpointsSection,
+  buildStylesSection,
+} from './tree-studio-sections.js';
 
 function roleById(result: ProjectScanResult): Map<string, RoleFact> {
   return new Map(result.roles.map((r) => [r.id, r]));
@@ -64,7 +73,7 @@ export function buildByFeatureTree(result: ProjectScanResult): TreeModel {
       childrenByParentId,
       entityNode.id,
       idPrefix,
-      false,
+      { includeViews: false, includeReposAndBeans: true },
     );
 
     const entityViewIds = bindings.viewsByEntityId.get(entity.id);
@@ -124,12 +133,26 @@ export function buildByFeatureTree(result: ProjectScanResult): TreeModel {
       });
     }
   }
-  if (sortedEntities.length === 0) {
-    pushChild(childrenByParentId, featuresSection.id, noneChild(featuresSection.id, 'empty'));
-  }
 
   const sharedSection = section('section:shared-unbound', 'Shared / Unbound', 'folder-library');
   pushChild(childrenByParentId, ROOT_ID, sharedSection);
+
+  buildBuildScriptsSection(result, childrenByParentId, sharedSection.id);
+  buildConfigurationSection(result, childrenByParentId, sharedSection.id);
+  buildAddOnsSection(result, childrenByParentId, sharedSection.id);
+  buildStylesSection(result, childrenByParentId, sharedSection.id);
+  buildEndpointsSection(result, childrenByParentId, sharedSection.id);
+  buildDeploymentSection(result, childrenByParentId, sharedSection.id);
+
+  const unlinkedBeans = result.beans.filter((b) => b.referencedEntityIds.length === 0);
+  if (unlinkedBeans.length > 0) {
+    const bSec = section('shared:beans', 'Beans', 'symbol-class');
+    bSec.description = String(unlinkedBeans.length);
+    pushChild(childrenByParentId, sharedSection.id, bSec);
+    for (const bean of unlinkedBeans.sort((a, b) => a.name.localeCompare(b.name))) {
+      pushChild(childrenByParentId, bSec.id, beanNode(bean, indexes));
+    }
+  }
 
   if (bindings.sharedViewIds.size > 0) {
     const vSec = section('shared:views', 'Views', 'browser');

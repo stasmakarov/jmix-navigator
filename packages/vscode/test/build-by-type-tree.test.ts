@@ -13,33 +13,44 @@ const E2E = path.resolve(
   '../../core/test/fixtures/jmix-composite-e2e',
 );
 
+const STUDIO_TOP_LEVEL = [
+  'Project Properties',
+  'Build Scripts',
+  'Configuration',
+  'Add-ons',
+  'Data Stores',
+  'Data Model',
+  'User Interface',
+  'Beans',
+  'Security',
+  'Endpoints',
+  'Deployment',
+];
+
 function childLabels(model: ReturnType<typeof buildByTypeTree>, parentId: string): string[] {
   return (model.childrenByParentId.get(parentId) ?? []).map((n) => n.label);
 }
 
 describe('buildByTypeTree', () => {
-  it('lists domain sections including Roles, Liquibase, Messages, Menu', async () => {
+  it('lists Studio-aligned sections under project root', async () => {
     const result = await scanProject(E2E);
     const model = buildByTypeTree(result);
     const underRoot = childLabels(model, ROOT_ID);
-    expect(underRoot).toEqual(
-      expect.arrayContaining([
-        'Project Properties',
-        'Entities',
-        'Views',
-        'Enums',
-        'Roles',
-        'Liquibase',
-        'Messages',
-        'Menu',
-        'Diagnostics',
-      ]),
-    );
+    for (const label of STUDIO_TOP_LEVEL) {
+      expect(underRoot).toContain(label);
+    }
+    const diagIndex = underRoot.indexOf('Diagnostics');
+    const deployIndex = underRoot.indexOf('Deployment');
+    expect(deployIndex).toBeGreaterThan(-1);
+    if (diagIndex >= 0) {
+      expect(diagIndex).toBeGreaterThan(deployIndex);
+    }
+    expect(underRoot).toContain('Diagnostics');
 
-    expect(model.childrenByParentId.get('section:roles')?.length).toBeGreaterThan(0);
-    expect(model.childrenByParentId.get('section:liquibase')?.length).toBeGreaterThan(0);
-    expect(model.childrenByParentId.get('section:messages')?.length).toBeGreaterThan(0);
-    expect(model.childrenByParentId.get('section:menu')?.length).toBeGreaterThan(0);
+    expect(model.childrenByParentId.get('section:security')?.length).toBeGreaterThan(0);
+    expect(model.childrenByParentId.get('section:ui:messages')?.length).toBeGreaterThan(0);
+    expect(model.childrenByParentId.get('section:ui:menu')?.length).toBeGreaterThan(0);
+    expect(model.childrenByParentId.get('section:data-model:entities')?.length).toBeGreaterThan(0);
   });
 
   it('splits diagnostics into Consistency and Parse & references', async () => {
