@@ -4,8 +4,15 @@
 
 **Статус:** проектирование. Следующий шаг — пре-MVP (см. [ROADMAP](docs/ROADMAP.md)).
 
+## Headless CLI (Phase 2)
+
+Команда `jmix-navigator` (пакет `@jmix-navigator/cli`): `summary`, `find`, `context`, `check`, `map`, отладочный `scan`. Сборка: `npm run build`, запуск: `node packages/cli/dist/cli.js` или `npm run scan -- <path>` для полного скана.
+
+Подробно: **[docs/CLI.md](docs/CLI.md)** — глобальные флаги, JSON envelope, коды выхода, примеры.
+
 ## Документы
 - [DESIGN.md](docs/DESIGN.md) — дизайн-документ
+- [CLI.md](docs/CLI.md) — headless CLI для ботов и CI
 - [ROADMAP.md](docs/ROADMAP.md) — план по фазам
 - [BEST-PRACTICES.md](docs/BEST-PRACTICES.md) — структура Jmix-проекта для агентской разработки
 - [JMIX-SKILLS-REVIEW.md](docs/JMIX-SKILLS-REVIEW.md) — разбор jmix-agent-toolkit

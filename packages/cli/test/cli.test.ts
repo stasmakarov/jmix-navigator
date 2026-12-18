@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { CLI_ENVELOPE_SCHEMA_VERSION } from '../src/constants.js';
 import { buildSummaryData } from '../src/summary/build-summary-data.js';
+import { runScanCommand } from '../src/commands/scan.js';
 import { runCli } from '../src/run-cli.js';
 import {
   computeModelRevision,
@@ -658,6 +659,56 @@ describe('runCli', () => {
   });
 });
 
+describe('scan command', () => {
+  const fixturesParent = path.dirname(E2E_ROOT);
+
+  it('prints human-readable output', async () => {
+    const rel = path.relative(fixturesParent, E2E_ROOT);
+    const { io, stdout } = captureIo(fixturesParent);
+    const code = await runScanCommand([rel], io);
+    expect(code).toBe(0);
+    const out = stdout();
+    expect(out).toContain('Jmix detected: yes');
+    expect(out).toContain('Facts:');
+    expect(out).not.toMatch(/^\{/m);
+  });
+
+  it('prints valid ProjectScanResult JSON with --json', async () => {
+    const rel = path.relative(fixturesParent, E2E_ROOT);
+    const { io, stdout, stderr } = captureIo(fixturesParent);
+    const code = await runScanCommand([rel, '--json'], io);
+    expect(code).toBe(0);
+    expect(stderr()).toBe('');
+    const parsed = JSON.parse(stdout()) as { schemaVersion: string };
+    expect(parsed.schemaVersion).toBe(SCHEMA_VERSION);
+  });
+
+  it('exits 1 for missing path argument', async () => {
+    const { io, stderr } = captureIo(fixturesParent);
+    const code = await runScanCommand([], io);
+    expect(code).toBe(1);
+    expect(stderr()).toContain('missing required <path>');
+  });
+
+  it('exits 1 for non-existent path', async () => {
+    const { io, stderr } = captureIo(fixturesParent);
+    const code = await runScanCommand(['does-not-exist-xyz'], io);
+    expect(code).toBe(1);
+    expect(stderr()).toContain('does not exist');
+  });
+
+  it('runCli scan matches runScanCommand', async () => {
+    const rel = path.relative(fixturesParent, E2E_ROOT);
+    const direct = captureIo(fixturesParent);
+    const viaCli = captureIo(fixturesParent);
+    const codeDirect = await runScanCommand([rel, '--json'], direct.io);
+    const codeCli = await runCli(['scan', rel, '--json'], viaCli.io);
+    expect(codeDirect).toBe(0);
+    expect(codeCli).toBe(codeDirect);
+    expect(viaCli.stdout()).toBe(direct.stdout());
+  });
+});
+
 describe('jmix-navigator binary', () => {
   it('runs from dist after build with --json summary', () => {
     const run = spawnSync(process.execPath, [CLI_BIN, '--root', E2E_ROOT, '--json', 'summary'], {
@@ -668,5 +719,24 @@ describe('jmix-navigator binary', () => {
     const parsed = JSON.parse(run.stdout) as { command: string; ok: boolean };
     expect(parsed.command).toBe('summary');
     expect(parsed.ok).toBe(true);
+  });
+
+  it('scan subcommand runs from dist with --json', () => {
+    const run = spawnSync(process.execPath, [CLI_BIN, 'scan', E2E_ROOT, '--json'], {
+      encoding: 'utf8',
+    });
+    expect(run.status).toBe(0);
+    expect(run.stderr).toBe('');
+    const parsed = JSON.parse(run.stdout) as { schemaVersion: string; entities: unknown[] };
+    expect(parsed.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(parsed.entities.length).toBeGreaterThan(0);
+  });
+
+  it('scan subcommand returns exit code 1 for invalid path', () => {
+    const run = spawnSync(process.execPath, [CLI_BIN, 'scan', '/no/such/project-root'], {
+      encoding: 'utf8',
+    });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('does not exist');
   });
 });

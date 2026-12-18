@@ -17,7 +17,7 @@
     "build": "npm run build -w @jmix-navigator/core && npm run build -w @jmix-navigator/cli && npm run build -w jmix-navigator",
     "package": "npm run build -w @jmix-navigator/core && npm run build -w @jmix-navigator/cli && npm run package -w jmix-navigator",
     "lint": "eslint packages/core packages/cli packages/vscode",
-    "scan": "node packages/core/dist/cli/scan.js"
+    "scan": "node packages/cli/dist/cli.js scan"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

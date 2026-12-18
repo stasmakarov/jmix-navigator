@@ -18,3 +18,4 @@ export {
   filterDiagnosticsByRules,
   type ParsedDiagnosticRuleFilter,
 } from './diagnostics/diagnostic-rules.js';
+export { formatScanSummary } from './cli/format-scan-summary.js';
