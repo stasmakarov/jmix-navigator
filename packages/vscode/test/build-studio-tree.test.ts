@@ -75,6 +75,18 @@ public class PublicAppController {
 `,
   );
   await writeFile(
+    path.join(javaDir, 'PublicCtaController.java'),
+    `package com.synthetic.app;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+@RestController
+public class PublicCtaController {
+  @GetMapping("/public/cta/{attemptId}")
+  public ResponseEntity<?> attempt(@PathVariable String attemptId) { return null; }
+}
+`,
+  );
+  await writeFile(
     path.join(javaDir, 'PublicV1Controller.java'),
     `package com.synthetic.app;
 import org.springframework.web.bind.annotation.*;
@@ -88,6 +100,10 @@ public class PublicV1Controller {
   );
 
   await writeFile(path.join(root, 'Dockerfile'), 'FROM eclipse-temurin:17\n');
+
+  const deployDir = path.join(root, 'deploy');
+  await mkdir(deployDir, { recursive: true });
+  await writeFile(path.join(deployDir, 'ingress.yaml'), 'kind: Ingress\n');
 
   try {
     await fn(root);
@@ -160,6 +176,34 @@ describe('Studio-aligned by-type tree', () => {
       expect(getBuildInfo).toBeDefined();
       expect(postToken?.description).toBe(': ResponseEntity<?>');
       expect(getBuildInfo?.description).toBe(': Map<String, String>');
+    });
+  });
+
+  it('splits method path segments when the controller has no class-level base path', async () => {
+    await withSyntheticTreeProject(async (root) => {
+      const result = await scanProject(root);
+      const model = buildByTypeTree(result);
+
+      const publicId = 'section:endpoints/http:public';
+      const ctaId = `${publicId}/http:cta`;
+      expect(childLabels(model, 'section:endpoints')).toContain('HTTP /public');
+      expect(childLabels(model, publicId)).toContain('HTTP /cta');
+
+      const ctaRoutes = childNodes(model, ctaId);
+      const getAttempt = ctaRoutes.find((n) => n.label === 'GET /{attemptId}');
+      expect(getAttempt).toBeDefined();
+      expect(getAttempt?.description).toBe(': ResponseEntity<?>');
+    });
+  });
+
+  it('lists deploy and k8s files under Deployment → Servers', async () => {
+    await withSyntheticTreeProject(async (root) => {
+      const result = await scanProject(root);
+      const model = buildByTypeTree(result);
+      expect(childLabels(model, 'section:deployment')).toContain('Docker');
+      expect(childLabels(model, 'section:deployment')).toContain('Servers');
+      const serverLabels = childLabels(model, 'section:deployment:servers');
+      expect(serverLabels.some((l) => l === 'ingress.yaml')).toBe(true);
     });
   });
 

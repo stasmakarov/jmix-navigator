@@ -23,6 +23,46 @@ const BUILD_SCRIPT_NAMES = new Set([
 const CONFIG_FILE_RE =
   /^application(-[a-zA-Z0-9._-]+)?\.(properties|ya?ml)$/i;
 
+function isDockerDeploymentFileName(name: string): boolean {
+  const lower = name.toLowerCase();
+  return (
+    lower.startsWith('dockerfile') || /^docker-compose.*\.ya?ml$/i.test(name)
+  );
+}
+
+/** Files collected under `deploy/**` and `k8s/**` (manifests, units, related Docker files). */
+function isDeployTreeDeploymentFileName(name: string): boolean {
+  if (isDockerDeploymentFileName(name)) {
+    return true;
+  }
+  const lower = name.toLowerCase();
+  if (lower.endsWith('.service')) {
+    return true;
+  }
+  if (/\.ya?ml$/i.test(name)) {
+    return true;
+  }
+  return false;
+}
+
+function pushDeploymentFile(
+  out: ProjectFileFact[],
+  seen: Set<string>,
+  repoRel: string,
+  moduleId: string,
+): void {
+  if (seen.has(repoRel)) {
+    return;
+  }
+  seen.add(repoRel);
+  out.push({
+    id: projectFileNodeId(repoRel),
+    path: repoRel,
+    moduleId,
+    provenance: provenanceFile(repoRel),
+  });
+}
+
 const ADDITIONAL_STORES_RE = /^jmix\.core\.additional-stores\s*=\s*(.+)\s*$/m;
 function provenanceFile(repoPath: string): Provenance {
   return { file: repoPath, line: 1, confidence: 'explicit' };
@@ -62,6 +102,7 @@ async function walkDeployment(
   workspaceRoot: string,
   moduleId: string,
   out: ProjectFileFact[],
+  seen: Set<string>,
 ): Promise<void> {
   let entries;
   try {
@@ -76,20 +117,11 @@ async function walkDeployment(
     const abs = path.join(absDir, entry.name);
     const repoRel = toRepoRelativePath(abs, workspaceRoot);
     if (entry.isFile()) {
-      const lower = entry.name.toLowerCase();
-      if (
-        lower.startsWith('dockerfile') ||
-        /^docker-compose.*\.ya?ml$/i.test(entry.name)
-      ) {
-        out.push({
-          id: projectFileNodeId(repoRel),
-          path: repoRel,
-          moduleId,
-          provenance: provenanceFile(repoRel),
-        });
+      if (isDeployTreeDeploymentFileName(entry.name)) {
+        pushDeploymentFile(out, seen, repoRel, moduleId);
       }
     } else if (entry.isDirectory()) {
-      await walkDeployment(abs, workspaceRoot, moduleId, out);
+      await walkDeployment(abs, workspaceRoot, moduleId, out, seen);
     }
   }
 }
@@ -276,6 +308,7 @@ export async function collectDeploymentFiles(
 ): Promise<ProjectFileFact[]> {
   const root = path.resolve(workspaceRoot);
   const out: ProjectFileFact[] = [];
+  const seen = new Set<string>();
   const roots = new Set<string>();
 
   roots.add(root);
@@ -301,26 +334,16 @@ export async function collectDeploymentFiles(
       const abs = path.join(base, entry.name);
       if (entry.isFile()) {
         const lower = entry.name.toLowerCase();
-        if (
-          lower.startsWith('dockerfile') ||
-          /^docker-compose.*\.ya?ml$/i.test(entry.name)
-        ) {
-          const repoRel = toRepoRelativePath(abs, root);
-          out.push({
-            id: projectFileNodeId(repoRel),
-            path: repoRel,
-            moduleId,
-            provenance: provenanceFile(repoRel),
-          });
+        if (isDockerDeploymentFileName(entry.name) || lower.endsWith('.service')) {
+          pushDeploymentFile(out, seen, toRepoRelativePath(abs, root), moduleId);
         }
       } else if (entry.name === 'k8s' || entry.name === 'deploy') {
-        await walkDeployment(abs, root, moduleId, out);
+        await walkDeployment(abs, root, moduleId, out, seen);
       }
     }
   }
 
-  const byId = new Map(out.map((f) => [f.id, f]));
-  return [...byId.values()].sort((a, b) => a.path.localeCompare(b.path));
+  return [...out].sort((a, b) => a.path.localeCompare(b.path));
 }
 
 export async function collectDataStores(

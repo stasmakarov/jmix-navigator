@@ -6,7 +6,7 @@ import { runMissingMessageKeyDiagnostics } from './missing-message-key.js';
 
 export interface DiagnosticsInput {
   scan: ProjectScanResult;
-  viewParseByPath: Map<string, ParsedViewDescriptor | 'parse-error'>;
+  viewParseByPath: Map<string, ParsedViewDescriptor | 'parse-error' | 'fragment'>;
 }
 
 export function runDiagnostics(input: DiagnosticsInput): DiagnosticFinding[] {

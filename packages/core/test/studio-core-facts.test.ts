@@ -181,6 +181,22 @@ public class OrderService {
   await writeFile(path.join(themeDir, 'styles.css'), '.root { color: red; }\n');
 
   await writeFile(path.join(root, 'Dockerfile'), 'FROM eclipse-temurin:17\n');
+  await writeFile(
+    path.join(root, 'app.service'),
+    '[Unit]\nDescription=Synthetic app\n',
+  );
+
+  const deployDir = path.join(root, 'deploy');
+  await mkdir(deployDir, { recursive: true });
+  await writeFile(path.join(deployDir, 'app.service'), '[Service]\n');
+
+  const k8sDir = path.join(root, 'k8s');
+  await mkdir(k8sDir, { recursive: true });
+  await writeFile(
+    path.join(k8sDir, 'deployment.yaml'),
+    'apiVersion: apps/v1\nkind: Deployment\n',
+  );
+  await writeFile(path.join(deployDir, 'README.md'), 'not collected\n');
 
   try {
     await fn(root);
@@ -223,6 +239,18 @@ dependencies {
     expect(widgets?.artifacts.length).toBe(2);
   });
 
+  it('maps version-like third-party variant labels to core', () => {
+    const raw = [
+      {
+        coordinate: 'com.vendor:jmix-widgets-starter:1.5.0',
+        provenance: { file: 'build.gradle', line: 3, confidence: 'explicit' as const },
+      },
+    ];
+    const addOns = groupDependenciesIntoAddOns(raw);
+    expect(addOns).toHaveLength(1);
+    expect(addOns[0]?.artifacts[0]?.variant).toBe('core');
+  });
+
   it('discovers repositories, fragments, beans, endpoints, and project structure files', async () => {
     await withSyntheticProject(async (root) => {
       const result = await scanProject(root);
@@ -262,6 +290,26 @@ dependencies {
       ).toBe(true);
       expect(result.styleFiles.some((f) => f.group === 'synth-theme')).toBe(true);
       expect(result.deploymentFiles.some((f) => f.path.endsWith('Dockerfile'))).toBe(true);
+      expect(
+        result.deploymentFiles.some((f) => f.path.replace(/\\/g, '/').endsWith('app.service')),
+      ).toBe(true);
+      expect(
+        result.deploymentFiles.some((f) => f.path.replace(/\\/g, '/').endsWith('deploy/app.service')),
+      ).toBe(true);
+      expect(
+        result.deploymentFiles.some((f) => f.path.replace(/\\/g, '/').endsWith('k8s/deployment.yaml')),
+      ).toBe(true);
+      expect(
+        result.deploymentFiles.some((f) => f.path.includes('README.md')),
+      ).toBe(false);
+
+      expect(
+        result.gaps.some(
+          (g) =>
+            g.kind === 'parse-error' &&
+            g.path?.includes('order-summary-fragment.xml'),
+        ),
+      ).toBe(false);
 
       const stores = result.dataStores.map((s) => s.name).sort();
       expect(stores).toEqual(['archive', 'main']);

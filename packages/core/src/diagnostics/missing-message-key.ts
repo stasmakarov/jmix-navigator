@@ -18,7 +18,7 @@ export interface MessageDiagnosticContext {
   modules: GradleModuleInfo[];
   messageEntries: MessageEntryFact[];
   projectProperties?: ProjectPropertiesFact;
-  viewParseByPath: Map<string, ParsedViewDescriptor | 'parse-error'>;
+  viewParseByPath: Map<string, ParsedViewDescriptor | 'parse-error' | 'fragment'>;
   menuItems: MenuItemFact[];
 }
 
@@ -43,7 +43,7 @@ export function runMissingMessageKeyDiagnostics(
   for (const mod of ctx.modules) {
     for (const xmlPath of mod.discoveredFiles.viewXmlFiles) {
       const parsed = ctx.viewParseByPath.get(xmlPath);
-      if (!parsed || parsed === 'parse-error') {
+      if (!parsed || parsed === 'parse-error' || parsed === 'fragment') {
         continue;
       }
       const defaultPackage = packageFromJavaResourcePath(xmlPath);
