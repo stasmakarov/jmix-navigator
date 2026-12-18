@@ -20,7 +20,7 @@ import {
 const VIEW_DIAGNOSTIC_RULES = new Set(['missing-message-key', 'column-not-in-liquibase']);
 
 function viewPolicyGrantKind(
-  policy: { wildcardViews?: boolean; viewIds: string[]; declarationSite?: 'type' | 'method' },
+  policy: { wildcardViews?: boolean; viewIds: string[] },
   viewId: string,
 ): ViewPolicyGrantKind | undefined {
   if (policy.wildcardViews) {
@@ -29,7 +29,7 @@ function viewPolicyGrantKind(
   if (!policy.viewIds.includes(viewId)) {
     return undefined;
   }
-  return policy.declarationSite === 'method' ? 'explicit' : 'inherited';
+  return 'explicit';
 }
 
 function buildRoles(result: ProjectScanResult, viewId: string): ViewContextRoleRow[] {

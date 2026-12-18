@@ -317,6 +317,7 @@ export function filterViewContextForExport(
       ? { ...model.header.controllerProvenance, file: '[excluded]' }
       : model.header.controllerProvenance,
     descriptorFile: descriptorIgnored ? '[excluded]' : model.header.descriptorFile,
+    descriptorPath: descriptorIgnored ? '[excluded]' : model.header.descriptorPath,
     descriptorProvenance:
       descriptorProvIgnored && model.header.descriptorProvenance
         ? { ...model.header.descriptorProvenance, file: '[excluded]' }

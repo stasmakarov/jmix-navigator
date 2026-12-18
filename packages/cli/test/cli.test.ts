@@ -432,6 +432,58 @@ describe('runCli', () => {
     });
   });
 
+  it('context view redacts descriptorPath when descriptor XML is in .cursorignore', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jmix-ctx-view-xml-'));
+    try {
+      fs.cpSync(E2E_ROOT, tmp, { recursive: true });
+      fs.writeFileSync(path.join(tmp, '.cursorignore'), '**/ticket-list-view.xml\n');
+
+      const { io: ioMd, stdout: mdOut } = captureIo(tmp);
+      const mdCode = await runCli(['--root', tmp, 'context', 'view', 'Ticket.list'], ioMd);
+      expect(mdCode).toBe(0);
+      expect(mdOut()).toContain('**Descriptor path:** `[excluded]`');
+      expect(mdOut()).not.toMatch(/Descriptor path:.*ticket-list-view\.xml/);
+
+      const { io, stdout } = captureIo(tmp);
+      const code = await runCli(
+        ['--root', tmp, '--json', 'context', 'view', viewNodeId('Ticket.list')],
+        io,
+      );
+      expect(code).toBe(0);
+      const envelope = JSON.parse(stdout()) as {
+        ok: boolean;
+        data: {
+          header: {
+            descriptorPath?: string;
+            descriptorFile?: string;
+            descriptorProvenance?: { file: string };
+          };
+        };
+      };
+      expect(envelope.ok).toBe(true);
+      expect(envelope.data.header.descriptorPath).toBe('[excluded]');
+      expect(envelope.data.header.descriptorFile).toBe('[excluded]');
+      expect(envelope.data.header.descriptorProvenance?.file).toBe('[excluded]');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('context view TicketReaderRole lists Ticket.list as an explicit grant', async () => {
+    const { io, stdout } = captureIo(E2E_ROOT);
+    const code = await runCli(['--root', E2E_ROOT, '--json', 'context', 'view', 'Ticket.list'], io);
+    expect(code).toBe(0);
+    const envelope = JSON.parse(stdout()) as {
+      data: {
+        roles: Array<{ code: string; policies: Array<{ grantKind: string; viewIds: string[] }> }>;
+      };
+    };
+    const reader = envelope.data.roles.find((r) => r.code === 'ticket-reader');
+    expect(reader).toBeDefined();
+    const listPolicy = reader!.policies.find((p) => p.viewIds.includes('Ticket.list'));
+    expect(listPolicy?.grantKind).toBe('explicit');
+  });
+
   it('context view exits 1 when target is not found', async () => {
     const { io, stderr } = captureIo(E2E_ROOT);
     const code = await runCli(['--root', E2E_ROOT, 'context', 'view', 'zzz-no-such-view'], io);

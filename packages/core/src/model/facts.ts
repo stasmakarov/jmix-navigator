@@ -300,8 +300,6 @@ export interface RoleViewPolicyFact {
   viewIds: string[];
   resolvedViewIds: string[];
   wildcardViews?: boolean;
-  /** Type-level vs method-level declaration (for inherited vs explicit grants). */
-  declarationSite?: 'type' | 'method';
   provenance: Provenance;
 }
 

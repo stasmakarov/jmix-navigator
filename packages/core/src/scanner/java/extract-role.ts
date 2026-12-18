@@ -125,7 +125,7 @@ function extractRoleFromClassDeclaration(
   out.roles.push(role);
 
   const counters: PolicyCounters = {};
-  extractPoliciesFromAnnotations(typeAnnotations, role, source, out, counters, 'type');
+  extractPoliciesFromAnnotations(typeAnnotations, role, source, out, counters);
 
   const body = firstChild<CstNode>(normal, 'classBody');
   if (body) {
@@ -136,7 +136,7 @@ function extractRoleFromClassDeclaration(
       }
       const methodMods = (method.children.methodModifier ?? []) as CstNode[];
       const methodAnns = collectAnnotations(methodMods, source);
-      extractPoliciesFromAnnotations(methodAnns, role, source, out, counters, 'method');
+      extractPoliciesFromAnnotations(methodAnns, role, source, out, counters);
     }
   }
   return out;
@@ -177,7 +177,7 @@ function extractRoleFromInterfaceDeclaration(
   out.roles.push(role);
 
   const counters: PolicyCounters = {};
-  extractPoliciesFromAnnotations(typeAnnotations, role, source, out, counters, 'type');
+  extractPoliciesFromAnnotations(typeAnnotations, role, source, out, counters);
 
   const body = firstChild<CstNode>(normal, 'interfaceBody');
   if (body) {
@@ -191,7 +191,7 @@ function extractRoleFromInterfaceDeclaration(
       const header = firstChild<CstNode>(ifaceMethod, 'methodHeader');
       const methodName =
         childTokens(firstChild<CstNode>(header, 'methodDeclarator'), 'Identifier')[0]?.image;
-      extractPoliciesFromAnnotations(methodAnns, role, source, out, counters, 'method', methodName);
+      extractPoliciesFromAnnotations(methodAnns, role, source, out, counters, methodName);
     }
   }
   return out;
@@ -240,7 +240,6 @@ function extractPoliciesFromAnnotations(
   source: string,
   out: ExtractedRoleFacts,
   counters: PolicyCounters,
-  declarationSite: 'type' | 'method',
   predicateMethod?: string,
 ): void {
   for (const ann of annotationsBySimpleName(annotations, 'EntityPolicy')) {
@@ -291,7 +290,6 @@ function extractPoliciesFromAnnotations(
       viewIds,
       resolvedViewIds: [],
       wildcardViews: hasWildcardInList(viewIds),
-      declarationSite,
       provenance,
     });
   }
