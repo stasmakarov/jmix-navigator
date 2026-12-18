@@ -3,9 +3,14 @@ import path from 'node:path';
 import type { GradleModuleInfo } from '../model/index.js';
 import type {
   AttributeFact,
+  BeanFact,
+  DataRepositoryFact,
+  EndpointFact,
   EntityFact,
   EnumFact,
   EnumValueFact,
+  FragmentFact,
+  ProjectFileFact,
   RelationFact,
   RoleEntityAttributePolicyFact,
   RoleEntityPolicyFact,
@@ -36,6 +41,11 @@ export interface JavaScanAccum {
   roleSpecificPolicies: RoleSpecificPolicyFact[];
   roleJpqlPolicies: RoleJpqlRowLevelPolicyFact[];
   rolePredicatePolicies: RolePredicateRowLevelPolicyFact[];
+  dataRepositories: DataRepositoryFact[];
+  fragments: FragmentFact[];
+  beans: BeanFact[];
+  endpoints: EndpointFact[];
+  configurationFiles: ProjectFileFact[];
   gaps: ScanGap[];
 }
 
@@ -58,8 +68,24 @@ export async function scanJavaSources(
     roleSpecificPolicies: [],
     roleJpqlPolicies: [],
     rolePredicatePolicies: [],
+    dataRepositories: [],
+    fragments: [],
+    beans: [],
+    endpoints: [],
+    configurationFiles: [],
     gaps: [],
   };
+
+  const discoveredViewXml = new Set<string>();
+  const discoveredXml = new Set<string>();
+  for (const mod of modules) {
+    for (const p of mod.discoveredFiles.viewXmlFiles) {
+      discoveredViewXml.add(p);
+    }
+    for (const p of mod.discoveredFiles.xmlResources) {
+      discoveredXml.add(p);
+    }
+  }
 
   for (const mod of modules) {
     for (const javaRel of mod.discoveredFiles.javaFiles) {
@@ -74,7 +100,14 @@ export async function scanJavaSources(
         continue;
       }
 
-      const facts = extractJavaFileFacts(text, javaRel, mod.id);
+      const facts = extractJavaFileFacts(
+        text,
+        javaRel,
+        mod.id,
+        mod.directory,
+        discoveredViewXml,
+        discoveredXml,
+      );
       accum.gaps.push(...facts.gaps);
       accum.entities.push(...facts.entities);
       accum.attributes.push(...facts.attributes);
@@ -90,11 +123,20 @@ export async function scanJavaSources(
       accum.roleSpecificPolicies.push(...facts.roleSpecificPolicies);
       accum.roleJpqlPolicies.push(...facts.roleJpqlPolicies);
       accum.rolePredicatePolicies.push(...facts.rolePredicatePolicies);
+      accum.dataRepositories.push(...facts.dataRepositories);
+      accum.fragments.push(...facts.fragments);
+      accum.beans.push(...facts.beans);
+      accum.endpoints.push(...facts.endpoints);
+      accum.configurationFiles.push(...facts.configurationFiles);
     }
   }
 
   const sortById = <T extends { id: string }>(arr: T[]) =>
     arr.sort((a, b) => a.id.localeCompare(b.id));
+  sortById(accum.dataRepositories);
+  sortById(accum.fragments);
+  sortById(accum.beans);
+  sortById(accum.endpoints);
   sortById(accum.roles);
   sortById(accum.roleEntityPolicies);
   sortById(accum.roleEntityAttributePolicies);

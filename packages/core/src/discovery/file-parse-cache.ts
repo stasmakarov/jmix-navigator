@@ -32,6 +32,9 @@ export function parseFileContent(
   repoRelPath: string,
   moduleId: string,
   text: string | null,
+  moduleDirectory = '.',
+  discoveredViewXml: ReadonlySet<string> = new Set(),
+  discoveredXmlResources: ReadonlySet<string> = new Set(),
 ): FileParseEntry {
   const posix = repoRelPath.replace(/\\/g, '/').toLowerCase();
 
@@ -53,7 +56,14 @@ export function parseFileContent(
       kind: 'java',
       path: repoRelPath,
       moduleId,
-      facts: extractJavaFileFacts(text, repoRelPath, moduleId),
+      facts: extractJavaFileFacts(
+        text,
+        repoRelPath,
+        moduleId,
+        moduleDirectory,
+        discoveredViewXml,
+        discoveredXmlResources,
+      ),
     };
   }
 
@@ -166,6 +176,11 @@ export function aggregateScansFromCache(
     roleSpecificPolicies: [],
     roleJpqlPolicies: [],
     rolePredicatePolicies: [],
+    dataRepositories: [],
+    fragments: [],
+    beans: [],
+    endpoints: [],
+    configurationFiles: [],
     gaps: [],
   };
   const liquibaseScan: LiquibaseScanAccum = {
@@ -215,6 +230,11 @@ export function aggregateScansFromCache(
         javaScan.roleSpecificPolicies.push(...f.roleSpecificPolicies);
         javaScan.roleJpqlPolicies.push(...f.roleJpqlPolicies);
         javaScan.rolePredicatePolicies.push(...f.rolePredicatePolicies);
+        javaScan.dataRepositories.push(...f.dataRepositories);
+        javaScan.fragments.push(...f.fragments);
+        javaScan.beans.push(...f.beans);
+        javaScan.endpoints.push(...f.endpoints);
+        javaScan.configurationFiles.push(...f.configurationFiles);
         break;
       }
       case 'view':
@@ -291,6 +311,10 @@ export function aggregateScansFromCache(
 
   const sortById = <T extends { id: string }>(arr: T[]) =>
     arr.sort((a, b) => a.id.localeCompare(b.id));
+  sortById(javaScan.dataRepositories);
+  sortById(javaScan.fragments);
+  sortById(javaScan.beans);
+  sortById(javaScan.endpoints);
   sortById(javaScan.roles);
   sortById(javaScan.roleEntityPolicies);
   sortById(javaScan.roleEntityAttributePolicies);

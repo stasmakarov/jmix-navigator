@@ -13,6 +13,21 @@ import type { MenuScanAccum } from '../scanner/scan-menu.js';
 import type { MessageScanAccum } from '../scanner/scan-messages.js';
 import type { ViewScanAccum } from '../scanner/scan-views.js';
 import { extractProjectProperties } from './extract-project-properties.js';
+import {
+  collectBuildScripts,
+  collectConfigurationFiles,
+  collectDataStores,
+  collectDeploymentFiles,
+  collectStyleFiles,
+  mergeConfigurationFiles,
+} from './scan-project-structure.js';
+import {
+  attachBeanEntityRefs,
+  buildJavaSourcesByFqn,
+  resolveDataRepositoryEntities,
+} from '../scanner/java/extract-infrastructure.js';
+import { linkFragmentsFromDescriptors } from '../scanner/view/link-fragments.js';
+import { readTextFileOrNull } from './read-text.js';
 import type { JmixProjectInfo } from '../model/project.js';
 import type { ViewParseEntry } from './file-parse-cache.js';
 
@@ -78,6 +93,40 @@ export async function assembleProject(input: AssembleProjectInput): Promise<Proj
       )
     : undefined;
 
+  const dataRepositories = resolveDataRepositoryEntities(
+    input.javaScan.dataRepositories,
+    entities,
+  );
+
+  const fragments = linkFragmentsFromDescriptors(input.javaScan.fragments, input.modules);
+
+  const javaSources = await buildJavaSourcesByFqnAsync(root, input.modules);
+
+  const beans = dedupeBeans(attachBeanEntityRefs(input.javaScan.beans, entities, javaSources));
+
+  const endpoints = [...input.javaScan.endpoints].sort((a, b) => a.id.localeCompare(b.id));
+
+  const liquibaseChangelogs = input.liquibaseScan.liquibaseChangelogs;
+  const buildScripts = input.jmix.isJmixProject
+    ? await collectBuildScripts(root, input.modules, input.buildFiles)
+    : [];
+  const configurationFilesFromDisk = input.jmix.isJmixProject
+    ? await collectConfigurationFiles(root, input.modules)
+    : [];
+  const configurationFiles = mergeConfigurationFiles(
+    configurationFilesFromDisk,
+    input.javaScan.configurationFiles,
+  );
+  const styleFiles = input.jmix.isJmixProject
+    ? await collectStyleFiles(root, input.modules)
+    : [];
+  const deploymentFiles = input.jmix.isJmixProject
+    ? await collectDeploymentFiles(root, input.modules)
+    : [];
+  const dataStores = input.jmix.isJmixProject
+    ? await collectDataStores(root, input.modules, liquibaseChangelogs)
+    : [];
+
   const scan: ProjectScanResult = {
     schemaVersion: SCHEMA_VERSION,
     workspaceRoot: root,
@@ -106,6 +155,15 @@ export async function assembleProject(input: AssembleProjectInput): Promise<Proj
     messageEntries: input.messageScan.messageEntries,
     menus: input.menuScan.menus,
     menuItems,
+    dataRepositories,
+    fragments,
+    beans,
+    endpoints,
+    dataStores,
+    buildScripts,
+    configurationFiles,
+    styleFiles,
+    deploymentFiles,
     gaps: [
       ...input.gradleGaps,
       ...input.javaScan.gaps,
@@ -128,4 +186,44 @@ export async function assembleProject(input: AssembleProjectInput): Promise<Proj
 
   scan.diagnostics = runDiagnostics({ scan, viewParseByPath: input.viewParseByPath });
   return scan;
+}
+
+async function buildJavaSourcesByFqnAsync(
+  workspaceRoot: string,
+  modules: AssembleProjectInput['modules'],
+): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  for (const mod of modules) {
+    for (const rel of mod.discoveredFiles.javaFiles) {
+      const text = await readTextFileOrNull(path.join(workspaceRoot, rel));
+      if (!text) {
+        continue;
+      }
+      for (const [fqn, src] of buildJavaSourcesByFqn(
+        [{ discoveredFiles: { javaFiles: [rel] } }],
+        () => text,
+      )) {
+        map.set(fqn, src);
+      }
+    }
+  }
+  return map;
+}
+
+function dedupeBeans(beans: Awaited<ReturnType<typeof attachBeanEntityRefs>>) {
+  const byId = new Map<string, (typeof beans)[0]>();
+  for (const bean of beans) {
+    const existing = byId.get(bean.id);
+    if (!existing) {
+      byId.set(bean.id, bean);
+      continue;
+    }
+    const refs = new Set([...existing.referencedEntityIds, ...bean.referencedEntityIds]);
+    byId.set(bean.id, {
+      ...existing,
+      referencedEntityIds: [...refs].sort(),
+      entityRefConfidence: refs.size > 0 ? 'heuristic' : existing.entityRefConfidence,
+    });
+  }
+  return [...byId.values()].sort((a, b) => a.id.localeCompare(b.id));
 }

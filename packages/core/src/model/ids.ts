@@ -57,6 +57,34 @@ export function menuItemNodeId(menuConfigId: string, itemId: string): string {
 }
 
 /** Gradle project path `:app` → short module name `app`; `:` → `root`. */
+export function dataRepositoryNodeId(fqn: string): string {
+  return `data-repository:${fqn}`;
+}
+
+export function fragmentNodeId(fqn: string): string {
+  return `fragment:${fqn}`;
+}
+
+export function beanNodeId(fqn: string): string {
+  return `bean:${fqn}`;
+}
+
+export function endpointNodeId(fqn: string): string {
+  return `endpoint:${fqn}`;
+}
+
+export function dataStoreNodeId(name: string): string {
+  return `data-store:${name}`;
+}
+
+export function addOnNodeId(key: string): string {
+  return `addon:${key}`;
+}
+
+export function projectFileNodeId(path: string): string {
+  return `project-file:${path}`;
+}
+
 export function gradleProjectPathToModuleName(projectPath: string): string {
   const trimmed = projectPath.trim();
   if (trimmed === ':' || trimmed === '') {

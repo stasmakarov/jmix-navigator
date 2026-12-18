@@ -24,6 +24,103 @@ export interface JmixDependencyFact {
   provenance?: Provenance;
 }
 
+export interface AddOnArtifactFact {
+  coordinate: string;
+  variant: string;
+  configuration?: string;
+  provenance: Provenance;
+}
+
+export type AddOnKind = 'framework' | 'addon' | 'third-party';
+
+export interface AddOnFact {
+  id: string;
+  key: string;
+  displayName: string;
+  kind: AddOnKind;
+  artifacts: AddOnArtifactFact[];
+  provenance: Provenance;
+}
+
+export interface ProjectFileFact {
+  id: string;
+  path: string;
+  moduleId: string;
+  /** Theme folder name for style files. */
+  group?: string;
+  provenance: Provenance;
+}
+
+export interface DataStoreFact {
+  id: string;
+  name: string;
+  displayName: string;
+  liquibaseChangelogId?: string;
+  moduleId?: string;
+  provenance: Provenance;
+}
+
+export interface DataRepositoryFact {
+  id: string;
+  name: string;
+  fqn: string;
+  packageName: string;
+  entityClassName: string;
+  entityId?: string;
+  idType: string;
+  moduleId: string;
+  provenance: Provenance;
+}
+
+export interface FragmentFact {
+  id: string;
+  name: string;
+  fqn: string;
+  descriptorPath?: string;
+  controllerPath: string;
+  moduleId: string;
+  provenance: Provenance;
+}
+
+export type BeanStereotype =
+  | 'service'
+  | 'component'
+  | 'repository'
+  | 'configuration'
+  | 'application'
+  | 'controller'
+  | 'rest-controller';
+
+export interface BeanFact {
+  id: string;
+  name: string;
+  fqn: string;
+  packageName: string;
+  stereotype: BeanStereotype;
+  beanName?: string;
+  referencedEntityIds: string[];
+  entityRefConfidence?: 'heuristic';
+  moduleId: string;
+  provenance: Provenance;
+}
+
+export interface EndpointRouteFact {
+  httpMethod?: string;
+  path: string;
+  methodName: string;
+  provenance: Provenance;
+}
+
+export interface EndpointFact {
+  id: string;
+  name: string;
+  fqn: string;
+  moduleId: string;
+  basePath?: string;
+  routes: EndpointRouteFact[];
+  provenance: Provenance;
+}
+
 /** Read-only Gradle / config properties discovered during scan. */
 export interface ProjectPropertiesFact {
   projectName: ProjectPropertyValue;
@@ -31,6 +128,7 @@ export interface ProjectPropertiesFact {
   locales: ProjectPropertyValue[];
   repositories: ProjectRepositoryFact[];
   jmixDependencies: JmixDependencyFact[];
+  addOns: AddOnFact[];
   /**
    * Dominant `prefix_` stripped from entity/view tree labels (full IDs unchanged elsewhere).
    */

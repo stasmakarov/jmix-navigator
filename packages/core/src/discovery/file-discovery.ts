@@ -46,7 +46,15 @@ async function classifyXmlFile(
     if (
       !isView.value &&
       !isMenu.value &&
-      /jmix\.io\/schema\/flowui\/(?:view|main-view)/.test(sample)
+      /jmix\.io\/schema\/flowui\/(?:view|main-view|fragment)/.test(sample)
+    ) {
+      isView.value = true;
+    }
+    if (
+      !isView.value &&
+      !isMenu.value &&
+      /<fragment[\s>]/i.test(sample) &&
+      !/<databaseChangeLog[\s>]/i.test(sample)
     ) {
       isView.value = true;
     }
