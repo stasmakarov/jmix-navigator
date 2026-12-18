@@ -8,24 +8,12 @@ import path from 'node:path';
  * execute `.js` entrypoints, so we fall back to `node` on PATH.
  */
 export function resolveMcpNodeCommand(execPath: string = process.execPath): string {
-  const base = path.basename(execPath).toLowerCase();
+  // Accept both separators so Windows paths are recognized on any host.
+  const base = path.win32.basename(path.posix.basename(execPath)).toLowerCase();
   if (base === 'node' || base === 'node.exe' || base === 'nodejs' || base === 'nodejs.exe') {
     return execPath;
   }
-  const electronLike =
-    base.includes('electron') ||
-    base === 'code' ||
-    base === 'code.exe' ||
-    base === 'cursor' ||
-    base === 'cursor.exe' ||
-    base.includes('code helper') ||
-    base.includes('cursor helper');
-  if (electronLike) {
-    return 'node';
-  }
-  // Extension host on some builds may expose a nonstandard name that is still Node.
-  if (typeof process.versions.node === 'string' && !process.versions.electron) {
-    return execPath;
-  }
+  // Anything else (Electron `Code`/`Cursor` binaries, other runtimes) cannot be
+  // relied on to execute a .js entrypoint: use `node` from PATH.
   return 'node';
 }

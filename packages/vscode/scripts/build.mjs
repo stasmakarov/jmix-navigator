@@ -43,9 +43,8 @@ await esbuild.build({
   sourcemap: true,
   minify: production,
   target: 'node20',
-  banner: {
-    js: '#!/usr/bin/env node',
-  },
+  // No shebang banner: packages/mcp-server/src/cli.ts already starts with one,
+  // and a second `#!` line is a SyntaxError for Node.
   alias: {
     '@jmix-navigator/core': coreDist,
   },

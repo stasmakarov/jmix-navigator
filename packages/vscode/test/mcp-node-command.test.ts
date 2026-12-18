@@ -14,4 +14,9 @@ describe('resolveMcpNodeCommand', () => {
     expect(resolveMcpNodeCommand('/Applications/Cursor.app/Contents/MacOS/Cursor')).toBe('node');
     expect(resolveMcpNodeCommand('/usr/share/code/code')).toBe('node');
   });
+
+  it('falls back to node for any non-Node executable', () => {
+    expect(resolveMcpNodeCommand('/opt/bun/bin/bun')).toBe('node');
+    expect(resolveMcpNodeCommand('/usr/share/cursor/cursor')).toBe('node');
+  });
 });

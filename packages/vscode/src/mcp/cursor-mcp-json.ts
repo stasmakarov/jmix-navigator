@@ -64,7 +64,16 @@ export function mergeJmixNavigatorIntoMcpJson(
     args: entry.args,
   };
 
-  const servers = { ...(parsed.value.mcpServers ?? {}) };
+  const existingServers: unknown = parsed.value.mcpServers;
+  if (
+    existingServers !== undefined &&
+    (existingServers === null ||
+      typeof existingServers !== 'object' ||
+      Array.isArray(existingServers))
+  ) {
+    return { ok: false, error: '"mcpServers" must be a JSON object' };
+  }
+  const servers = { ...((existingServers ?? {}) as Record<string, CursorMcpServerEntry>) };
   const prev = servers[JMIX_MCP_SERVER_KEY];
   const changed = !entriesEqual(prev, nextEntry);
   servers[JMIX_MCP_SERVER_KEY] = nextEntry;

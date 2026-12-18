@@ -100,4 +100,12 @@ describe('mergeJmixNavigatorIntoMcpJson', () => {
     const r = mergeJmixNavigatorIntoMcpJson('{', entry);
     expect(r.ok).toBe(false);
   });
+
+  it.each(['[1]', '"str"', '5', 'null'])(
+    'rejects non-object mcpServers (%s) without rewriting it',
+    (servers) => {
+      const r = mergeJmixNavigatorIntoMcpJson(`{"mcpServers": ${servers}}`, entry);
+      expect(r.ok).toBe(false);
+    },
+  );
 });

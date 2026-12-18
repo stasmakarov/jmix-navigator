@@ -48,4 +48,15 @@ describe('MCP feature detection', () => {
     expect(hasVsCodeMcpDefinitionProviderApi()).toBe(false);
     expect(shouldUseVsCodeMcpDefinitionProvider()).toBe(false);
   });
+
+  it('does not crash when vscode.lm is missing (VS Code < 1.90)', async () => {
+    vi.doMock('vscode', () => ({
+      lm: undefined,
+      cursor: undefined,
+    }));
+    const { hasVsCodeMcpDefinitionProviderApi, shouldUseVsCodeMcpDefinitionProvider } =
+      await import('../src/mcp/feature-detection.js');
+    expect(hasVsCodeMcpDefinitionProviderApi()).toBe(false);
+    expect(shouldUseVsCodeMcpDefinitionProvider()).toBe(false);
+  });
 });

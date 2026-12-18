@@ -31,6 +31,7 @@ export class McpAutoRegistration implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
   private cursorRegisteredNames: string[] = [];
   private refreshInFlight: Promise<void> | undefined;
+  private disposed = false;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -73,6 +74,7 @@ export class McpAutoRegistration implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.disposed = true;
     this.unregisterCursorServers();
     for (const d of this.disposables) {
       d.dispose();
@@ -99,6 +101,9 @@ export class McpAutoRegistration implements vscode.Disposable {
   }
 
   private async refreshCursorRegistrations(): Promise<void> {
+    if (this.disposed) {
+      return;
+    }
     this.changeEmitter.fire();
     if (!shouldUseCursorMcpExtensionApi()) {
       this.unregisterCursorServers();
@@ -115,6 +120,10 @@ export class McpAutoRegistration implements vscode.Disposable {
     }
 
     const jmixFolders = await filterJmixWorkspaceFolders(vscode.workspace.workspaceFolders);
+    if (this.disposed) {
+      // Disposed while detecting Jmix folders: do not register servers nobody will unregister.
+      return;
+    }
     const names: string[] = [];
     for (const folder of jmixFolders) {
       const name = cursorMcpServerNameForFolder(folder, jmixFolders.length);
