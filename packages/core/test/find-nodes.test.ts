@@ -35,6 +35,22 @@ describe('findNodes', () => {
     expect(result.matches.every((m) => m.resolution === 'ambiguous')).toBe(true);
   });
 
+  it('treats the same message key in different locales as resolved', async () => {
+    const scan = await scanProject(E2E_ROOT);
+    const result = findNodes(scan, {
+      query: 'com.e2e.common.entity/e2e_Ticket',
+      kind: 'message',
+      exact: true,
+    });
+    expect(result.matchCount).toBeGreaterThanOrEqual(2);
+    const locales = new Set(
+      result.matches.map((m) => scan.messageEntries.find((e) => e.id === m.nodeId)?.locale),
+    );
+    expect(locales.has('')).toBe(true);
+    expect(locales.has('ru')).toBe(true);
+    expect(result.matches.every((m) => m.resolution === 'resolved')).toBe(true);
+  });
+
   it('filters by kind and respects --exact matching', async () => {
     const scan = await scanProject(E2E_ROOT);
 

@@ -212,15 +212,8 @@ export function findNodes(scan: ProjectScanResult, options: FindNodesOptions): F
 
   candidates.sort(compareCandidates);
 
-  const shortNameCounts = new Map<string, number>();
-  for (const c of candidates) {
-    const key = `${c.kind}\0${c.shortName}`;
-    shortNameCounts.set(key, (shortNameCounts.get(key) ?? 0) + 1);
-  }
-
   const allMatches: FindNodeMatch[] = candidates.map((c) => {
-    const ambiguous =
-      (shortNameCounts.get(`${c.kind}\0${c.shortName}`) ?? 0) > 1;
+    const ambiguous = isAmbiguousCandidate(candidates, c);
     return {
       nodeId: c.nodeId,
       kind: c.kind,
@@ -240,6 +233,22 @@ export function findNodes(scan: ProjectScanResult, options: FindNodesOptions): F
     matches,
     truncated,
   };
+}
+
+function isAmbiguousCandidate(candidates: ScoredCandidate[], c: ScoredCandidate): boolean {
+  const peers = candidates.filter(
+    (x) => x.kind === c.kind && x.shortName === c.shortName,
+  );
+  if (peers.length <= 1) {
+    return false;
+  }
+
+  if (c.kind === 'message') {
+    const moduleIds = new Set(peers.map((x) => x.moduleId));
+    return moduleIds.size > 1;
+  }
+
+  return true;
 }
 
 function scoreField(field: string, query: string, exact: boolean): number | null {
