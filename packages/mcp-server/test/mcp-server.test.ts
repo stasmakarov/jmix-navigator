@@ -665,6 +665,45 @@ describe('jmix-navigator MCP server', () => {
     await client.close();
   });
 
+  it('paths_between from node to itself returns one empty-edge path when exportable', async () => {
+    const client = await connectInMemory(E2E_ROOT);
+    const ticketId = entityNodeId('com.e2e.common.entity.Ticket');
+    const result = await client.callTool({
+      name: 'paths_between',
+      arguments: { from: ticketId, to: ticketId, maxDepth: 1 },
+    });
+    expect(result.isError).toBeFalsy();
+    const data = envelopeFromTool(result).data as { paths: Array<{ edges: unknown[] }> };
+    expect(data.paths).toEqual([{ edges: [] }]);
+    const text = (result.content?.[0] as { text?: string })?.text ?? '';
+    expect(text).toContain('1 shortest path(s)');
+    await client.close();
+  });
+
+  it('paths_between from node to itself errors when node is in .cursorignore', async () => {
+    const ticketId = entityNodeId('com.e2e.common.entity.Ticket');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jmix-mcp-same-path-'));
+    try {
+      fs.cpSync(E2E_ROOT, path.join(tmp, 'proj'), { recursive: true });
+      const workspace = path.join(tmp, 'proj');
+      fs.writeFileSync(
+        path.join(workspace, '.cursorignore'),
+        '**/com/e2e/common/entity/Ticket.java\n',
+      );
+      const client = await connectInMemory(workspace);
+      const result = await client.callTool({
+        name: 'paths_between',
+        arguments: { from: ticketId, to: ticketId, maxDepth: 1 },
+      });
+      expect(result.isError).toBe(true);
+      const text = (result.content?.[0] as { text?: string })?.text ?? '';
+      expect(text).toContain('Unknown graph node');
+      await client.close();
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   it('paths_between returns shortest grant path between Ticket and ticket-reader', async () => {
     const client = await connectInMemory(E2E_ROOT);
     const scan = await scanProject(E2E_ROOT);

@@ -135,7 +135,10 @@ export function runPathsBetween(
     .map((id) => graph.nodes.get(id))
     .filter((n): n is NonNullable<typeof n> => n !== undefined);
 
-  const paths = filterGraphPathsForExport(result.paths, pathNodes, workspaceRoot);
+  const paths = filterGraphPathsForExport(result.paths, pathNodes, workspaceRoot, {
+    fromId: result.fromId,
+    toId: result.toId,
+  });
 
   const data = {
     fromId: result.fromId,

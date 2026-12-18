@@ -55,11 +55,20 @@ export function filterGraphPathsForExport(
   paths: Array<{ edges: GraphEdge[] }>,
   nodes: GraphNode[],
   workspaceRoot?: string,
+  endpoints?: { fromId: string; toId: string },
 ): Array<{ edges: GraphEdge[] }> {
   const allEdges = paths.flatMap((p) => p.edges);
   const { edges: keptEdges } = filterGraphNodesAndEdges(nodes, allEdges, workspaceRoot);
   const keptIds = new Set(keptEdges.map((e) => e.id));
+  const sameNodePath =
+    endpoints !== undefined && endpoints.fromId === endpoints.toId;
   return paths
     .map((p) => ({ edges: p.edges.filter((e) => keptIds.has(e.id)) }))
-    .filter((p) => p.edges.length > 0);
+    .filter((p, i) => {
+      const original = paths[i]!;
+      if (original.edges.length === 0) {
+        return sameNodePath;
+      }
+      return p.edges.length > 0;
+    });
 }

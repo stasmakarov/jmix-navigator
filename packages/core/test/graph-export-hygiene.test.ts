@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   filterGraphNodesAndEdges,
+  filterGraphPathsForExport,
   type GraphEdge,
   type GraphNode,
 } from '../src/graph/index.js';
@@ -47,6 +48,31 @@ describe('graph export hygiene', () => {
       },
     },
   ];
+
+  it('keeps zero-edge same-node paths but drops paths that lost all edges to filtering', () => {
+    const a: GraphNode = nodes[0]!;
+    const same = filterGraphPathsForExport(
+      [{ edges: [] }],
+      [a],
+      undefined,
+      { fromId: 'entity:a', toId: 'entity:a' },
+    );
+    expect(same).toEqual([{ edges: [] }]);
+
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'graph-hygiene-paths-'));
+    try {
+      fs.writeFileSync(path.join(tmp, '.cursorignore'), 'secret/**\n');
+      const lost = filterGraphPathsForExport(
+        [{ edges }],
+        nodes,
+        tmp,
+        { fromId: 'entity:a', toId: 'entity:b' },
+      );
+      expect(lost).toEqual([]);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 
   it('drops ignored nodes and edges without both endpoints', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'graph-hygiene-'));
