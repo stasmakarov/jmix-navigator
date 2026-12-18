@@ -37,7 +37,19 @@ function sortKeysDeep(value: unknown): unknown {
     return value;
   }
   if (Array.isArray(value)) {
-    return value.map((item) => sortKeysDeep(item));
+    const mapped = value.map((item) => sortKeysDeep(item));
+    if (
+      mapped.every(
+        (item) =>
+          item === null ||
+          typeof item === 'string' ||
+          typeof item === 'number' ||
+          typeof item === 'boolean',
+      )
+    ) {
+      return [...mapped].sort((a, b) => String(a).localeCompare(String(b)));
+    }
+    return mapped;
   }
   const out: Record<string, unknown> = {};
   for (const key of Object.keys(value as Record<string, unknown>).sort()) {
@@ -91,7 +103,12 @@ export function decodeListCursor(
   if (parsed.v !== 2) {
     return { ok: false, reason: 'Invalid cursor payload' };
   }
-  if (typeof parsed.offset !== 'number' || parsed.offset < 0 || !Number.isFinite(parsed.offset)) {
+  if (
+    typeof parsed.offset !== 'number' ||
+    parsed.offset < 0 ||
+    !Number.isFinite(parsed.offset) ||
+    !Number.isInteger(parsed.offset)
+  ) {
     return { ok: false, reason: 'Invalid cursor payload' };
   }
   if (typeof parsed.modelRevision !== 'string' || parsed.modelRevision.length < 1) {

@@ -6,6 +6,8 @@ import {
 import type { ProvenanceConfidence, ProjectScanResult } from '../model/index.js';
 import { toProvenanceRef } from '../context/provenance-ref.js';
 import type { ProvenanceRef } from '../context/entity-card-types.js';
+import { graphProvenanceFromProvenance } from '../graph/provenance.js';
+import type { GraphProvenance } from '../graph/types.js';
 
 export interface ViewsForEntityRow {
   viewNodeId: string;
@@ -21,6 +23,7 @@ export interface ViewsForEntityRow {
   lookup: boolean;
   evidence: string[];
   provenance: ProvenanceConfidence;
+  linkProvenance: GraphProvenance;
 }
 
 export interface ListViewsForEntityResult {
@@ -53,6 +56,10 @@ export function listViewsForEntity(
       view,
       entityId,
     );
+    const primaryDc = (indexes.containersByViewId.get(view.viewId) ?? []).find(
+      (dc) => dc.entityId === entityId,
+    );
+    const linkProvSource = primaryDc?.provenance ?? view.provenance;
     return {
       viewNodeId: view.id,
       viewId: view.viewId,
@@ -69,6 +76,11 @@ export function listViewsForEntity(
       lookup,
       evidence,
       provenance,
+      linkProvenance: graphProvenanceFromProvenance(
+        linkProvSource,
+        'linking/entity-view-relation',
+        'resolved',
+      ),
     };
   });
 

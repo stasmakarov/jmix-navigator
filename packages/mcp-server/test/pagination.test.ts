@@ -62,6 +62,25 @@ describe('pagination cursor', () => {
     expect(hashListScope({ a: 1, b: 2 })).toBe(hashListScope({ b: 2, a: 1 }));
   });
 
+  it('stable filter hash ignores array element order for primitives', () => {
+    expect(hashListScope({ locales: ['ru', 'en'] })).toBe(hashListScope({ locales: ['en', 'ru'] }));
+  });
+
+  it('rejects non-integer cursor offset', () => {
+    const payload = Buffer.from(
+      JSON.stringify({
+        v: 2,
+        modelRevision: REV,
+        offset: 1.5,
+        tool: SCOPE.tool,
+        scopeHash: hashListScope(SCOPE.filters),
+      }),
+      'utf8',
+    ).toString('base64url');
+    const result = decodeListCursor(payload, REV, SCOPE);
+    expect(result.ok).toBe(false);
+  });
+
   it('paginateArray returns cursor errors without throwing', () => {
     const page = paginateArray([1, 2, 3], REV, SCOPE, { cursor: 'bnVsbA' });
     expect(page.cursorError).toBe('Invalid cursor payload');

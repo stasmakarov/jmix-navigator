@@ -63,6 +63,8 @@ describe('jmix-navigator MCP server', () => {
       'get_view_context',
       'list_missing_translations',
       'list_unresolved',
+      'neighbors',
+      'paths_between',
       'roles_for_entity',
       'roles_for_view',
       'views_for_entity',
@@ -228,7 +230,7 @@ describe('jmix-navigator MCP server', () => {
     const client = new Client({ name: 'spawn-test', version: '1.0.0' });
     await client.connect(transport);
     const tools = await client.listTools();
-    expect(tools.tools.length).toBe(9);
+    expect(tools.tools.length).toBe(11);
     await client.close();
   });
 
@@ -523,6 +525,57 @@ describe('jmix-navigator MCP server', () => {
     const emptyRu = data.items.find((r) => r.key === 'app.title' && r.locale === 'ru');
     expect(emptyRu?.status).toBe('empty');
     expect(containsWorkspaceRoot(JSON.stringify(result), PROPS_MINI_ROOT)).toBe(false);
+    await client.close();
+  });
+
+  it('neighbors returns provenance-bearing nodes and edges', async () => {
+    const client = await connectInMemory(E2E_ROOT);
+    const ticketId = entityNodeId('com.e2e.common.entity.Ticket');
+    const result = await client.callTool({
+      name: 'neighbors',
+      arguments: { target: ticketId, depth: 1 },
+    });
+    expect(result.isError).toBeFalsy();
+    const data = envelopeFromTool(result).data as {
+      nodes: Array<{ provenance: { extractor: string } }>;
+      edges: Array<{ provenance: { extractor: string } }>;
+    };
+    expect(data.nodes.length).toBeGreaterThan(1);
+    expect(data.nodes.every((n) => n.provenance.extractor)).toBe(true);
+    expect(data.edges.length).toBeGreaterThan(0);
+    expect(containsWorkspaceRoot(JSON.stringify(result), E2E_ROOT)).toBe(false);
+    await client.close();
+  });
+
+  it('paths_between returns shortest grant path between Ticket and ticket-reader', async () => {
+    const client = await connectInMemory(E2E_ROOT);
+    const scan = await scanProject(E2E_ROOT);
+    const ticketId = entityNodeId('com.e2e.common.entity.Ticket');
+    const reader = scan.roles.find((r) => r.code === 'ticket-reader');
+    expect(reader).toBeDefined();
+    const result = await client.callTool({
+      name: 'paths_between',
+      arguments: { from: ticketId, to: reader!.id, maxDepth: 2 },
+    });
+    expect(result.isError).toBeFalsy();
+    const data = envelopeFromTool(result).data as {
+      paths: Array<{ edges: Array<{ kind: string }> }>;
+    };
+    expect(data.paths.length).toBeGreaterThanOrEqual(1);
+    expect(data.paths[0]?.edges[0]?.kind).toBe('grants');
+    await client.close();
+  });
+
+  it('paths_between errors on unknown target', async () => {
+    const client = await connectInMemory(E2E_ROOT);
+    const result = await client.callTool({
+      name: 'paths_between',
+      arguments: {
+        from: entityNodeId('com.e2e.common.entity.Ticket'),
+        to: 'missing-node',
+      },
+    });
+    expect(result.isError).toBe(true);
     await client.close();
   });
 
