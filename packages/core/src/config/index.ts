@@ -9,12 +9,17 @@ export type {
   ProfileSpringBean,
   ResolveEffectiveConfigOptions,
   SpringConfigIndex,
+  SpringConfigModuleIndex,
 } from './types.js';
 export { EffectiveConfigError } from './types.js';
 export { buildSpringConfigIndex } from './build-config-index.js';
-export { resolveEffectiveConfig } from './resolve-effective-config.js';
+export {
+  resolveEffectiveConfig,
+  buildProfileMeta,
+  orderDocumentsByPrecedence,
+} from './resolve-effective-config.js';
 export { evaluateProfileExpression, beanMatchesProfiles } from './profile-expression.js';
-export { expandProfilesOrdered } from './expand-profiles.js';
+export { expandProfilesOrdered, collectProfileListValue } from './expand-profiles.js';
 export {
   DEFAULT_MASK_MODE,
   DEFAULT_SENSITIVE_PROFILES,

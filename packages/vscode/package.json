@@ -44,7 +44,11 @@
     "onCommand:jmixNavigator.previewEntityContext",
     "onCommand:jmixNavigator.showProjectProperties",
     "onCommand:jmixNavigator.toggleTreeMode",
-    "onCommand:jmixNavigator.openEntityCard"
+    "onCommand:jmixNavigator.openEntityCard",
+    "onCommand:jmixNavigator.selectProfilesForNextRun",
+    "onCommand:jmixNavigator.openConfigMatrix",
+    "onCommand:jmixNavigator.runBootRunWithProfiles",
+    "onCommand:jmixNavigator.addSpringLaunchConfiguration"
   ],
   "main": "./dist/extension.js",
   "capabilities": {
@@ -111,6 +115,22 @@
       {
         "command": "jmixNavigator.configureCursorMcp",
         "title": "Jmix Navigator: Configure MCP for Cursor"
+      },
+      {
+        "command": "jmixNavigator.selectProfilesForNextRun",
+        "title": "Jmix Navigator: Select Profiles for Next Run"
+      },
+      {
+        "command": "jmixNavigator.openConfigMatrix",
+        "title": "Jmix Navigator: Open Spring Config Matrix"
+      },
+      {
+        "command": "jmixNavigator.runBootRunWithProfiles",
+        "title": "Jmix Navigator: Run bootRun with Selected Profiles"
+      },
+      {
+        "command": "jmixNavigator.addSpringLaunchConfiguration",
+        "title": "Jmix Navigator: Add Spring Launch Configuration"
       }
     ],
     "mcpServerDefinitionProviders": [
@@ -135,6 +155,29 @@
           "type": "boolean",
           "default": true,
           "description": "Automatically register the bundled read-only Jmix Navigator MCP server for agent tooling (VS Code MCP provider and Cursor extension API when available)."
+        },
+        "jmixNavigator.launch.moduleId": {
+          "type": "string",
+          "default": "",
+          "description": "Gradle module id for the next Spring Boot run profile selection (workspace)."
+        },
+        "jmixNavigator.launch.profiles": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "description": "Ordered Spring profiles for the next run (workspace). Empty means Boot defaults; does not change spring.profiles.active on disk."
+        },
+        "jmixNavigator.maskSecrets": {
+          "type": "string",
+          "enum": ["off", "sensitiveProfiles", "all"],
+          "default": "sensitiveProfiles",
+          "description": "Mask config secret-like keys in matrix/MCP preview (DESIGN §9.6)."
+        },
+        "jmixNavigator.sensitiveProfiles": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": ["prod", "staging"],
+          "description": "Profile names (filename-based) used when maskSecrets is sensitiveProfiles."
         }
       }
     },
@@ -181,6 +224,16 @@
           "command": "jmixNavigator.showProjectProperties",
           "when": "view == jmixNavigator.projectTree && (viewItem == jmixProjectRoot || viewItem == jmixProjectProperties)",
           "group": "jmix@1"
+        },
+        {
+          "command": "jmixNavigator.openConfigMatrix",
+          "when": "view == jmixNavigator.projectTree && viewItem == jmixProfilesModule",
+          "group": "jmix@1"
+        },
+        {
+          "command": "jmixNavigator.openConfigMatrix",
+          "when": "view == jmixNavigator.projectTree && viewItem == jmixProfile",
+          "group": "jmix@1"
         }
       ],
       "commandPalette": [
@@ -193,7 +246,8 @@
   },
   "dependencies": {
     "@jmix-navigator/core": "*",
-    "@jmix-navigator/mcp-server": "*"
+    "@jmix-navigator/mcp-server": "*",
+    "jsonc-parser": "^3.3.1"
   },
   "scripts": {
     "build": "node ./scripts/build.mjs",

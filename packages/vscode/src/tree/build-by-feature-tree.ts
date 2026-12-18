@@ -1,5 +1,8 @@
 import type { ProjectScanResult, RoleFact, ViewFact } from '@jmix-navigator/core';
 
+import { buildSpringProfilesSection } from '../spring-config/build-profiles-tree.js';
+import type { BuildTreeModelOptions } from './build-tree-model.js';
+
 import { buildFeatureBindings } from './feature-linking.js';
 import { buildProjectIndexes } from './indexes.js';
 import type { TreeModel, TreeNode } from './types.js';
@@ -36,7 +39,10 @@ function viewById(result: ProjectScanResult): Map<string, ViewFact> {
   return new Map(result.views.map((v) => [v.id, v]));
 }
 
-export function buildByFeatureTree(result: ProjectScanResult): TreeModel {
+export function buildByFeatureTree(
+  result: ProjectScanResult,
+  options: BuildTreeModelOptions = {},
+): TreeModel {
   const childrenByParentId = new Map<string, TreeNode[]>();
   const roots: TreeNode[] = [];
 
@@ -57,6 +63,7 @@ export function buildByFeatureTree(result: ProjectScanResult): TreeModel {
 
   roots.push(buildProjectRootNode(result));
   buildProjectPropertiesSubtree(result, childrenByParentId);
+  buildSpringProfilesSection(options.springConfigIndex, childrenByParentId, ROOT_ID);
 
   const featuresSection = section('section:features-by-entity', 'Features (by Entity)', 'type-hierarchy');
   featuresSection.description = String(result.entities.length);

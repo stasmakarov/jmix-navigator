@@ -85,7 +85,7 @@ function isProfileSpecificDocument(doc: ParsedConfigDocument): boolean {
   return Boolean(doc.filenameProfile || doc.onProfile);
 }
 
-function buildProfileMeta(baseDocuments: ParsedConfigDocument[]): ProfileMeta {
+export function buildProfileMeta(baseDocuments: ParsedConfigDocument[]): ProfileMeta {
   const groups = new Map<string, string[]>();
   const includes: string[][] = [];
   const defaults: string[] = [];
@@ -204,7 +204,7 @@ export async function resolveEffectiveConfig(
   );
 
   let orderedProfiles: string[] = [];
-  if (options.profiles && options.profiles.length > 0) {
+  if (options.profiles !== undefined) {
     orderedProfiles = [...options.profiles];
   } else if (options.profile) {
     orderedProfiles = [options.profile];

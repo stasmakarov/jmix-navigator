@@ -82,6 +82,21 @@ describe('profile expressions', () => {
 });
 
 describe('resolveEffectiveConfig', () => {
+  it('treats explicit empty profiles as base layer only', async () => {
+    const scan = await scanProject(MINI);
+    const baseOnly = await resolveEffectiveConfig(scan, {
+      workspaceRoot: MINI,
+      profiles: [],
+    });
+    const withDev = await resolveEffectiveConfig(scan, {
+      workspaceRoot: MINI,
+      profiles: ['dev'],
+    });
+    const baseGreeting = baseOnly.properties.find((p) => p.key === 'app.greeting');
+    const devGreeting = withDev.properties.find((p) => p.key === 'app.greeting');
+    expect(baseGreeting?.display.text).not.toBe(devGreeting?.display.text);
+  });
+
   it('resolves override chains and ordered profiles', async () => {
     const scan = await scanProject(MINI);
     const result = await resolveEffectiveConfig(scan, {

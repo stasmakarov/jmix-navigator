@@ -11,7 +11,8 @@ VS Code / Cursor extension for **Jmix 3.x** projects: a project tree and fact in
 - **Entity Card** read-only webview: attributes, relations, views, roles, messages, Liquibase, and gap hints
 - **Preview / Copy entity context** with provenance references for chat and agents
 - **Automatic MCP registration** for the bundled read-only `jmix-navigator` stdio server (VS Code MCP provider and Cursor extension API when available); disable with `jmixNavigator.mcp.enabled`
-- **`.cursorignore` respect** and **secret masking** in exported context (configurable hygiene)
+- **Spring Profiles** (DESIGN §9.6): profiles tree (per module), static **config matrix** webview, **next-run profile picker** (status bar + workspace settings), optional `bootRun` / `launch.json` helpers (nothing runs automatically)
+- **`.cursorignore` respect** and **secret masking** in exported context and config preview (configurable hygiene)
 
 Gradle is not executed; facts come from static scanning of sources and resources.
 
@@ -44,6 +45,11 @@ The VSIX includes a bundled copy of `@jmix-navigator/mcp-server`. For Jmix works
 |-------------------|---------|
 | `jmixNavigator.mcp.enabled` (default `true`) | Turn automatic MCP registration off |
 | **Jmix Navigator: Configure MCP for Cursor** | Writes or merges `.cursor/mcp.json` when Cursor’s `vscode.cursor.mcp.registerServer` API is unavailable |
+| **Jmix Navigator: Select Profiles for Next Run** | Ordered multi-select; stored in `jmixNavigator.launch.*` workspace settings |
+| **Jmix Navigator: Open Spring Config Matrix** | Static preview grid (`key × base × profiles × effective`), not runtime `Environment` |
+| **Jmix Navigator: Run bootRun with Selected Profiles** | Confirms then runs Gradle in a terminal (trusted workspace) |
+| **Jmix Navigator: Add Spring Launch Configuration** | Merge-only update to `.vscode/launch.json` (Jmix-owned entries only) |
+| `jmixNavigator.maskSecrets` / `jmixNavigator.sensitiveProfiles` | Matrix masking policy (default: mask secret-like keys in `prod` / `staging` profile files) |
 
 Node is resolved as `node` on `PATH` unless the extension host’s `process.execPath` is already a Node binary (see MCP.md).
 

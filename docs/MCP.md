@@ -44,6 +44,10 @@ The child process is started with:
 
 Set **`jmixNavigator.mcp.enabled`** to `false` to disable auto-registration. Changes apply when workspace folders or that setting change.
 
+### Spring profiles in the extension (DESIGN §9.6)
+
+The same `core/config` static preview and masking policy powers the **Spring Profiles** tree, the **config matrix** webview, and the MCP tool **`get_effective_config`**. All three are labelled static previews (not the runtime `Environment`). Workspace settings `jmixNavigator.launch.moduleId` / `jmixNavigator.launch.profiles` store the ordered next-run selection; they do not change on-disk `spring.profiles.active`. See [packages/vscode/README.md](../packages/vscode/README.md).
+
 ### `.cursor/mcp.json` written by the fallback command
 
 The configure command uses `${workspaceFolder}` for the workspace path (safe to commit), but the path to the bundled `cli.js` is the **absolute** extension install location on your machine. Treat that file as machine-local or add it to `.gitignore` if your team does not share extension paths.
