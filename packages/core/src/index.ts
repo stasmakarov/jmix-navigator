@@ -5,6 +5,7 @@ export * from './model/index.js';
 export * from './discovery/index.js';
 export { runDiagnostics } from './diagnostics/run-diagnostics.js';
 export * from './queries/find-nodes.js';
+export * from './queries/index.js';
 export * from './resolver/message-index.js';
 export * from './indexes/index.js';
 export * from './linking/index.js';

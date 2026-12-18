@@ -69,7 +69,7 @@ Absolute workspace paths are never included in responses (any accidental embeddi
 - Within **1 second** after a successful scan, further tool calls reuse that cache with `stale: false`.
 - After the debounce window, the server attempts a fresh disk rescan (concurrent tool calls share one in-flight scan). On success, `stale: false`. If the rescan fails but an earlier snapshot exists, the server returns the previous snapshot with `stale: true` and logs the error on stderr. If there is no prior snapshot, tools return `isError: true`—never an empty success.
 
-## Tools (current slice)
+## Tools (read-only slice)
 
 All tools declare `readOnlyHint: true` and `openWorldHint: false`.
 
@@ -77,8 +77,14 @@ All tools declare `readOnlyHint: true` and `openWorldHint: false`.
 |------|---------|
 | `find_entity` | Search entities by name / FQN / module; ambiguous short names stay unresolved. |
 | `get_entity_context` | Entity card JSON + Markdown bundle (same hygiene as `jmix-navigator context entity --json`). |
+| `views_for_entity` | Views linked to an entity (`list` / `detail` / `read` / `lookup` / `uses`) with descriptor, route, and data-container evidence. `list` / `detail` / `read` apply only to the view’s own entity (from `Standard*View`, `@EditedEntityContainer`, or the `@LookupComponent` grid). Foreign data containers are `uses`. `lookup: true` when `@LookupComponent` is present; `relationKind` stays `list` for `StandardListView` screens. |
+| `get_view_context` | View passport JSON + Markdown (same hygiene as `jmix-navigator context view --json`). |
+| `roles_for_entity` | Resource roles with entity or attribute policies on the entity (`explicit` or wildcard `*`); not effective user permissions. |
+| `roles_for_view` | Roles with view policies for a screen (`explicit` or wildcard `*`), plus menu items; not effective user permissions. |
 
-Later phases will add views, roles, consistency checks, graph tools, and skills catalog (see [DESIGN.md](DESIGN.md) §9.2).
+List tools accept `limit` (default 50, max 200) and set envelope `truncated` when capped. `get_*_context` tools accept optional `maxChars` to cap Markdown.
+
+Later phases will add consistency checks, graph tools, translations, and config preview (see [DESIGN.md](DESIGN.md) §9.2).
 
 ## Privacy
 

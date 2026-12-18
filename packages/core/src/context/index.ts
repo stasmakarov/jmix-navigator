@@ -54,6 +54,9 @@ export {
   filterViewContextForExport,
   maskSecretsInViewContextModel,
   prepareViewContextForExport,
+  prepareViewsForEntityForExport,
+  prepareRolesForEntityForExport,
+  prepareRolesForViewForExport,
 } from './apply-context-hygiene.js';
 export {
   formatViewContextFromModel,

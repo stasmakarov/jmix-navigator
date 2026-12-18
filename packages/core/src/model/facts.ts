@@ -237,6 +237,10 @@ export interface ViewFact {
   descriptorTitle?: string;
   /** Synthetic descriptor-only view (no `@ViewController`). */
   orphanDescriptor?: boolean;
+  /** `@LookupComponent` value when the controller can be used as a lookup. */
+  lookupComponentId?: string;
+  /** Inferred from `Standard*View` superclass when entity hint is resolved from generics. */
+  standardViewKind?: 'list' | 'detail' | 'read';
 }
 
 export interface ViewDataContainerFact {
@@ -260,6 +264,8 @@ export interface RoleFact {
   id: string;
   roleKind: RoleKind;
   code?: string;
+  /** Unresolved `code = …` member when it differs from {@link code} (e.g. `ROLE_CODE`). */
+  codeExpression?: string;
   name?: string;
   scope?: string;
   fqn: string;

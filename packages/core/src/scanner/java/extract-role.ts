@@ -25,6 +25,7 @@ import {
   provenanceFromNode,
 } from './cst-helpers.js';
 import type { JavaCompilationUnitContext } from './imports.js';
+import { collectOwnerStringConstants, resolveRoleCodeMembers } from './role-code-resolve.js';
 
 export interface ExtractedRoleFacts {
   roles: RoleFact[];
@@ -120,7 +121,17 @@ function extractRoleFromClassDeclaration(
   const resourceAnn = hasAnnotation(typeAnnotations, 'ResourceRole');
   const rowAnn = hasAnnotation(typeAnnotations, 'RowLevelRole');
   const meta = resourceAnn ?? rowAnn;
-  const role = buildRoleFact(roleKind, fqn, moduleId, javaFile, provenance, meta);
+  const constants = collectOwnerStringConstants(normal, source);
+  const role = buildRoleFact(
+    roleKind,
+    fqn,
+    className,
+    moduleId,
+    javaFile,
+    provenance,
+    meta,
+    constants,
+  );
   const out = emptyRoleFacts();
   out.roles.push(role);
 
@@ -172,7 +183,17 @@ function extractRoleFromInterfaceDeclaration(
   const resourceAnn = hasAnnotation(typeAnnotations, 'ResourceRole');
   const rowAnn = hasAnnotation(typeAnnotations, 'RowLevelRole');
   const meta = resourceAnn ?? rowAnn;
-  const role = buildRoleFact(roleKind, fqn, moduleId, javaFile, provenance, meta);
+  const constants = collectOwnerStringConstants(normal, source);
+  const role = buildRoleFact(
+    roleKind,
+    fqn,
+    className,
+    moduleId,
+    javaFile,
+    provenance,
+    meta,
+    constants,
+  );
   const out = emptyRoleFacts();
   out.roles.push(role);
 
@@ -210,15 +231,20 @@ function detectRoleKind(annotations: ParsedAnnotation[]): 'resource' | 'row-leve
 function buildRoleFact(
   roleKind: 'resource' | 'row-level',
   fqn: string,
+  ownerSimpleName: string,
   moduleId: string,
   javaFile: string,
   provenance: RoleFact['provenance'],
-  meta?: ParsedAnnotation,
+  meta: ParsedAnnotation | undefined,
+  constants: Map<string, string>,
 ): RoleFact {
+  const rawCode = meta?.members.get('code') ?? meta?.members.get('value');
+  const resolved = resolveRoleCodeMembers(rawCode, ownerSimpleName, constants);
   return {
     id: roleNodeId(fqn),
     roleKind,
-    code: meta?.members.get('code') ?? meta?.members.get('value'),
+    code: resolved.code,
+    codeExpression: resolved.codeExpression,
     name: meta?.members.get('name'),
     scope: meta?.members.get('scope'),
     fqn,
