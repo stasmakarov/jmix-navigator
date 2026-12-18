@@ -1,4 +1,16 @@
-import type { MapData } from './build-map-data.js';
+import type { MapData, MapGradleModule } from './build-map-data.js';
+
+export function formatGradleModuleBullet(mod: MapGradleModule): string {
+  let line = `- **${mod.name}**`;
+  if (mod.projectPath && mod.directory) {
+    line += ` — \`${mod.projectPath}\` (${mod.directory})`;
+  } else if (mod.projectPath) {
+    line += ` — \`${mod.projectPath}\``;
+  } else if (mod.directory) {
+    line += ` — ${mod.directory}`;
+  }
+  return line;
+}
 
 function provenanceSuffix(
   provenance?: { file: string; line: number },
@@ -13,7 +25,6 @@ export function formatMapMarkdown(data: MapData): string {
   const lines: string[] = ['# Jmix project map', ''];
 
   lines.push(`**Project:** ${data.projectName}  `);
-  lines.push(`**Workspace:** \`${data.workspaceRoot}\`  `);
   lines.push(
     `**Jmix:** ${data.jmix.detected ? 'yes' : 'no'}${
       data.jmix.version ? ` (${data.jmix.version})` : ''
@@ -49,7 +60,7 @@ export function formatMapMarkdown(data: MapData): string {
     lines.push('_None._');
   } else {
     for (const mod of data.gradleModules) {
-      lines.push(`- **${mod.name}** — \`${mod.projectPath}\` (${mod.directory})`);
+      lines.push(formatGradleModuleBullet(mod));
     }
   }
   lines.push('');

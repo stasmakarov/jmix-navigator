@@ -9,7 +9,6 @@ import {
   runDiagnostics,
   scanProject,
 } from '../src/index.js';
-import { readTextFileOrNull } from '../src/discovery/read-text.js';
 import { loadDescriptorParseCache } from '../src/scanner/view/link-views.js';
 
 const E2E_ROOT = path.resolve(

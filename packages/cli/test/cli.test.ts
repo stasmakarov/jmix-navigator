@@ -632,16 +632,22 @@ describe('runCli', () => {
     expect(out).toContain('## Counts');
     expect(out).toContain('## Gradle modules');
     expect(out).toContain('jmix-navigator summary --json');
+    expect(out).not.toContain(path.resolve(E2E_ROOT));
+    expect(out).not.toContain('**Workspace:**');
 
     const { io: io2, stdout: out2 } = captureIo(E2E_ROOT);
     await runCli(['--root', E2E_ROOT, '--json', 'map'], io2);
     const envelope = JSON.parse(out2()) as {
       command: string;
+      workspaceRoot: string;
       data: { counts: { entities: number }; refreshCommands: string[] };
     };
     expect(envelope.command).toBe('map');
+    expect(envelope.workspaceRoot).toBe(path.resolve(E2E_ROOT));
     expect(envelope.data.counts.entities).toBeGreaterThan(0);
     expect(envelope.data.refreshCommands.length).toBeGreaterThan(0);
+    expect(envelope.data).not.toHaveProperty('workspaceRoot');
+    expect(JSON.stringify(envelope.data)).not.toContain(path.resolve(E2E_ROOT));
   });
 
   it('map modules exits 2 with roadmap message', async () => {

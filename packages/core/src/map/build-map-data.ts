@@ -24,8 +24,10 @@ export interface MapLocaleEntry {
 
 export interface MapGradleModule {
   name: string;
-  projectPath: string;
-  directory: string;
+  /** Omitted when Gradle reports the composite root path `:` only. */
+  projectPath?: string;
+  /** Repo-relative module directory; omitted when empty. */
+  directory?: string;
 }
 
 export interface MapCounts {
@@ -40,7 +42,6 @@ export interface MapCounts {
 
 export interface MapData {
   projectName: string;
-  workspaceRoot: string;
   jmix: {
     detected: boolean;
     version: string | null;
@@ -83,7 +84,6 @@ export function buildMapData(scan: ProjectScanResult, workspaceRoot?: string): M
 
   return {
     projectName: maskSecretsInString(projectName),
-    workspaceRoot: scan.workspaceRoot,
     jmix: {
       detected: scan.jmix.isJmixProject,
       version: scan.jmix.jmixVersion ? maskSecretsInString(scan.jmix.jmixVersion) : null,
@@ -93,11 +93,7 @@ export function buildMapData(scan: ProjectScanResult, workspaceRoot?: string): M
     },
     javaVersion,
     locales,
-    gradleModules: scan.modules.map((mod) => ({
-      name: mod.name,
-      projectPath: mod.projectPath,
-      directory: mod.directory,
-    })),
+    gradleModules: scan.modules.map((mod) => mapGradleModule(mod)),
     entityViewPrefix: props?.entityViewPrefix ?? null,
     counts: {
       entities: scan.entities.length,
@@ -114,6 +110,21 @@ export function buildMapData(scan: ProjectScanResult, workspaceRoot?: string): M
       'jmix-navigator context entity <target>',
     ],
   };
+}
+
+function mapGradleModule(mod: {
+  name: string;
+  projectPath: string;
+  directory: string;
+}): MapGradleModule {
+  const row: MapGradleModule = { name: mod.name };
+  if (mod.projectPath && mod.projectPath !== ':') {
+    row.projectPath = mod.projectPath;
+  }
+  if (mod.directory) {
+    row.directory = mod.directory;
+  }
+  return row;
 }
 
 function provenanceAllowed(file: string | undefined, rules: CursorIgnoreRules | undefined): boolean {

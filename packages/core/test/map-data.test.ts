@@ -2,7 +2,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { buildMapData, formatMapMarkdown, scanProject } from '../src/index.js';
+import {
+  buildMapData,
+  formatGradleModuleBullet,
+  formatMapMarkdown,
+  scanProject,
+} from '../src/index.js';
 
 const E2E_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -25,5 +30,18 @@ describe('map data', () => {
     expect(md).toContain('# Jmix project map');
     expect(md).toContain('## Counts');
     expect(md).toContain('jmix-navigator context entity');
+    expect(md).not.toContain(E2E_ROOT);
+    expect(md).not.toContain('**Workspace:**');
+    expect(data).not.toHaveProperty('workspaceRoot');
+    expect(JSON.stringify(data)).not.toContain(E2E_ROOT);
+
+    const rootMod = data.gradleModules.find((m) => m.name === 'root');
+    expect(rootMod).toBeDefined();
+    expect(rootMod!.projectPath).toBeUndefined();
+    expect(formatGradleModuleBullet(rootMod!)).toBe('- **root**');
+
+    const commonMod = data.gradleModules.find((m) => m.name === 'app-common-root');
+    expect(commonMod?.directory).toBe('app-common');
+    expect(formatGradleModuleBullet(commonMod!)).toBe('- **app-common-root** — app-common');
   });
 });
