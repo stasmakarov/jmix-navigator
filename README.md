@@ -10,9 +10,16 @@
 
 Подробно: **[docs/CLI.md](docs/CLI.md)** — глобальные флаги, JSON envelope, коды выхода, примеры.
 
+## Read-only MCP (Phase 2b)
+
+Пакет `@jmix-navigator/mcp-server`: stdio MCP над тем же core, что CLI и расширение (`find_entity`, `get_entity_context` в первом срезе).
+
+Сборка и пример `.cursor/mcp.json`: **[docs/MCP.md](docs/MCP.md)**.
+
 ## Документы
 - [DESIGN.md](docs/DESIGN.md) — дизайн-документ
 - [CLI.md](docs/CLI.md) — headless CLI для ботов и CI
+- [MCP.md](docs/MCP.md) — read-only MCP server для Cursor
 - [ROADMAP.md](docs/ROADMAP.md) — план по фазам
 - [BEST-PRACTICES.md](docs/BEST-PRACTICES.md) — структура Jmix-проекта для агентской разработки
 - [JMIX-SKILLS-REVIEW.md](docs/JMIX-SKILLS-REVIEW.md) — разбор jmix-agent-toolkit

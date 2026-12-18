@@ -1,0 +1,30 @@
+{
+  "name": "@jmix-navigator/mcp-server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Read-only stdio MCP server for Jmix Navigator",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "jmix-navigator-mcp": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@jmix-navigator/core": "*",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
