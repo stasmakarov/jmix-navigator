@@ -7,18 +7,16 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: release-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-release:
     name: Build and draft GitHub release
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     outputs:
       vsix_path: ${{ steps.locate.outputs.vsix_path }}
       version: ${{ steps.version.outputs.version }}
@@ -68,12 +66,13 @@ jobs:
 
       - name: Locate VSIX
         id: locate
-        env:
-          EXT_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          VSIX="packages/vscode/jmix-navigator-${EXT_VERSION}.vsix"
+          VSIX="packages/vscode/jmix-navigator-${{ steps.version.outputs.version }}.vsix"
           if [ ! -f "$VSIX" ]; then
-            echo "::error::Expected VSIX not found: ${VSIX}"
+            VSIX=$(ls packages/vscode/*.vsix | head -1)
+          fi
+          if [ ! -f "$VSIX" ]; then
+            echo "::error::VSIX not found under packages/vscode/"
             exit 1
           fi
           echo "vsix_path=${VSIX}" >> "$GITHUB_OUTPUT"
@@ -101,8 +100,6 @@ jobs:
     needs: build-release
     runs-on: ubuntu-latest
     environment: openvsx
-    permissions:
-      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -132,4 +129,4 @@ jobs:
             exit 1
           fi
           echo "Publishing ${VSIX} to Open VSX (publisher from package.json)…"
-          npx --yes ovsx@1.1.1 publish "$VSIX"
+          npx --yes ovsx publish "$VSIX" -p "$OVSX_PAT"
