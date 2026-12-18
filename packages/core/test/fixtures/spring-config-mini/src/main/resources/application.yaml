@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: yaml-app
+---
+spring:
+  config:
+    activate:
+      on-profile: staging
+app:
+  greeting: hello-staging-yaml

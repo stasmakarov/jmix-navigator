@@ -1,0 +1,19 @@
+plugins {
+    id 'io.jmix' version '3.0.2'
+    id 'java'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+    maven { url 'https://nexus.jmix.io/repository/public' }
+}
+
+dependencies {
+    implementation 'io.jmix.flowui:jmix-flowui-starter'
+}

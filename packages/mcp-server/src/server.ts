@@ -18,6 +18,7 @@ import { runViewsForEntity } from './tools/views-for-entity.js';
 import { runCheckConsistency } from './tools/check-consistency.js';
 import { runListUnresolved } from './tools/list-unresolved.js';
 import { runListMissingTranslations } from './tools/list-missing-translations.js';
+import { runGetEffectiveConfig } from './tools/get-effective-config.js';
 
 const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true as const,
@@ -56,11 +57,13 @@ export function createJmixNavigatorMcpServer(
   };
 
   const withSnapshot = async (
-    run: (view: Awaited<ReturnType<WorkspaceSnapshotCache['getSnapshot']>>) => CallToolResult,
+    run: (
+      view: Awaited<ReturnType<WorkspaceSnapshotCache['getSnapshot']>>,
+    ) => CallToolResult | Promise<CallToolResult>,
   ): Promise<CallToolResult> => {
     try {
       const view = await snapshot.getSnapshot();
-      return run(view);
+      return await run(view);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       return scanFailureResult(message);
@@ -345,6 +348,37 @@ export function createJmixNavigatorMcpServer(
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async (args) => withSnapshot((view) => runPathsBetween(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'get_effective_config',
+    {
+      description:
+        'Static Spring configuration preview for a module and profile selection: effective properties with winner/override chain, expanded profile groups, unresolved placeholders, unknown sources, and @Profile bean matching. mode is always staticPreview (not runtime Environment).',
+      inputSchema: {
+        profiles: z
+          .array(z.string())
+          .optional()
+          .describe('Ordered active profile names (first wins for expansion order)'),
+        profile: z
+          .string()
+          .optional()
+          .describe('Single profile shorthand (equivalent to one-element profiles)'),
+        module: z
+          .string()
+          .optional()
+          .describe('Gradle module short name or module: id (required when ambiguous)'),
+        keyPrefix: z.string().optional().describe('Filter properties by key prefix'),
+        maskSecrets: z
+          .boolean()
+          .optional()
+          .describe('Apply profile-aware secret masking (default true)'),
+        ...listPageSchema,
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) =>
+      withSnapshot(async (view) => runGetEffectiveConfig(view, args, workspaceRoot)),
   );
 
   server.registerTool(

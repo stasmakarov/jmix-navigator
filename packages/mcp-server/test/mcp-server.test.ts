@@ -35,6 +35,8 @@ const E2E_ROOT = path.join(CORE_FIXTURES, 'jmix-composite-e2e');
 const MINI_ROOT = path.join(CORE_FIXTURES, 'jmix-entities-mini');
 const PROPS_MINI_ROOT = path.join(CORE_FIXTURES, 'jmix-project-props-mini');
 const ENUM_ID_FIELD_ROOT = path.join(CORE_FIXTURES, 'jmix-enum-id-field-mini');
+const SPRING_CONFIG_MINI = path.join(CORE_FIXTURES, 'spring-config-mini');
+const SPRING_CONFIG_MULTI = path.join(CORE_FIXTURES, 'spring-config-multi');
 
 async function connectInMemory(
   workspaceRoot: string,
@@ -62,6 +64,7 @@ describe('jmix-navigator MCP server', () => {
     expect(names).toEqual([
       'check_consistency',
       'find_entity',
+      'get_effective_config',
       'get_entity_context',
       'get_view_context',
       'list_missing_translations',
@@ -233,7 +236,7 @@ describe('jmix-navigator MCP server', () => {
     const client = new Client({ name: 'spawn-test', version: '1.0.0' });
     await client.connect(transport);
     const tools = await client.listTools();
-    expect(tools.tools.length).toBe(11);
+    expect(tools.tools.length).toBe(12);
     await client.close();
   });
 
@@ -746,6 +749,66 @@ describe('jmix-navigator MCP server', () => {
     expect(containsWorkspaceRoot(JSON.stringify(result), E2E_ROOT)).toBe(false);
     const data = envelopeFromTool(result).data as { total: number };
     expect(data.total).toBeGreaterThan(0);
+    await client.close();
+  });
+
+  it('get_effective_config returns staticPreview envelope without absolute paths', async () => {
+    const client = await connectInMemory(SPRING_CONFIG_MINI);
+    const result = await client.callTool({
+      name: 'get_effective_config',
+      arguments: { profiles: ['dev'], keyPrefix: 'app.' },
+    });
+    expect(result.isError).toBeFalsy();
+    const env = envelopeFromTool(result);
+    expect(env.schemaVersion).toBe(MCP_ENVELOPE_SCHEMA_VERSION);
+    const data = env.data as { mode: string; properties: { key: string }[] };
+    expect(data.mode).toBe('staticPreview');
+    expect(data.properties.some((p) => p.key === 'app.greeting')).toBe(true);
+    expect(containsWorkspaceRoot(JSON.stringify(result), SPRING_CONFIG_MINI)).toBe(false);
+    await client.close();
+  });
+
+  it('get_effective_config expands profile groups', async () => {
+    const client = await connectInMemory(SPRING_CONFIG_MINI);
+    const result = await client.callTool({
+      name: 'get_effective_config',
+      arguments: { profiles: ['dev-with-local'] },
+    });
+    const data = envelopeFromTool(result).data as { expandedProfiles: string[] };
+    expect(data.expandedProfiles).toEqual(
+      expect.arrayContaining(['dev-with-local', 'dev', 'local']),
+    );
+    await client.close();
+  });
+
+  it('get_effective_config masks prod secrets by default', async () => {
+    const client = await connectInMemory(SPRING_CONFIG_MINI);
+    const masked = await client.callTool({
+      name: 'get_effective_config',
+      arguments: { profile: 'prod', keyPrefix: 'app.prod.' },
+    });
+    const props = (envelopeFromTool(masked).data as { properties: { display: { state: string } }[] })
+      .properties;
+    expect(props.every((p) => p.display.state === 'masked')).toBe(true);
+
+    const clear = await client.callTool({
+      name: 'get_effective_config',
+      arguments: { profile: 'prod', keyPrefix: 'app.prod.', maskSecrets: false },
+    });
+    const clearProps = (
+      envelopeFromTool(clear).data as { properties: { display: { text?: string } }[] }
+    ).properties;
+    expect(clearProps.some((p) => p.display.text?.includes('prod-secret'))).toBe(true);
+    await client.close();
+  });
+
+  it('get_effective_config errors on multi-module profile without module', async () => {
+    const client = await connectInMemory(SPRING_CONFIG_MULTI);
+    const result = await client.callTool({
+      name: 'get_effective_config',
+      arguments: { profile: 'dev' },
+    });
+    expect(result.isError).toBe(true);
     await client.close();
   });
 

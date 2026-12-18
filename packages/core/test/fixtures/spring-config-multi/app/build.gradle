@@ -1,0 +1,13 @@
+plugins {
+    id 'io.jmix'
+    id 'java'
+}
+
+repositories {
+    mavenCentral()
+    maven { url 'https://nexus.jmix.io/repository/public' }
+}
+
+dependencies {
+    implementation 'io.jmix.flowui:jmix-flowui-starter'
+}
