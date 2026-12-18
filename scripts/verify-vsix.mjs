@@ -62,6 +62,9 @@ export function verifyVsixEntries(entryNames) {
   if (!hasEntry(normalized, 'dist/extension.js')) {
     errors.push('missing required entry: extension/dist/extension.js');
   }
+  if (!hasEntry(normalized, 'dist/mcp-server/cli.js')) {
+    errors.push('missing required entry: extension/dist/mcp-server/cli.js');
+  }
   if (!hasEntry(normalized, 'readme.md')) {
     errors.push('missing required entry: extension/README.md (readme.md)');
   }

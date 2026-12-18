@@ -12,6 +12,7 @@ describe('verifyVsixEntries', () => {
       'extension.vsixmanifest',
       'extension/package.json',
       'extension/dist/extension.js',
+      'extension/dist/mcp-server/cli.js',
       'extension/readme.md',
       'extension/changelog.md',
       'extension/LICENSE.txt',
