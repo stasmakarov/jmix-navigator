@@ -1,4 +1,5 @@
 import type { EntityCardModel } from './entity-card-types.js';
+import type { ViewContextModel } from './view-context-types.js';
 import type { CursorIgnoreRules } from './cursorignore.js';
 import { isPathIgnored, loadCursorIgnoreRules } from './cursorignore.js';
 import { maskSecretsInString } from './secret-masking.js';
@@ -209,6 +210,165 @@ export function prepareEntityCardModelForExport(
 
   return {
     model: maskSecretsInEntityCardModel(prepared),
+    excludedPathCount,
+  };
+}
+
+function countUniqueIgnoredViewFiles(model: ViewContextModel, rules: CursorIgnoreRules): number {
+  const ignored = new Set<string>();
+  const track = (file?: string) => {
+    if (file && pathIgnored(file, rules)) {
+      ignored.add(file);
+    }
+  };
+
+  track(model.header.controllerFile);
+  track(model.header.controllerProvenance.file);
+  track(model.header.descriptorFile);
+  track(model.header.descriptorProvenance?.file);
+  for (const dc of model.dataContainers) {
+    track(dc.provenance.file);
+  }
+  for (const role of model.roles) {
+    track(role.provenance.file);
+    for (const p of role.policies) {
+      track(p.provenance.file);
+    }
+  }
+  for (const m of model.menuItems) {
+    track(m.provenance.file);
+  }
+  const d = model.diagnostics;
+  for (const bucket of [
+    d.violations,
+    d.unknown,
+    d.parseErrors,
+    d.otherGaps,
+    d.unresolved,
+    d.conflicts,
+  ]) {
+    for (const row of bucket) {
+      track(row.provenance?.file);
+      if ('path' in row && row.path) {
+        track(row.path);
+      }
+    }
+  }
+  return ignored.size;
+}
+
+function filterViewDiagnostics(
+  model: ViewContextModel,
+  rules: CursorIgnoreRules,
+): ViewContextModel['diagnostics'] {
+  return {
+    violations: model.diagnostics.violations.filter(
+      (r) => filterProvenanceRow(r, rules) !== undefined,
+    ),
+    unknown: model.diagnostics.unknown.filter((r) => filterProvenanceRow(r, rules) !== undefined),
+    parseErrors: model.diagnostics.parseErrors.filter((r) => {
+      if (r.path && pathIgnored(r.path, rules)) {
+        return false;
+      }
+      return filterProvenanceRow(r, rules) !== undefined;
+    }),
+    otherGaps: model.diagnostics.otherGaps.filter((r) => {
+      if (r.path && pathIgnored(r.path, rules)) {
+        return false;
+      }
+      return filterProvenanceRow(r, rules) !== undefined;
+    }),
+    unresolved: model.diagnostics.unresolved.filter((r) => {
+      if (r.path && pathIgnored(r.path, rules)) {
+        return false;
+      }
+      return filterProvenanceRow(r, rules) !== undefined;
+    }),
+    conflicts: model.diagnostics.conflicts.filter(
+      (r) => filterProvenanceRow(r, rules) !== undefined,
+    ),
+  };
+}
+
+export function filterViewContextForExport(
+  model: ViewContextModel,
+  rules: CursorIgnoreRules,
+): { model: ViewContextModel; excludedPathCount: number } {
+  const excludedPathCount = countUniqueIgnoredViewFiles(model, rules);
+  const filterRows = <T extends { provenance: { file: string } }>(rows: T[]): T[] =>
+    rows.filter((r) => !pathIgnored(r.provenance.file, rules));
+
+  const controllerIgnored = model.header.controllerFile
+    ? pathIgnored(model.header.controllerFile, rules)
+    : false;
+  const controllerProvIgnored = pathIgnored(model.header.controllerProvenance.file, rules);
+  const descriptorIgnored = model.header.descriptorFile
+    ? pathIgnored(model.header.descriptorFile, rules)
+    : false;
+  const descriptorProvIgnored = model.header.descriptorProvenance
+    ? pathIgnored(model.header.descriptorProvenance.file, rules)
+    : false;
+
+  const header = {
+    ...model.header,
+    controllerFile: controllerIgnored ? '[excluded]' : model.header.controllerFile,
+    controllerPath: controllerIgnored ? '[excluded]' : model.header.controllerPath,
+    controllerProvenance: controllerProvIgnored
+      ? { ...model.header.controllerProvenance, file: '[excluded]' }
+      : model.header.controllerProvenance,
+    descriptorFile: descriptorIgnored ? '[excluded]' : model.header.descriptorFile,
+    descriptorProvenance:
+      descriptorProvIgnored && model.header.descriptorProvenance
+        ? { ...model.header.descriptorProvenance, file: '[excluded]' }
+        : model.header.descriptorProvenance,
+  };
+
+  return {
+    excludedPathCount,
+    model: {
+      ...model,
+      header,
+      dataContainers: filterRows(model.dataContainers),
+      roles: model.roles
+        .map((role) => {
+          if (pathIgnored(role.provenance.file, rules)) {
+            return undefined;
+          }
+          const policies = filterRows(role.policies);
+          if (policies.length === 0) {
+            return undefined;
+          }
+          return { ...role, policies };
+        })
+        .filter((r): r is NonNullable<typeof r> => r !== undefined),
+      menuItems: filterRows(model.menuItems),
+      diagnostics: filterViewDiagnostics(model, rules),
+    },
+  };
+}
+
+export function maskSecretsInViewContextModel(model: ViewContextModel): ViewContextModel {
+  return maskSecretsDeep(model);
+}
+
+export function prepareViewContextForExport(
+  model: ViewContextModel,
+  workspaceRoot?: string,
+): { model: ViewContextModel; excludedPathCount: number } {
+  let prepared = model;
+  let excludedPathCount = 0;
+
+  if (workspaceRoot) {
+    const rules = loadCursorIgnoreRules(workspaceRoot);
+    if (rules) {
+      const filtered = filterViewContextForExport(prepared, rules);
+      prepared = filtered.model;
+      excludedPathCount = filtered.excludedPathCount;
+    }
+  }
+
+  return {
+    model: maskSecretsInViewContextModel(prepared),
     excludedPathCount,
   };
 }

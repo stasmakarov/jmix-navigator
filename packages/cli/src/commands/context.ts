@@ -2,18 +2,23 @@ import type { CliIo } from '../io.js';
 import type { OutputFormat } from '../parse-argv.js';
 import { buildEnvelope } from '../envelope.js';
 import { formatContextAmbiguousMarkdown } from '../context/format-md.js';
-import { parseContextArgs } from '../context/parse-context-args.js';
+import { parseContextArgs, type ContextSubject } from '../context/parse-context-args.js';
 import { truncateOutput } from '../truncate.js';
 
 import {
   SCHEMA_VERSION,
   buildEntityCardModel,
+  buildViewContextModel,
   computeModelRevision,
   formatEntityContextMarkdown,
+  formatViewContextMarkdown,
   prepareEntityCardModelForExport,
+  prepareViewContextForExport,
   resolveEntityContextTarget,
+  resolveViewContextTarget,
   scanProject,
   type EntityContextTargetMatch,
+  type ViewContextTargetMatch,
 } from '@jmix-navigator/core';
 
 export interface ContextRunOptions {
@@ -29,7 +34,7 @@ export interface ContextRunResult {
   usageMessage?: string;
 }
 
-/** Entity `context` defaults to Markdown when neither --json nor --md is set. */
+/** `context` defaults to Markdown when neither --json nor --md is set. */
 function effectiveFormat(format: OutputFormat): 'json' | 'md' {
   if (format === 'json') {
     return 'json';
@@ -50,7 +55,7 @@ export async function runContextCommand(
     return {
       exitCode: 2,
       truncated: false,
-      usageMessage: 'context entity accepts only one target argument',
+      usageMessage: 'context accepts only one target argument',
     };
   }
 
@@ -68,6 +73,22 @@ export async function runContextCommand(
   }
 
   const modelRevision = computeModelRevision(scan);
+
+  if (subject === 'entity') {
+    return runEntityContext(options, io, scan, modelRevision, target, outFormat);
+  }
+
+  return runViewContext(options, io, scan, modelRevision, target, outFormat);
+}
+
+async function runEntityContext(
+  options: ContextRunOptions,
+  io: CliIo,
+  scan: Awaited<ReturnType<typeof scanProject>>,
+  modelRevision: string,
+  target: string,
+  outFormat: 'json' | 'md',
+): Promise<ContextRunResult> {
   const resolved = resolveEntityContextTarget(scan, target);
 
   if (resolved.status === 'ambiguous') {
@@ -76,20 +97,25 @@ export async function runContextCommand(
       io,
       modelRevision,
       scan.workspaceRoot,
-      subject,
+      'entity',
       target,
       resolved.matches,
+      resolved.matches.map((m) => ({
+        nodeId: m.nodeId,
+        provenance: m.provenance,
+        detail: m.fqn,
+      })),
       outFormat,
     );
   }
 
   if (resolved.status === 'not_found') {
-    return emitNotFound(options, io, modelRevision, scan.workspaceRoot, subject, target, outFormat);
+    return emitNotFound(options, io, modelRevision, scan.workspaceRoot, 'entity', target, outFormat);
   }
 
   const model = buildEntityCardModel(scan, resolved.entityId);
   if (!model) {
-    return emitNotFound(options, io, modelRevision, scan.workspaceRoot, subject, target, outFormat);
+    return emitNotFound(options, io, modelRevision, scan.workspaceRoot, 'entity', target, outFormat);
   }
 
   if (outFormat === 'json') {
@@ -115,6 +141,74 @@ export async function runContextCommand(
     workspaceRoot: options.workspaceRoot,
   });
 
+  return emitMarkdownSuccess(options, io, rawText);
+}
+
+async function runViewContext(
+  options: ContextRunOptions,
+  io: CliIo,
+  scan: Awaited<ReturnType<typeof scanProject>>,
+  modelRevision: string,
+  target: string,
+  outFormat: 'json' | 'md',
+): Promise<ContextRunResult> {
+  const resolved = resolveViewContextTarget(scan, target);
+
+  if (resolved.status === 'ambiguous') {
+    return emitAmbiguous(
+      options,
+      io,
+      modelRevision,
+      scan.workspaceRoot,
+      'view',
+      target,
+      resolved.matches,
+      resolved.matches.map((m) => ({
+        nodeId: m.nodeId,
+        provenance: m.provenance,
+        detail: m.viewId,
+      })),
+      outFormat,
+    );
+  }
+
+  if (resolved.status === 'not_found') {
+    return emitNotFound(options, io, modelRevision, scan.workspaceRoot, 'view', target, outFormat);
+  }
+
+  const model = buildViewContextModel(scan, resolved.viewNodeId);
+  if (!model) {
+    return emitNotFound(options, io, modelRevision, scan.workspaceRoot, 'view', target, outFormat);
+  }
+
+  if (outFormat === 'json') {
+    const exportModel = prepareViewContextForExport(model, options.workspaceRoot).model;
+    const envelope = buildEnvelope({
+      coreSchemaVersion: SCHEMA_VERSION,
+      command: 'context',
+      modelRevision,
+      workspaceRoot: scan.workspaceRoot,
+      truncated: false,
+      ok: true,
+      error: null,
+      data: exportModel,
+    });
+    io.stdout(`${JSON.stringify(envelope, null, 2)}\n`);
+    return { exitCode: 0, truncated: false };
+  }
+
+  const rawText = formatViewContextMarkdown(scan, resolved.viewNodeId, {
+    workspaceRoot: options.workspaceRoot,
+  });
+
+  return emitMarkdownSuccess(options, io, rawText);
+}
+
+function emitMarkdownSuccess(
+  options: ContextRunOptions,
+  io: CliIo,
+  rawText: string,
+): ContextRunResult {
   const { text, truncated } = truncateOutput(rawText, options.maxChars);
   let output = text;
   if (
@@ -132,9 +226,10 @@ function emitAmbiguous(
   io: CliIo,
   modelRevision: string,
   workspaceRoot: string,
-  subject: string,
+  subject: ContextSubject,
   target: string,
-  matches: EntityContextTargetMatch[],
+  ambiguousJson: EntityContextTargetMatch[] | ViewContextTargetMatch[],
+  markdownMatches: { nodeId: string; provenance: { file: string; line: number }; detail?: string }[],
   outFormat: 'json' | 'md',
 ): ContextRunResult {
   if (outFormat === 'json') {
@@ -147,19 +242,19 @@ function emitAmbiguous(
       ok: false,
       error: {
         code: 'ambiguous_target',
-        message: `Target "${target}" matched ${matches.length} entities`,
+        message: `Target "${target}" matched ${ambiguousJson.length} ${subject === 'entity' ? 'entities' : 'views'}`,
       },
       data: {
-        subject: 'entity',
+        subject,
         target,
-        ambiguous: matches,
+        ambiguous: ambiguousJson,
       },
     });
     io.stdout(`${JSON.stringify(envelope, null, 2)}\n`);
     return { exitCode: 2, truncated: false };
   }
 
-  const rawText = formatContextAmbiguousMarkdown(subject, target, matches);
+  const rawText = formatContextAmbiguousMarkdown(subject, target, markdownMatches);
   const { text, truncated } = truncateOutput(rawText, options.maxChars);
   io.stdout(text.endsWith('\n') ? text : `${text}\n`);
   return { exitCode: 2, truncated };
@@ -170,10 +265,11 @@ function emitNotFound(
   io: CliIo,
   modelRevision: string | null,
   workspaceRoot: string,
-  _subject: string,
+  subject: ContextSubject,
   target: string,
   outFormat: 'json' | 'md',
 ): ContextRunResult {
+  const label = subject === 'entity' ? 'entity' : 'view';
   if (outFormat === 'json') {
     const envelope = buildEnvelope({
       coreSchemaVersion: SCHEMA_VERSION,
@@ -182,14 +278,14 @@ function emitNotFound(
       workspaceRoot,
       truncated: false,
       ok: false,
-      error: { code: 'not_found', message: `No entity matched target "${target}"` },
-      data: { subject: 'entity', target },
+      error: { code: 'not_found', message: `No ${label} matched target "${target}"` },
+      data: { subject, target },
     });
     io.stdout(`${JSON.stringify(envelope, null, 2)}\n`);
     return { exitCode: 1, truncated: false };
   }
 
-  io.stderr(`Error: no entity matched target "${target}"\n`);
+  io.stderr(`Error: no ${label} matched target "${target}"\n`);
   return { exitCode: 1, truncated: false };
 }
 
