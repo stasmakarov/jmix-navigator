@@ -1,0 +1,48 @@
+export { buildEntityCardModel } from './build-entity-card-model.js';
+export {
+  applyExportHygiene,
+  filterEntityCardModelForExport,
+} from './apply-context-hygiene.js';
+export {
+  parseCursorIgnoreContent,
+  loadCursorIgnoreRules,
+  isPathIgnored,
+  type CursorIgnoreRules,
+} from './cursorignore.js';
+export {
+  formatEntityContextFromModel,
+  formatEntityContextMarkdown,
+  type FormatEntityContextOptions,
+} from './format-entity-context.js';
+export { maskSecretsInString } from './secret-masking.js';
+export { formatProvenance } from './provenance-format.js';
+export {
+  collectEntityRelatedPaths,
+  entityScopedConflicts,
+  entityScopedGaps,
+  entityScopedUnresolved,
+} from './entity-issues.js';
+export { toProvenanceRef, provenanceFromPath } from './provenance-ref.js';
+export type {
+  EntityCardModel,
+  EntityCardDiagnostics,
+  EntityCardAttributeRow,
+  EntityCardRelationRow,
+  EntityCardRoleRow,
+  EntityCardRolePolicyRow,
+  EntityCardTranslationEntry,
+  EntityCardLocaleGroup,
+  EntityCardViewLink,
+  EntityCardLiquibaseLink,
+  EntityCardMenuLink,
+  EntityCardDiagnosticRow,
+  EntityCardScanIssueRow,
+  EntityKindBadge,
+  RolePolicyLevel,
+  ProvenanceRef,
+} from './entity-card-types.js';
+export {
+  resolveEntityContextTarget,
+  type EntityContextTargetMatch,
+  type ResolveEntityContextTargetResult,
+} from './resolve-entity-target.js';
