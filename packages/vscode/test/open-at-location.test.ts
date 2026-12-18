@@ -26,3 +26,11 @@ describe('openAtLocation helpers', () => {
     ]);
   });
 });
+describe('openAtLocation path containment', () => {
+  it('rejects parent traversal and drive-absolute paths', () => {
+    expect(toUriJoinSegments('../../etc/passwd')).toEqual([]);
+    expect(toUriJoinSegments('src/../../outside.txt')).toEqual([]);
+    expect(toUriJoinSegments('C:\\Windows\\win.ini')).toEqual([]);
+    expect(toUriJoinSegments('/etc/passwd')).toEqual(['etc', 'passwd']);
+  });
+});

@@ -1,7 +1,9 @@
 import {
+  buildSpringConfigIndex,
   createProjectSession,
   type ProjectIndex,
   type ProjectScanResult,
+  type SpringConfigIndex,
 } from '@jmix-navigator/core';
 import * as vscode from 'vscode';
 
@@ -12,6 +14,7 @@ export type ScanState = 'idle' | 'scanning' | 'updating' | 'error';
 export interface ScanSnapshot {
   state: ScanState;
   result?: ProjectScanResult;
+  springConfigIndex?: SpringConfigIndex;
   error?: string;
   workspaceRoot: string;
 }
@@ -81,7 +84,10 @@ export class ScanService implements vscode.Disposable {
       try {
         const session = await this.ensureSession(workspaceRoot);
         const result = await session.refresh();
-        this.setSnapshot({ state: 'idle', result, workspaceRoot, error: undefined });
+        const springConfigIndex = result.jmix.isJmixProject
+          ? await buildSpringConfigIndex(result)
+          : undefined;
+        this.setSnapshot({ state: 'idle', result, springConfigIndex, workspaceRoot, error: undefined });
         this.maybeWarnNonJmix(result);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -109,7 +115,16 @@ export class ScanService implements vscode.Disposable {
           }
         }
         if (result) {
-          this.setSnapshot({ state: 'idle', result, workspaceRoot, error: undefined });
+          const springConfigIndex = result.jmix.isJmixProject
+            ? await buildSpringConfigIndex(result)
+            : undefined;
+          this.setSnapshot({
+            state: 'idle',
+            result,
+            springConfigIndex,
+            workspaceRoot,
+            error: undefined,
+          });
           this.maybeWarnNonJmix(result);
         }
       } catch (err) {

@@ -85,7 +85,7 @@ function isProfileSpecificDocument(doc: ParsedConfigDocument): boolean {
   return Boolean(doc.filenameProfile || doc.onProfile);
 }
 
-function buildProfileMeta(baseDocuments: ParsedConfigDocument[]): ProfileMeta {
+export function buildProfileMeta(baseDocuments: ParsedConfigDocument[]): ProfileMeta {
   const groups = new Map<string, string[]>();
   const includes: string[][] = [];
   const defaults: string[] = [];
@@ -204,7 +204,7 @@ export async function resolveEffectiveConfig(
   );
 
   let orderedProfiles: string[] = [];
-  if (options.profiles && options.profiles.length > 0) {
+  if (options.profiles !== undefined) {
     orderedProfiles = [...options.profiles];
   } else if (options.profile) {
     orderedProfiles = [options.profile];
@@ -222,7 +222,9 @@ export async function resolveEffectiveConfig(
   }
 
   // `spring.profiles.include` adds profiles before the active ones.
-  const included = meta.includes.flat();
+  // Explicit `profiles: []` means the base layer only: no includes either.
+  const baseLayerOnly = options.profiles !== undefined && options.profiles.length === 0;
+  const included = baseLayerOnly ? [] : meta.includes.flat();
   const selectionWithIncludes = [...included, ...orderedProfiles].filter(
     (p, i, arr) => arr.indexOf(p) === i,
   );

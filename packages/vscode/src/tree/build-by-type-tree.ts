@@ -1,5 +1,8 @@
 import type { ProjectScanResult } from '@jmix-navigator/core';
 
+import { buildSpringProfilesSection } from '../spring-config/build-profiles-tree.js';
+import type { BuildTreeModelOptions } from './build-tree-model.js';
+
 import { buildProjectIndexes } from './indexes.js';
 import type { TreeModel, TreeNode } from './types.js';
 import { noneChild, pushChild, ROOT_ID, section } from './tree-helpers.js';
@@ -27,7 +30,10 @@ import {
   buildViewsSection,
 } from './tree-studio-sections.js';
 
-export function buildByTypeTree(result: ProjectScanResult): TreeModel {
+export function buildByTypeTree(
+  result: ProjectScanResult,
+  options: BuildTreeModelOptions = {},
+): TreeModel {
   const childrenByParentId = new Map<string, TreeNode[]>();
   const roots: TreeNode[] = [];
 
@@ -48,6 +54,7 @@ export function buildByTypeTree(result: ProjectScanResult): TreeModel {
 
   buildBuildScriptsSection(result, childrenByParentId, ROOT_ID);
   buildConfigurationSection(result, childrenByParentId, ROOT_ID);
+  buildSpringProfilesSection(options.springConfigIndex, childrenByParentId, ROOT_ID);
   buildAddOnsSection(result, childrenByParentId, ROOT_ID);
   buildDataStoresSection(result, childrenByParentId, ROOT_ID);
 

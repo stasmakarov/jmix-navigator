@@ -15,6 +15,21 @@ import {
   type TreeMode,
 } from './tree/tree-mode.js';
 import { McpAutoRegistration } from './mcp/mcp-auto-registration.js';
+import { ConfigMatrixPanelManager } from './spring-config/config-matrix-panel-manager.js';
+import { mergeSpringLaunchIntoLaunchJson } from './spring-config/launch-json-merge.js';
+import {
+  detectShellKind,
+  formatBootRunCommandLine,
+  resolveGradleWrapperCommand,
+} from './spring-config/boot-run.js';
+import {
+  formatSpringStatusBarLabel,
+  selectProfilesForNextRun,
+} from './spring-config/profile-picker.js';
+import {
+  LAUNCH_MODULE_CONFIG,
+  LAUNCH_PROFILES_CONFIG,
+} from './spring-config/profile-launch-settings.js';
 import { getWorkspaceRootPath } from './workspace/workspace-root.js';
 
 const TREE_VIEW_ID = 'jmixNavigator.projectTree';
@@ -22,6 +37,8 @@ const TREE_VIEW_ID = 'jmixNavigator.projectTree';
 const scanService = new ScanService();
 let treeProvider: JmixTreeDataProvider | undefined;
 let statusBarItem: vscode.StatusBarItem | undefined;
+let springStatusBarItem: vscode.StatusBarItem | undefined;
+let configMatrixManager: ConfigMatrixPanelManager | undefined;
 let projectWatcher: ProjectWatcher | undefined;
 let entityCardManager: EntityCardPanelManager | undefined;
 let disposables: vscode.Disposable[] = [];
@@ -38,6 +55,19 @@ function readTreeMode(): TreeMode {
 
 async function syncTreeModeContext(mode: TreeMode): Promise<void> {
   await vscode.commands.executeCommand('setContext', TREE_MODE_CONTEXT, mode);
+}
+
+function updateSpringStatusBar(): void {
+  if (!springStatusBarItem) {
+    return;
+  }
+  const profiles = vscode.workspace.getConfiguration().get<string[]>(LAUNCH_PROFILES_CONFIG) ?? [];
+  const moduleId = vscode.workspace.getConfiguration().get<string>(LAUNCH_MODULE_CONFIG);
+  springStatusBarItem.text = formatSpringStatusBarLabel(profiles);
+  springStatusBarItem.tooltip =
+    moduleId && profiles.length > 0
+      ? `Next run: module ${moduleId}, profiles ${profiles.join(',')} (click to change)`
+      : 'Select Spring profiles for next run (does not change running processes)';
 }
 
 function updateStatusBar(snap: ReturnType<ScanService['getSnapshot']>): void {
@@ -100,7 +130,7 @@ async function toggleTreeMode(): Promise<void> {
   await config.update(TREE_MODE_CONFIG, next, vscode.ConfigurationTarget.Global);
   await syncTreeModeContext(next);
   const snap = scanService.getSnapshot();
-  treeProvider?.setTreeMode(next, snap.result);
+  treeProvider?.setTreeMode(next, snap);
 }
 
 async function pickEntity(result: ProjectScanResult): Promise<EntityFact | undefined> {
@@ -225,8 +255,15 @@ export function activate(context: vscode.ExtensionContext): void {
     scanService,
     getWorkspaceRootPath,
   );
+  configMatrixManager = new ConfigMatrixPanelManager(context.extensionUri, scanService);
   const mcpRegistration = new McpAutoRegistration(context);
-  disposables.push(treeProvider, scanService, entityCardManager, mcpRegistration);
+  disposables.push(
+    treeProvider,
+    scanService,
+    entityCardManager,
+    configMatrixManager,
+    mcpRegistration,
+  );
 
   disposables.push(
     vscode.window.registerTreeDataProvider(TREE_VIEW_ID, treeProvider),
@@ -239,6 +276,15 @@ export function activate(context: vscode.ExtensionContext): void {
   statusBarItem.command = 'jmixNavigator.refresh';
   statusBarItem.show();
   disposables.push(statusBarItem);
+
+  springStatusBarItem = vscode.window.createStatusBarItem(
+    vscode.StatusBarAlignment.Left,
+    99,
+  );
+  springStatusBarItem.command = 'jmixNavigator.selectProfilesForNextRun';
+  updateSpringStatusBar();
+  springStatusBarItem.show();
+  disposables.push(springStatusBarItem);
 
   disposables.push(
     scanService.onChange((snap) => {
@@ -253,7 +299,15 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       const mode = readTreeMode();
       void syncTreeModeContext(mode);
-      treeProvider?.setTreeMode(mode, scanService.getSnapshot().result);
+      treeProvider?.setTreeMode(mode, scanService.getSnapshot());
+    }),
+  );
+
+  disposables.push(
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration(LAUNCH_PROFILES_CONFIG) || e.affectsConfiguration(LAUNCH_MODULE_CONFIG)) {
+        updateSpringStatusBar();
+      }
     }),
   );
 
@@ -298,6 +352,162 @@ export function activate(context: vscode.ExtensionContext): void {
     ),
   );
 
+  disposables.push(
+    vscode.commands.registerCommand('jmixNavigator.selectProfilesForNextRun', async () => {
+      const snap = scanService.getSnapshot();
+      const sel = await selectProfilesForNextRun(snap.springConfigIndex);
+      if (sel) {
+        updateSpringStatusBar();
+        void vscode.window.showInformationMessage(
+          `Next run: ${sel.moduleName} with profiles [${sel.profiles.join(', ') || 'Boot defaults'}]`,
+        );
+      }
+    }),
+  );
+
+  disposables.push(
+    vscode.commands.registerCommand('jmixNavigator.openConfigMatrix', async (arg?: unknown) => {
+      const snap = scanService.getSnapshot();
+      if (!snap.springConfigIndex || !snap.result) {
+        void vscode.window.showWarningMessage('Jmix Navigator: Spring config not ready.');
+        return;
+      }
+      let moduleId = vscode.workspace.getConfiguration().get<string>(LAUNCH_MODULE_CONFIG);
+      if (arg && typeof arg === 'object' && 'moduleId' in arg) {
+        const id = (arg as { moduleId: unknown }).moduleId;
+        if (typeof id === 'string') {
+          moduleId = id;
+        }
+      }
+      if (!moduleId) {
+        const mods = snap.springConfigIndex.modules.filter((m) => m.documents.length > 0);
+        if (mods.length === 1) {
+          moduleId = mods[0]!.moduleId;
+        } else {
+          const pick = await vscode.window.showQuickPick(
+            mods.map((m) => ({ label: m.moduleName, moduleId: m.moduleId })),
+            { placeHolder: 'Module for config matrix' },
+          );
+          moduleId = pick?.moduleId;
+        }
+      }
+      if (!moduleId) {
+        return;
+      }
+      await configMatrixManager?.reveal({
+        moduleId,
+        springIndex: snap.springConfigIndex,
+      });
+    }),
+  );
+
+  disposables.push(
+    vscode.commands.registerCommand('jmixNavigator.runBootRunWithProfiles', async () => {
+      const snap = scanService.getSnapshot();
+      if (!snap.result?.jmix.isJmixProject) {
+        void vscode.window.showWarningMessage('Jmix Navigator: not a Jmix project.');
+        return;
+      }
+      const config = vscode.workspace.getConfiguration();
+      const moduleId = config.get<string>(LAUNCH_MODULE_CONFIG);
+      const profiles = config.get<string[]>(LAUNCH_PROFILES_CONFIG) ?? [];
+      if (!moduleId) {
+        void vscode.window.showWarningMessage(
+          'Select profiles for next run first (status bar or command palette).',
+        );
+        return;
+      }
+      const mod = snap.result.modules.find((m) => m.id === moduleId);
+      if (!mod) {
+        void vscode.window.showWarningMessage(`Unknown module id ${moduleId}`);
+        return;
+      }
+      let preview: string;
+      try {
+        preview = formatBootRunCommandLine({
+          gradleWrapper: resolveGradleWrapperCommand(mod.buildRoot),
+          projectPath: mod.projectPath,
+          activeProfiles: profiles,
+          shell: detectShellKind(process.platform, vscode.env.shell),
+        });
+      } catch (err) {
+        void vscode.window.showErrorMessage(
+          `Jmix Navigator: cannot build bootRun command: ${err instanceof Error ? err.message : String(err)}`,
+        );
+        return;
+      }
+      const confirm = await vscode.window.showWarningMessage(
+        `Run bootRun with selected profiles?
+${preview}`,
+        { modal: true },
+        'Run in terminal',
+      );
+      if (confirm !== 'Run in terminal') {
+        return;
+      }
+      const term = vscode.window.createTerminal({
+        name: `Jmix bootRun ${mod.name}`,
+        cwd: snap.workspaceRoot || undefined,
+      });
+      term.show();
+      term.sendText(preview);
+    }),
+  );
+
+  disposables.push(
+    vscode.commands.registerCommand('jmixNavigator.addSpringLaunchConfiguration', async () => {
+      const snap = scanService.getSnapshot();
+      const config = vscode.workspace.getConfiguration();
+      const moduleId = config.get<string>(LAUNCH_MODULE_CONFIG);
+      const profiles = config.get<string[]>(LAUNCH_PROFILES_CONFIG) ?? [];
+      const mod = snap.result?.modules.find((m) => m.id === moduleId);
+      const folder = vscode.workspace.workspaceFolders?.[0];
+      if (!folder) {
+        return;
+      }
+      const launchUri = vscode.Uri.joinPath(folder.uri, '.vscode/launch.json');
+      let raw: string | undefined;
+      try {
+        const doc = await vscode.workspace.fs.readFile(launchUri);
+        raw = Buffer.from(doc).toString('utf8');
+      } catch (err) {
+        const code =
+          err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+        if (code !== 'FileNotFound' && code !== 'ENOENT') {
+          void vscode.window.showErrorMessage(
+            `Jmix Navigator: could not read .vscode/launch.json (${code || String(err)}); nothing was written.`,
+          );
+          return;
+        }
+        raw = undefined;
+      }
+      const merged = mergeSpringLaunchIntoLaunchJson(raw, {
+        name: '',
+        profiles,
+        cwd: mod ? '${workspaceFolder}' : undefined,
+        projectName: mod?.name,
+      });
+      if (!merged.ok) {
+        void vscode.window.showErrorMessage(`launch.json: ${merged.error}`);
+        return;
+      }
+      if (!merged.changed) {
+        void vscode.window.showInformationMessage(`launch.json already contains ${merged.entryName}`);
+        return;
+      }
+      const preview = await vscode.window.showInformationMessage(
+        `Add or update launch configuration "${merged.entryName}"?`,
+        { modal: true },
+        'Write launch.json',
+      );
+      if (preview !== 'Write launch.json') {
+        return;
+      }
+      await vscode.workspace.fs.writeFile(launchUri, Buffer.from(merged.content, 'utf8'));
+      void vscode.window.showInformationMessage(`Updated ${launchUri.fsPath}`);
+    }),
+  );
+
   void runRefresh();
 
   for (const d of disposables) {
@@ -315,6 +525,8 @@ export function deactivate(): void {
   treeProvider = undefined;
   entityCardManager = undefined;
   statusBarItem = undefined;
+  springStatusBarItem = undefined;
+  configMatrixManager = undefined;
 }
 
 /** Re-export for unit tests of line clamping without loading the extension host. */

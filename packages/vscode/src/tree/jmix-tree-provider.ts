@@ -1,7 +1,7 @@
 import { SCHEMA_VERSION, type ProjectScanResult } from '@jmix-navigator/core';
 import * as vscode from 'vscode';
 
-import type { ScanService } from '../scan/scan-service.js';
+import type { ScanService, ScanSnapshot } from '../scan/scan-service.js';
 import { buildTreeModel, indexTreeNodes } from './build-tree-model.js';
 import { resolveTreeIconId } from './node-icons.js';
 import { treeCollapsibleState } from './tree-collapsible.js';
@@ -73,7 +73,7 @@ export class JmixTreeDataProvider
     this.disposables.push(
       scanService.onChange((snap) => {
         if (snap.result) {
-          this.rebuildModel(snap.result, getTreeMode);
+          this.rebuildModel(snap, getTreeMode);
         } else if (snap.state === 'scanning' || snap.state === 'updating') {
           this.model = {
             roots: [
@@ -103,9 +103,9 @@ export class JmixTreeDataProvider
     );
   }
 
-  setTreeMode(mode: TreeMode, result: ProjectScanResult | undefined): void {
-    if (result) {
-      this.rebuildModel(result, () => mode);
+  setTreeMode(mode: TreeMode, snap: ScanSnapshot | undefined): void {
+    if (snap?.result) {
+      this.rebuildModel(snap, () => mode);
     } else {
       this.treeMode = mode;
     }
@@ -113,9 +113,12 @@ export class JmixTreeDataProvider
     this._onDidChangeTreeData.fire(undefined);
   }
 
-  private rebuildModel(result: ProjectScanResult, getTreeMode: () => TreeMode): void {
+  private rebuildModel(snap: ScanSnapshot, getTreeMode: () => TreeMode): void {
     this.treeMode = getTreeMode();
-    this.model = buildTreeModel(result, { mode: this.treeMode });
+    this.model = buildTreeModel(snap.result!, {
+      mode: this.treeMode,
+      springConfigIndex: snap.springConfigIndex,
+    });
   }
 
   dispose(): void {

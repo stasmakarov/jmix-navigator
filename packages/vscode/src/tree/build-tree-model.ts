@@ -1,4 +1,4 @@
-import type { ProjectScanResult } from '@jmix-navigator/core';
+import type { ProjectScanResult, SpringConfigIndex } from '@jmix-navigator/core';
 
 import { buildByFeatureTree } from './build-by-feature-tree.js';
 import { buildByTypeTree } from './build-by-type-tree.js';
@@ -9,6 +9,7 @@ export { ROOT_ID } from './tree-helpers.js';
 
 export interface BuildTreeModelOptions {
   mode?: TreeMode;
+  springConfigIndex?: SpringConfigIndex;
 }
 
 export function buildTreeModel(
@@ -16,7 +17,9 @@ export function buildTreeModel(
   options: BuildTreeModelOptions = {},
 ): TreeModel {
   const mode = options.mode ?? 'type';
-  return mode === 'feature' ? buildByFeatureTree(result) : buildByTypeTree(result);
+  return mode === 'feature'
+    ? buildByFeatureTree(result, options)
+    : buildByTypeTree(result, options);
 }
 
 /** Flat lookup: node id → node (including roots and all descendants). */
