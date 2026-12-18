@@ -350,7 +350,7 @@ export function buildEntityAttributesRelations(
   }
 }
 
-function entityDataRepositoryNode(repo: DataRepositoryFact, indexes: ProjectIndexes): TreeNode {
+function entityDataRepositoryNode(repo: DataRepositoryFact, _indexes: ProjectIndexes): TreeNode {
   return {
     id: `tree:entityRepo:${repo.id}`,
     kind: 'dataRepository',

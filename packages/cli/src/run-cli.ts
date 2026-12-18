@@ -1,0 +1,80 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
+import { runSummaryCommand } from './commands/summary.js';
+import { defaultIo, type CliIo } from './io.js';
+import { ArgvUsageError, parseArgv } from './parse-argv.js';
+import { printUsage } from './usage.js';
+
+export async function resolveWorkspaceRoot(
+  rawRoot: string | undefined,
+  io: CliIo,
+): Promise<{ root: string | null; exitCode: number }> {
+  const resolved = path.resolve(rawRoot ?? io.cwd());
+  try {
+    const stat = await fs.stat(resolved);
+    if (!stat.isDirectory()) {
+      io.stderr(`Error: workspace root is not a directory: ${resolved}\n`);
+      return { root: null, exitCode: 3 };
+    }
+    return { root: resolved, exitCode: 0 };
+  } catch {
+    io.stderr(`Error: workspace root does not exist: ${resolved}\n`);
+    return { root: null, exitCode: 3 };
+  }
+}
+
+export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<number> {
+  let parsed;
+  try {
+    parsed = parseArgv(argv);
+  } catch (err) {
+    if (err instanceof ArgvUsageError) {
+      io.stderr(`Error: ${err.message}\n`);
+    } else {
+      const message = err instanceof Error ? err.message : String(err);
+      io.stderr(`Error: ${message}\n`);
+    }
+    printUsage(io);
+    return 2;
+  }
+
+  if (parsed.help) {
+    printUsage(io);
+    return 0;
+  }
+
+  if (!parsed.command) {
+    io.stderr('Error: missing required <command>\n');
+    printUsage(io);
+    return 2;
+  }
+
+  const { root, exitCode: rootCode } = await resolveWorkspaceRoot(parsed.root, io);
+  if (!root) {
+    return rootCode;
+  }
+
+  switch (parsed.command) {
+    case 'summary': {
+      const result = await runSummaryCommand(
+        {
+          workspaceRoot: root,
+          format: parsed.format,
+          maxChars: parsed.maxChars,
+          commandArgs: parsed.commandArgs,
+        },
+        io,
+      );
+      if (result.exitCode === 2) {
+        io.stderr('Error: summary accepts no positional arguments\n');
+        printUsage(io);
+      }
+      return result.exitCode;
+    }
+    default:
+      io.stderr(`Error: unknown command: ${parsed.command}\n`);
+      printUsage(io);
+      return 2;
+  }
+}

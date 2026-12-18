@@ -89,3 +89,4 @@ export type {
   ProjectFacts,
   ProjectScanResult,
 } from './project.js';
+export { computeModelRevision } from './model-revision.js';

@@ -1,0 +1,25 @@
+{
+  "name": "@jmix-navigator/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Headless CLI for Jmix Navigator",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "jmix-navigator": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@jmix-navigator/core": "*"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.8"
+  }
+}
