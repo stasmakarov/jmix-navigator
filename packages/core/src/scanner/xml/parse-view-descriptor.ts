@@ -9,6 +9,19 @@ import { isMsgReference, parseMsgKey } from './msg-key.js';
 
 export const FLOWUI_VIEW_NS = 'http://jmix.io/schema/flowui/view';
 export const FLOWUI_MAIN_VIEW_NS = 'http://jmix.io/schema/flowui/main-view';
+export const FLOWUI_FRAGMENT_NS = 'http://jmix.io/schema/flowui/fragment';
+
+/** Flow UI fragment XML linked from `@FragmentDescriptor`; not a view descriptor. */
+export function isFlowUiFragmentDescriptorXml(source: string): boolean {
+  const sample = source.slice(0, 8192);
+  if (!/<fragment[\s>]/i.test(sample)) {
+    return false;
+  }
+  return (
+    /xmlns\s*=\s*["']http:\/\/jmix\.io\/schema\/flowui\/fragment["']/i.test(sample) ||
+    /jmix\.io\/schema\/flowui\/fragment/i.test(sample)
+  );
+}
 
 function isAcceptedRootXmlns(localName: string, xmlns: string | undefined): boolean {
   if (!xmlns) {

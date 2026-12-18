@@ -16,9 +16,13 @@ import { linkViewsFromDescriptors } from '../scanner/view/link-views.js';
 import { sortLiquibaseOperationsInPlace } from '../scanner/liquibase-op-order.js';
 import { parseLiquibaseChangelogXml } from '../scanner/xml/parse-liquibase.js';
 import { parseMenuConfigXml } from '../scanner/xml/parse-menu-config.js';
-import { parseViewDescriptorXml, type ParsedViewDescriptor } from '../scanner/xml/parse-view-descriptor.js';
+import {
+  isFlowUiFragmentDescriptorXml,
+  parseViewDescriptorXml,
+  type ParsedViewDescriptor,
+} from '../scanner/xml/parse-view-descriptor.js';
 
-export type ViewParseEntry = ParsedViewDescriptor | 'parse-error';
+export type ViewParseEntry = ParsedViewDescriptor | 'parse-error' | 'fragment';
 
 export type FileParseEntry =
   | { kind: 'java'; path: string; moduleId: string; facts: JavaFileFacts }
@@ -113,6 +117,15 @@ export function parseFileContent(
         path: repoRelPath,
         moduleId,
         parsed: parseMenuConfigXml(text, repoRelPath, moduleId),
+      };
+    }
+    if (isFlowUiFragmentDescriptorXml(text)) {
+      return {
+        kind: 'view',
+        path: repoRelPath,
+        moduleId,
+        parsed: 'fragment',
+        gaps: [],
       };
     }
     const viewResult = parseViewDescriptorXml(text, repoRelPath);

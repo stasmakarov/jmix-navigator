@@ -8,7 +8,10 @@ import type {
   ViewFact,
 } from '../../model/index.js';
 import type { ParsedViewDescriptor } from '../xml/parse-view-descriptor.js';
-import { parseViewDescriptorXml } from '../xml/parse-view-descriptor.js';
+import {
+  isFlowUiFragmentDescriptorXml,
+  parseViewDescriptorXml,
+} from '../xml/parse-view-descriptor.js';
 import {
   packageFromJavaFile,
   pickExistingDescriptorPath,
@@ -25,7 +28,7 @@ export interface LinkedViewsResult {
 export function linkViewsFromDescriptors(
   controllerViews: ViewFact[],
   modules: GradleModuleInfo[],
-  parseByPath: Map<string, ParsedViewDescriptor | 'parse-error'>,
+  parseByPath: Map<string, ParsedViewDescriptor | 'parse-error' | 'fragment'>,
 ): LinkedViewsResult {
   const views: ViewFact[] = [];
   const viewDataContainers: ViewDataContainerFact[] = [];
@@ -58,7 +61,7 @@ export function linkViewsFromDescriptors(
         merged.descriptorFile = resolved;
         linkedDescriptorPaths.add(resolved);
         const parsed = parseByPath.get(resolved);
-        if (parsed && parsed !== 'parse-error') {
+        if (parsed && parsed !== 'parse-error' && parsed !== 'fragment') {
           merged = applyDescriptorToView(merged, parsed);
           viewDataContainers.push(
             ...containersFromDescriptor(merged.viewId, resolved, parsed),
@@ -83,7 +86,7 @@ export function linkViewsFromDescriptors(
         continue;
       }
       const parsed = parseByPath.get(xmlPath);
-      if (!parsed || parsed === 'parse-error') {
+      if (!parsed || parsed === 'parse-error' || parsed === 'fragment') {
         continue;
       }
       const syntheticViewId = `descriptor:${xmlPath}`;
@@ -140,10 +143,10 @@ export async function loadDescriptorParseCache(
   modules: GradleModuleInfo[],
   readFile: (absPath: string) => Promise<string | null>,
 ): Promise<{
-  parseByPath: Map<string, ParsedViewDescriptor | 'parse-error'>;
+  parseByPath: Map<string, ParsedViewDescriptor | 'parse-error' | 'fragment'>;
   gaps: ScanGap[];
 }> {
-  const parseByPath = new Map<string, ParsedViewDescriptor | 'parse-error'>();
+  const parseByPath = new Map<string, ParsedViewDescriptor | 'parse-error' | 'fragment'>();
   const gaps: ScanGap[] = [];
   const seen = new Set<string>();
 
@@ -162,6 +165,10 @@ export async function loadDescriptorParseCache(
           path: rel,
         });
         parseByPath.set(rel, 'parse-error');
+        continue;
+      }
+      if (isFlowUiFragmentDescriptorXml(text)) {
+        parseByPath.set(rel, 'fragment');
         continue;
       }
       const result = parseViewDescriptorXml(text, rel);

@@ -399,6 +399,29 @@ function normalizeMethodPath(routePath: string): string {
   return withSlash.replace(/\/+/g, '/');
 }
 
+/**
+ * Folder chain for the Endpoints tree and the method-level path shown on the leaf.
+ * When the controller has no class-level base path, intermediate URL segments become folders.
+ */
+function routeFolderSegments(
+  controllerBaseSegments: string[],
+  methodPath: string,
+): { folderSegments: string[]; leafMethodPath: string } {
+  if (controllerBaseSegments.length > 0) {
+    return { folderSegments: controllerBaseSegments, leafMethodPath: methodPath };
+  }
+  const normalized = normalizeMethodPath(methodPath);
+  const segments = pathSegments(normalized);
+  if (segments.length <= 1) {
+    return { folderSegments: [], leafMethodPath: normalized };
+  }
+  const leafSegment = segments[segments.length - 1]!;
+  return {
+    folderSegments: segments.slice(0, -1),
+    leafMethodPath: `/${leafSegment}`,
+  };
+}
+
 interface RouteLeaf {
   httpMethod?: string;
   methodPath: string;
@@ -460,15 +483,18 @@ export function buildEndpointsSection(
   type RouteInsert = RouteLeaf & { baseSegments: string[]; sortKey: string };
   const routes: RouteInsert[] = [];
   for (const endpoint of result.endpoints) {
-    const baseSegments = basePathSegments(endpoint.basePath);
-    const baseKey = baseSegments.join('/');
+    const controllerBaseSegments = basePathSegments(endpoint.basePath);
     for (const route of endpoint.routes) {
-      const methodPath = normalizeMethodPath(route.path);
+      const { folderSegments, leafMethodPath } = routeFolderSegments(
+        controllerBaseSegments,
+        route.path,
+      );
+      const sortPath = normalizeMethodPath(leafMethodPath);
       routes.push({
-        baseSegments,
-        sortKey: `${baseKey}\0${route.httpMethod ?? ''}\0${methodPath}`,
+        baseSegments: folderSegments,
+        sortKey: `${folderSegments.join('/')}\0${route.httpMethod ?? ''}\0${sortPath}`,
         httpMethod: route.httpMethod,
-        methodPath: route.path,
+        methodPath: leafMethodPath,
         returnType: route.returnType,
         location: loc(route.provenance.file, route.provenance.line),
         id: `tree:route:${endpoint.id}:${route.methodName}`,
@@ -504,8 +530,8 @@ function isDockerDeploy(file: ProjectFileFact): boolean {
 function isServerDeploy(file: ProjectFileFact): boolean {
   const posix = file.path.replace(/\\/g, '/').toLowerCase();
   return (
-    posix.includes('/deploy/') ||
-    posix.includes('/k8s/') ||
+    /(?:^|\/)deploy\//.test(posix) ||
+    /(?:^|\/)k8s\//.test(posix) ||
     fileBaseName(file.path).toLowerCase().endsWith('.service')
   );
 }

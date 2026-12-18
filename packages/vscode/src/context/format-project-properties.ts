@@ -1,4 +1,4 @@
-import type { ProjectScanResult } from '@jmix-navigator/core';
+import type { AddOnFact, ProjectScanResult } from '@jmix-navigator/core';
 
 import { formatProvenance } from './provenance-format.js';
 
@@ -50,10 +50,13 @@ export function formatProjectPropertiesMarkdown(result: ProjectScanResult): stri
     }
   }
 
-  if (props?.jmixDependencies && props.jmixDependencies.length > 0) {
+  const addOns = props?.addOns ?? [];
+  if (addOns.length > 0) {
     lines.push('', '## Jmix add-ons / dependencies');
-    for (const d of props.jmixDependencies) {
-      lines.push(`- ${line(d.coordinate, d.provenance)}`);
+    for (const addOn of [...addOns].sort((a, b) =>
+      a.displayName.localeCompare(b.displayName),
+    )) {
+      lines.push(...formatAddOnMarkdownLines(addOn));
     }
   }
 
@@ -72,4 +75,26 @@ export function formatProjectPropertiesMarkdown(result: ProjectScanResult): stri
   }
 
   return lines.join('\n');
+}
+
+function formatAddOnMarkdownLines(addOn: AddOnFact): string[] {
+  const artifactLines = [...addOn.artifacts].sort((a, b) => {
+    const v = a.variant.localeCompare(b.variant);
+    return v !== 0 ? v : a.coordinate.localeCompare(b.coordinate);
+  });
+  if (artifactLines.length === 1) {
+    const artifact = artifactLines[0]!;
+    const variantSuffix =
+      artifact.variant !== 'core' ? ` (${artifact.variant})` : '';
+    return [
+      `- **${addOn.displayName}**${variantSuffix}: ${line(artifact.coordinate, artifact.provenance)}`,
+    ];
+  }
+  const out = [`- **${addOn.displayName}**`];
+  for (const artifact of artifactLines) {
+    const variantPrefix =
+      artifact.variant !== 'core' ? `${artifact.variant}: ` : '';
+    out.push(`  - ${variantPrefix}${line(artifact.coordinate, artifact.provenance)}`);
+  }
+  return out;
 }

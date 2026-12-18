@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseViewDescriptorXml } from '../src/scanner/xml/parse-view-descriptor.js';
+import {
+  isFlowUiFragmentDescriptorXml,
+  parseViewDescriptorXml,
+} from '../src/scanner/xml/parse-view-descriptor.js';
 
 const FILE = 'src/main/resources/com/fixture/view/order-list-view.xml';
 
@@ -76,5 +79,10 @@ describe('parseViewDescriptorXml', () => {
   it('rejects non-view root cleanly', () => {
     const result = parseViewDescriptorXml('<databaseChangeLog/>', 'changelog.xml');
     expect(result.ok).toBe(false);
+  });
+
+  it('detects Flow UI fragment descriptors separately from views', () => {
+    const xml = `<fragment xmlns="http://jmix.io/schema/flowui/fragment"><layout/></fragment>`;
+    expect(isFlowUiFragmentDescriptorXml(xml)).toBe(true);
   });
 });

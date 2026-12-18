@@ -134,21 +134,26 @@ function ioJmixLogicalKey(group: string): string | null {
   return seg || null;
 }
 
+function looksLikeVersionToken(token: string): boolean {
+  return /^\d+(\.\d+){1,3}([.+_-][\w.-]*)?$/.test(token);
+}
+
 function extractVariant(logicalKey: string, artifact: string): string {
   let name = stripJmixPrefix(artifact);
   if (name.endsWith('-starter')) {
     name = name.slice(0, -'-starter'.length);
   }
+  let variant: string;
   if (logicalKey && name === logicalKey) {
-    return 'core';
+    variant = 'core';
+  } else if (logicalKey && name.startsWith(`${logicalKey}-`)) {
+    variant = name.slice(logicalKey.length + 1);
+  } else if (!name) {
+    variant = 'core';
+  } else {
+    variant = name;
   }
-  if (logicalKey && name.startsWith(`${logicalKey}-`)) {
-    return name.slice(logicalKey.length + 1);
-  }
-  if (!name) {
-    return 'core';
-  }
-  return name;
+  return looksLikeVersionToken(variant) ? 'core' : variant;
 }
 
 function displayNameForKey(key: string, kind: AddOnKind): string {
