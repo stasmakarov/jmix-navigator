@@ -1,4 +1,5 @@
 import {
+  filterGraphNodesAndEdges,
   GRAPH_EDGE_KINDS,
   SCHEMA_VERSION,
   queryNeighbors,
@@ -86,12 +87,28 @@ export function runNeighbors(
     return mcpToolError(envelope, lines.join('\n'), workspaceRoot);
   }
 
+  const filtered = filterGraphNodesAndEdges(
+    result.nodes,
+    result.edges,
+    workspaceRoot,
+  );
+  if (!filtered.nodes.some((n) => n.id === result.centerId)) {
+    const envelope = buildMcpEnvelope({
+      coreSchemaVersion: SCHEMA_VERSION,
+      modelRevision: snapshotView.modelRevision,
+      truncated: false,
+      stale: snapshotView.stale,
+      data: { target, nodes: [], edges: [] },
+    });
+    return mcpToolError(envelope, `Unknown graph node: "${target}"`, workspaceRoot);
+  }
+
   const data = {
     target,
     centerId: result.centerId,
     depth: result.depth,
-    nodes: result.nodes,
-    edges: result.edges,
+    nodes: filtered.nodes,
+    edges: filtered.edges,
   };
 
   const envelope = buildMcpEnvelope({

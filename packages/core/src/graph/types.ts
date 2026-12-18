@@ -21,7 +21,7 @@ export type GraphNodeKind =
   | 'menu-item'
   | 'attribute';
 
-export type GraphResolutionStatus = 'resolved' | 'unresolved' | 'ambiguous';
+export type GraphResolutionStatus = 'resolved' | 'unresolved' | 'ambiguous' | 'inferred';
 
 export interface GraphSourceRange {
   line: number;

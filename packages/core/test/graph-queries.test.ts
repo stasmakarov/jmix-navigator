@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  attributeNodeId,
+  enumNodeId,
   entityNodeId,
   queryNeighbors,
   queryPathsBetween,
@@ -73,6 +75,41 @@ describe('graph queries', () => {
       maxDepth: 2,
     });
     expect(result.error).toBe('unknown_to');
+  });
+
+  it('neighbors only returns edges whose endpoints are both in nodes (truncation)', async () => {
+    const scan = await scanProject(E2E);
+    const ticketId = entityNodeId('com.e2e.common.entity.Ticket');
+    const result = queryNeighbors(scan, { target: ticketId, depth: 3, nodeLimit: 5 });
+    expect(result.truncated).toBe(true);
+    const ids = new Set(result.nodes.map((n) => n.id));
+    for (const edge of result.edges) {
+      expect(ids.has(edge.from)).toBe(true);
+      expect(ids.has(edge.to)).toBe(true);
+    }
+  });
+
+  it('neighbors on enum includes attribute uses edge', async () => {
+    const scan = await scanProject(E2E);
+    const priorityEnum = enumNodeId('com.e2e.common.entity.Priority');
+    const result = queryNeighbors(scan, { target: priorityEnum, depth: 1 });
+    expect(result.error).toBeUndefined();
+    expect(result.nodes.some((n) => n.id === priorityEnum)).toBe(true);
+    const priorityAttr = attributeNodeId('com.e2e.common.entity.Ticket', 'priority');
+    expect(result.nodes.some((n) => n.id === priorityAttr)).toBe(true);
+    expect(
+      result.edges.some(
+        (e) => e.kind === 'uses' && e.from === priorityAttr && e.to === priorityEnum,
+      ),
+    ).toBe(true);
+  });
+
+  it('neighbors errors when target resolves but is not part of the built graph', async () => {
+    const scan = await scanProject(E2E);
+    const idAttr = attributeNodeId('com.e2e.common.entity.Ticket', 'id');
+    expect(scan.attributes.some((a) => a.id === idAttr)).toBe(true);
+    const result = queryNeighbors(scan, { target: idAttr });
+    expect(result.error).toBe('not_found');
   });
 
   it('query results are deterministic across repeated calls', async () => {

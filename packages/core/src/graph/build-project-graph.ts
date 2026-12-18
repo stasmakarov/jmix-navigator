@@ -3,8 +3,8 @@ import {
   classifyEntityViewRelation,
   type EntityViewRelationKind,
 } from '../linking/entity-view-relation.js';
-import { entityNodeId } from '../model/ids.js';
-import type { ProjectScanResult } from '../model/index.js';
+import { attributeNodeId, entityNodeId } from '../model/ids.js';
+import type { AttributeFact, EntityFact, EnumFact, ProjectScanResult } from '../model/index.js';
 import { moduleNameForId } from '../queries/module-for-path.js';
 
 import { graphProvenanceFromProvenance } from './provenance.js';
@@ -130,6 +130,18 @@ export function buildProjectGraph(scan: ProjectScanResult): ProjectGraph {
     );
   }
 
+  for (const en of scan.enums) {
+    ensureNode(
+      nodes,
+      scan,
+      en.id,
+      'enum',
+      en.fqn,
+      graphProvenanceFromProvenance(en.provenance, 'scanner/java-enum'),
+      en.moduleId,
+    );
+  }
+
   for (const item of scan.menuItems) {
     if (item.menuItemKind !== 'item') {
       continue;
@@ -146,6 +158,7 @@ export function buildProjectGraph(scan: ProjectScanResult): ProjectGraph {
   }
 
   addEntityStructuralEdges(scan, indexes, nodes, bag);
+  addEntityEnumAttributeEdges(scan, indexes, nodes, bag);
   addViewEntityEdges(scan, indexes, nodes, bag);
   addRoleGrantEdges(scan, nodes, bag);
   addMenuOpenEdges(scan, nodes, bag);
@@ -153,6 +166,88 @@ export function buildProjectGraph(scan: ProjectScanResult): ProjectGraph {
   const graph: ProjectGraph = { nodes, outgoing, incoming, edges };
   finalizeAdjacency(graph);
   return graph;
+}
+
+function resolveEnumForAttribute(
+  attr: AttributeFact,
+  entity: EntityFact,
+  enumByFqn: Map<string, EnumFact>,
+): EnumFact | undefined {
+  const raw = attr.javaType.trim();
+  if (!raw) {
+    return undefined;
+  }
+  const candidates = new Set<string>();
+  candidates.add(raw);
+  if (raw.includes('.')) {
+    candidates.add(raw);
+  } else {
+    candidates.add(`${entity.package}.${raw}`);
+    const entityPkg = entity.fqn.slice(0, entity.fqn.lastIndexOf('.'));
+    candidates.add(`${entityPkg}.${raw}`);
+  }
+  for (const c of candidates) {
+    const hit = enumByFqn.get(c);
+    if (hit) {
+      return hit;
+    }
+  }
+  for (const en of enumByFqn.values()) {
+    if (en.fqn.endsWith(`.${raw}`)) {
+      return en;
+    }
+  }
+  return undefined;
+}
+
+function addEntityEnumAttributeEdges(
+  scan: ProjectScanResult,
+  indexes: ProjectIndexes,
+  nodes: Map<string, GraphNode>,
+  bag: {
+    outgoing: Map<string, GraphEdge[]>;
+    incoming: Map<string, GraphEdge[]>;
+    edges: GraphEdge[];
+  },
+): void {
+  const enumByFqn = new Map(scan.enums.map((e) => [e.fqn, e]));
+
+  for (const attr of scan.attributes) {
+    const entity = indexes.entityById.get(attr.entityId);
+    if (!entity) {
+      continue;
+    }
+    const en = resolveEnumForAttribute(attr, entity, enumByFqn);
+    if (!en) {
+      continue;
+    }
+    ensureNode(
+      nodes,
+      scan,
+      en.id,
+      'enum',
+      en.fqn,
+      graphProvenanceFromProvenance(en.provenance, 'scanner/java-enum'),
+      en.moduleId,
+    );
+    const attrId = attributeNodeId(entity.fqn, attr.name);
+    ensureNode(
+      nodes,
+      scan,
+      attrId,
+      'attribute',
+      `${entity.fqn}.${attr.name}`,
+      graphProvenanceFromProvenance(attr.provenance, 'scanner/java-entity-attribute'),
+      entity.moduleId,
+    );
+    addEdge(bag, {
+      id: `uses:${attrId}:${en.id}`,
+      kind: 'uses',
+      from: attrId,
+      to: en.id,
+      provenance: graphProvenanceFromProvenance(attr.provenance, 'scanner/java-enum-attribute', 'resolved'),
+    });
+  }
 }
 
 function addEntityStructuralEdges(
@@ -245,13 +340,11 @@ function addViewEntityEdges(
       const primaryDc = (indexes.containersByViewId.get(view.viewId) ?? []).find(
         (dc) => dc.entityId === entityId,
       );
+      const linkResolution =
+        primaryDc || provenance === 'explicit' ? ('resolved' as const) : ('inferred' as const);
       const prov = primaryDc
-        ? graphProvenanceFromProvenance(primaryDc.provenance, 'linking/entity-view-relation', 'resolved')
-        : graphProvenanceFromProvenance(
-            view.provenance,
-            'linking/entity-view-relation',
-            provenance === 'explicit' ? 'resolved' : 'resolved',
-          );
+        ? graphProvenanceFromProvenance(primaryDc.provenance, 'linking/entity-view-relation', linkResolution)
+        : graphProvenanceFromProvenance(view.provenance, 'linking/entity-view-relation', linkResolution);
       addEdge(bag, {
         id: `view:${view.id}:entity:${entityId}:${relationKind}`,
         kind: viewEdgeKind(relationKind),

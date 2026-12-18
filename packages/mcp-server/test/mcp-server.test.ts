@@ -528,6 +528,39 @@ describe('jmix-navigator MCP server', () => {
     await client.close();
   });
 
+  it('honors .cursorignore in neighbors and find_entity', async () => {
+    const ticketId = entityNodeId('com.e2e.common.entity.Ticket');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jmix-mcp-graph-ignore-'));
+    try {
+      fs.cpSync(E2E_ROOT, path.join(tmp, 'proj'), { recursive: true });
+      const workspace = path.join(tmp, 'proj');
+      fs.writeFileSync(
+        path.join(workspace, '.cursorignore'),
+        '**/com/e2e/common/entity/Ticket.java\n',
+      );
+
+      const client = await connectInMemory(workspace);
+      const neighbors = await client.callTool({
+        name: 'neighbors',
+        arguments: { target: ticketId, depth: 1 },
+      });
+      expect(neighbors.isError).toBe(true);
+      const neighText = (neighbors.content?.[0] as { text?: string })?.text ?? '';
+      expect(neighText).toContain('Unknown graph node');
+
+      const find = await client.callTool({
+        name: 'find_entity',
+        arguments: { query: 'com.e2e.common.entity.Ticket', limit: 20, exact: true },
+      });
+      expect(find.isError).toBeFalsy();
+      const data = envelopeFromTool(find).data as { candidates: unknown[] };
+      expect(data.candidates).toHaveLength(0);
+      await client.close();
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   it('neighbors returns provenance-bearing nodes and edges', async () => {
     const client = await connectInMemory(E2E_ROOT);
     const ticketId = entityNodeId('com.e2e.common.entity.Ticket');

@@ -32,3 +32,7 @@ export {
   type QueryPathsBetweenOptions,
   type QueryPathsBetweenResult,
 } from './paths-between.js';
+export {
+  filterGraphNodesAndEdges,
+  filterGraphPathsForExport,
+} from './prepare-graph-export.js';

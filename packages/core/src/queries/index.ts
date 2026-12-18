@@ -29,6 +29,7 @@ export {
   type ListUnresolvedResult,
   type ListUnresolvedRow,
 } from './list-unresolved.js';
+export { filterFindNodeMatchesForExport } from './prepare-find-export.js';
 export {
   listMissingTranslations,
   type ListMissingTranslationsOptions,

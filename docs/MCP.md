@@ -131,7 +131,7 @@ Entity/view list tools (`find_entity`, `views_for_entity`, `roles_*`) use a sing
 
 ### Graph tools (`neighbors`, `paths_between`)
 
-Nodes are scan artifacts with stable ids (`entity:…`, `view:…`, `role:…`, etc.). Edges use kinds aligned with the project graph model: `extends`, `relatesTo`, `lists`, `reads`, `edits`, `uses`, `grants`, `opens`. Every returned node and edge includes **provenance**: repo-relative `source` range, `extractor` id (for example `scanner/java-entity-relation` or `linking/entity-view-relation`), and `confidence` / `resolution` when known.
+Nodes are scan artifacts with stable ids (`entity:…`, `view:…`, `role:…`, `enum:…`, etc.). Edges use kinds aligned with the project graph model: `extends`, `relatesTo`, `lists`, `reads`, `edits`, `uses`, `grants`, `opens`. Every returned node and edge includes **provenance**: repo-relative `source` range, `extractor` id (for example `scanner/java-entity-relation` or `linking/entity-view-relation`), and `confidence` / `resolution` when known. View→entity links inferred only from heuristics (no data-container XML) carry `resolution: "inferred"` rather than `"resolved"`.
 
 | Input (`neighbors`) | Default | Max |
 |-----------------------|---------|-----|
@@ -169,7 +169,7 @@ Nodes are scan artifacts with stable ids (`entity:…`, `view:…`, `role:…`, 
 
 `paths_between` returns `data.paths[].edges` (empty array when no route exists within `maxDepth`). Unknown or ambiguous node symbols yield `isError: true` with a clear message — not an empty success.
 
-List tools `views_for_entity` and `list_unresolved` also attach link/reference provenance on rows where the graph already computed a source range.
+List tools `views_for_entity` and `list_unresolved` also attach link/reference provenance on rows where the graph already computed a source range. Graph tools and `find_entity` honor `.cursorignore` the same way as context export: nodes whose source file is ignored are omitted with their incident edges, and entity find candidates in ignored files are not returned.
 
 Later phases will add effective config preview (see [DESIGN.md](DESIGN.md) §9.2).
 

@@ -1,4 +1,6 @@
 import {
+  buildProjectGraph,
+  filterGraphPathsForExport,
   GRAPH_EDGE_KINDS,
   SCHEMA_VERSION,
   queryPathsBetween,
@@ -58,11 +60,25 @@ export function runPathsBetween(
     pathLimit: input.limit,
   });
 
+  const graph = buildProjectGraph(snapshotView.scan);
+  const pathNodeIds = new Set<string>();
+  for (const p of result.paths) {
+    for (const e of p.edges) {
+      pathNodeIds.add(e.from);
+      pathNodeIds.add(e.to);
+    }
+  }
+  const pathNodes = [...pathNodeIds]
+    .map((id) => graph.nodes.get(id))
+    .filter((n): n is NonNullable<typeof n> => n !== undefined);
+
+  const paths = filterGraphPathsForExport(result.paths, pathNodes, workspaceRoot);
+
   const emptyOk = {
     fromId: result.fromId,
     toId: result.toId,
     maxDepth: result.maxDepth,
-    paths: result.paths,
+    paths,
   };
 
   if (result.error === 'unknown_from') {

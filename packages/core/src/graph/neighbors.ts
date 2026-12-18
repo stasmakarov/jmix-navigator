@@ -107,14 +107,22 @@ export function queryNeighbors(
   const graph = buildProjectGraph(scan);
   const centerId = resolved.nodeId;
 
+  if (!graph.nodes.has(centerId)) {
+    return {
+      centerId,
+      depth,
+      nodes: [],
+      edges: [],
+      truncated: false,
+      error: 'not_found',
+    };
+  }
+
   const nodeMap = new Map<string, GraphNode>();
   const edgeMap = new Map<string, GraphEdge>();
   let truncated = false;
 
-  const centerNode = graph.nodes.get(centerId);
-  if (centerNode) {
-    nodeMap.set(centerId, centerNode);
-  }
+  nodeMap.set(centerId, graph.nodes.get(centerId)!);
 
   let frontier = [centerId];
   const visited = new Set<string>([centerId]);
@@ -128,9 +136,11 @@ export function queryNeighbors(
         edgeAllowed(e, options.edgeKinds),
       );
       for (const edge of edges) {
-        edgeMap.set(edge.id, edge);
         for (const nid of neighborNodeIds(edge, current)) {
           if (visited.has(nid)) {
+            if (nodeMap.has(nid) && nodeMap.has(current)) {
+              edgeMap.set(edge.id, edge);
+            }
             continue;
           }
           if (nodeMap.size >= nodeLimit) {
@@ -144,6 +154,7 @@ export function queryNeighbors(
           visited.add(nid);
           nodeMap.set(nid, node);
           nextFrontier.push(nid);
+          edgeMap.set(edge.id, edge);
         }
       }
       if (truncated) {
@@ -156,8 +167,11 @@ export function queryNeighbors(
     frontier = [...new Set(nextFrontier)].sort((a, b) => a.localeCompare(b));
   }
 
+  const nodeIds = new Set(nodeMap.keys());
   const nodes = [...nodeMap.values()].sort((a, b) => a.id.localeCompare(b.id));
-  const edges = [...edgeMap.values()].sort((a, b) => a.id.localeCompare(b.id));
+  const edges = [...edgeMap.values()]
+    .filter((e) => nodeIds.has(e.from) && nodeIds.has(e.to))
+    .sort((a, b) => a.id.localeCompare(b.id));
 
   return {
     centerId,
