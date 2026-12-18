@@ -48,3 +48,33 @@ export {
   type EntityContextTargetMatch,
   type ResolveEntityContextTargetResult,
 } from './resolve-entity-target.js';
+export { buildViewContextModel } from './build-view-context-model.js';
+export {
+  filterViewContextForExport,
+  maskSecretsInViewContextModel,
+  prepareViewContextForExport,
+} from './apply-context-hygiene.js';
+export {
+  formatViewContextFromModel,
+  formatViewContextMarkdown,
+  type FormatViewContextOptions,
+} from './format-view-context.js';
+export {
+  collectViewRelatedPaths,
+  viewScopedConflicts,
+  viewScopedGaps,
+  viewScopedUnresolved,
+} from './view-issues.js';
+export {
+  resolveViewContextTarget,
+  type ViewContextTargetMatch,
+  type ResolveViewContextTargetResult,
+} from './resolve-view-target.js';
+export type {
+  ViewContextModel,
+  ViewContextDiagnostics,
+  ViewContextDataContainerRow,
+  ViewContextRoleRow,
+  ViewContextRolePolicyRow,
+  ViewPolicyGrantKind,
+} from './view-context-types.js';

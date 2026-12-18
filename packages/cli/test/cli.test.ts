@@ -12,8 +12,10 @@ import {
   computeModelRevision,
   entityNodeId,
   formatEntityContextMarkdown,
+  formatViewContextMarkdown,
   SCHEMA_VERSION,
   scanProject,
+  viewNodeId,
 } from '@jmix-navigator/core';
 
 const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -376,6 +378,149 @@ describe('runCli', () => {
     expect(stderr()).toContain('no entity matched');
   });
 
+  it('context view markdown and JSON on jmix-composite-e2e Ticket.list', async () => {
+    const scan = await scanProject(E2E_ROOT);
+    const ticketListId = viewNodeId('Ticket.list');
+    const expected = formatViewContextMarkdown(scan, ticketListId, {
+      workspaceRoot: E2E_ROOT,
+    });
+
+    const { io, stdout } = captureIo(E2E_ROOT);
+    const code = await runCli(['--root', E2E_ROOT, 'context', 'view', 'Ticket.list'], io);
+    expect(code).toBe(0);
+    expect(stdout()).toBe(`${expected}\n`);
+
+    const { io: io2, stdout: out2 } = captureIo(E2E_ROOT);
+    const jsonCode = await runCli(
+      ['--root', E2E_ROOT, '--json', 'context', 'view', ticketListId],
+      io2,
+    );
+    expect(jsonCode).toBe(0);
+    const envelope = JSON.parse(out2()) as {
+      command: string;
+      ok: boolean;
+      data: {
+        viewNodeId: string;
+        header: { viewId: string; route?: string; controllerFile?: string; descriptorFile?: string };
+        dataContainers: Array<{ containerId: string; entityFqn?: string }>;
+        roles: Array<{ policies: Array<{ grantKind: string }> }>;
+        menuItems: unknown[];
+        diagnostics: {
+          violations: unknown[];
+          unknown: unknown[];
+          parseErrors: unknown[];
+          otherGaps: unknown[];
+          unresolved: unknown[];
+          conflicts: unknown[];
+        };
+      };
+    };
+    expect(envelope.command).toBe('context');
+    expect(envelope.ok).toBe(true);
+    expect(envelope.data.viewNodeId).toBe(ticketListId);
+    expect(envelope.data.header.viewId).toBe('Ticket.list');
+    expect(envelope.data.dataContainers.length).toBeGreaterThan(0);
+    expect(envelope.data.roles.length).toBeGreaterThan(0);
+    expect(envelope.data.menuItems.length).toBeGreaterThan(0);
+    expect(envelope.data.diagnostics).toMatchObject({
+      violations: expect.any(Array),
+      unknown: expect.any(Array),
+      parseErrors: expect.any(Array),
+      otherGaps: expect.any(Array),
+      unresolved: expect.any(Array),
+      conflicts: expect.any(Array),
+    });
+  });
+
+  it('context view redacts descriptorPath when descriptor XML is in .cursorignore', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jmix-ctx-view-xml-'));
+    try {
+      fs.cpSync(E2E_ROOT, tmp, { recursive: true });
+      fs.writeFileSync(path.join(tmp, '.cursorignore'), '**/ticket-list-view.xml\n');
+
+      const { io: ioMd, stdout: mdOut } = captureIo(tmp);
+      const mdCode = await runCli(['--root', tmp, 'context', 'view', 'Ticket.list'], ioMd);
+      expect(mdCode).toBe(0);
+      expect(mdOut()).toContain('**Descriptor path:** `[excluded]`');
+      expect(mdOut()).not.toMatch(/Descriptor path:.*ticket-list-view\.xml/);
+
+      const { io, stdout } = captureIo(tmp);
+      const code = await runCli(
+        ['--root', tmp, '--json', 'context', 'view', viewNodeId('Ticket.list')],
+        io,
+      );
+      expect(code).toBe(0);
+      const envelope = JSON.parse(stdout()) as {
+        ok: boolean;
+        data: {
+          header: {
+            descriptorPath?: string;
+            descriptorFile?: string;
+            descriptorProvenance?: { file: string };
+          };
+        };
+      };
+      expect(envelope.ok).toBe(true);
+      expect(envelope.data.header.descriptorPath).toBe('[excluded]');
+      expect(envelope.data.header.descriptorFile).toBe('[excluded]');
+      expect(envelope.data.header.descriptorProvenance?.file).toBe('[excluded]');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('context view TicketReaderRole lists Ticket.list as an explicit grant', async () => {
+    const { io, stdout } = captureIo(E2E_ROOT);
+    const code = await runCli(['--root', E2E_ROOT, '--json', 'context', 'view', 'Ticket.list'], io);
+    expect(code).toBe(0);
+    const envelope = JSON.parse(stdout()) as {
+      data: {
+        roles: Array<{ code: string; policies: Array<{ grantKind: string; viewIds: string[] }> }>;
+      };
+    };
+    const reader = envelope.data.roles.find((r) => r.code === 'ticket-reader');
+    expect(reader).toBeDefined();
+    const listPolicy = reader!.policies.find((p) => p.viewIds.includes('Ticket.list'));
+    expect(listPolicy?.grantKind).toBe('explicit');
+  });
+
+  it('context view exits 1 when target is not found', async () => {
+    const { io, stderr } = captureIo(E2E_ROOT);
+    const code = await runCli(['--root', E2E_ROOT, 'context', 'view', 'zzz-no-such-view'], io);
+    expect(code).toBe(1);
+    expect(stderr()).toContain('no view matched');
+  });
+
+  it('context view exits 2 for ambiguous duplicate view id in jmix-views-mini', async () => {
+    const viewsRoot = path.join(CORE_FIXTURES, 'jmix-views-mini');
+    const { io, stdout } = captureIo(viewsRoot);
+    const code = await runCli(['--root', viewsRoot, 'context', 'view', 'Dup.shared'], io);
+    expect(code).toBe(2);
+    const md = stdout();
+    expect(md).toContain('Ambiguous');
+    expect(md).toContain('view:');
+    expect(md).toMatch(/`[^`]+\.java:\d+`/);
+  });
+
+  it('context view exits 2 for ambiguous duplicate view id in a temp copy', async () => {
+    const viewsRoot = path.join(CORE_FIXTURES, 'jmix-views-mini');
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'jmix-ctx-view-dup-'));
+    try {
+      fs.cpSync(viewsRoot, tmp, { recursive: true });
+      const { io, stdout } = captureIo(tmp);
+      const code = await runCli(['--root', tmp, '--json', 'context', 'view', 'Dup.shared'], io);
+      expect(code).toBe(2);
+      const envelope = JSON.parse(stdout()) as {
+        ok: boolean;
+        data: { ambiguous: Array<{ nodeId: string; viewId: string }> };
+      };
+      expect(envelope.ok).toBe(false);
+      expect(envelope.data.ambiguous).toHaveLength(2);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   it('context exits 2 when subject or target is missing', async () => {
     const { io: io1, stderr: err1 } = captureIo(E2E_ROOT);
     expect(await runCli(['--root', E2E_ROOT, 'context'], io1)).toBe(2);
@@ -386,7 +531,7 @@ describe('runCli', () => {
     expect(err2()).toContain('requires a target');
 
     const { io: io3, stderr: err3 } = captureIo(E2E_ROOT);
-    expect(await runCli(['--root', E2E_ROOT, 'context', 'view', 'x'], io3)).toBe(2);
+    expect(await runCli(['--root', E2E_ROOT, 'context', 'module', 'x'], io3)).toBe(2);
     expect(err3()).toContain('unknown context subject');
   });
 });

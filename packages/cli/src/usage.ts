@@ -24,6 +24,8 @@ export function printUsage(io: CliIo): void {
       '      [--exact]           Case-sensitive whole-field match',
       '  context entity <target>',
       '                    Entity context export (Markdown by default; same filters as the extension)',
+      '  context view <target>',
+      '                    View context export (Markdown by default; same export hygiene as entity)',
       '',
       'Exit codes:',
       '  0  success',
