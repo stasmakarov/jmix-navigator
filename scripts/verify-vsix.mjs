@@ -1,6 +1,6 @@
-#!/usr/bin/env node
 /**
  * Verify a jmix-navigator VSIX contains only allowed paths (no src/, test/, etc.).
+ * Invoked via `node scripts/verify-vsix.mjs` (no shebang: Vitest imports this on Windows).
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
