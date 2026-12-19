@@ -11,7 +11,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { createRequire } from 'node:module';
+import { builtinModules, createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -28,8 +28,14 @@ const LOCAL_SIG = 0x04034b50;
 const PROJECT_TREE_VIEW_ID = 'jmixNavigator.projectTree';
 
 /** Node built-ins and the VS Code API are the only runtime requires allowed in the bundle. */
-const ALLOWED_RUNTIME_REQUIRE =
-  /^(?:vscode|node:[\w./-]+|[\w./-]+)$/;
+const BUILTIN_MODULES = new Set(builtinModules);
+/** @param {string} spec */
+function isAllowedRuntimeRequire(spec) {
+  if (spec === 'vscode' || spec.startsWith('node:')) {
+    return true;
+  }
+  return BUILTIN_MODULES.has(spec) || BUILTIN_MODULES.has(spec.split('/')[0]);
+}
 
 /**
  * @param {Buffer} buf
@@ -149,7 +155,7 @@ export function assertNoBrokenRuntimeRequires(jsSource) {
       errors.push(`bundled extension must not use relative require at runtime: require(${JSON.stringify(spec)})`);
       continue;
     }
-    if (!ALLOWED_RUNTIME_REQUIRE.test(spec)) {
+    if (!isAllowedRuntimeRequire(spec)) {
       errors.push(`unexpected runtime require: require(${JSON.stringify(spec)})`);
     }
   }
@@ -283,8 +289,16 @@ export function stageExtensionForIsolatedRequire(extensionJs, destRoot) {
 export function verifyIsolatedExtensionActivate(extensionJsPath) {
   const extensionRoot = path.dirname(path.dirname(extensionJsPath));
   const require = createRequire(extensionJsPath);
-  const ext = require(extensionJsPath);
   const errors = [];
+  let ext;
+  try {
+    ext = require(extensionJsPath);
+  } catch (err) {
+    return {
+      ok: false,
+      errors: [`require(dist/extension.js) failed: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}`],
+    };
+  }
   if (typeof ext.activate !== 'function') {
     errors.push('extension bundle must export activate');
   }
