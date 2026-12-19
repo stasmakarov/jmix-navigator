@@ -1,9 +1,20 @@
 /**
- * Verify a jmix-navigator VSIX contains only allowed paths (no src/, test/, etc.).
+ * Verify a jmix-navigator VSIX contains only allowed paths (no src/, test/, etc.)
+ * and that extension/dist/extension.js loads without node_modules (jsonc-parser bundle check).
  * Invoked via `node scripts/verify-vsix.mjs` (no shebang: Vitest imports this on Windows).
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import {
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -12,6 +23,107 @@ const vscodePkg = path.join(repoRoot, 'packages/vscode');
 
 const EOCD_SIG = 0x06054b50;
 const CD_SIG = 0x02014b50;
+const LOCAL_SIG = 0x04034b50;
+
+const PROJECT_TREE_VIEW_ID = 'jmixNavigator.projectTree';
+
+/** Node built-ins and the VS Code API are the only runtime requires allowed in the bundle. */
+const ALLOWED_RUNTIME_REQUIRE =
+  /^(?:vscode|node:[\w./-]+|[\w./-]+)$/;
+
+/**
+ * @param {Buffer} buf
+ */
+function findEndOfCentralDirectory(buf) {
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 0xffff); i--) {
+    if (buf.readUInt32LE(i) === EOCD_SIG) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * @typedef {{ name: string; localHeaderOffset: number; compression: number; compressedSize: number; uncompressedSize: number }} ZipCentralEntry
+ */
+
+/**
+ * @param {Buffer} buf
+ * @returns {ZipCentralEntry[]}
+ */
+function listZipCentralEntries(buf) {
+  const eocd = findEndOfCentralDirectory(buf);
+  if (eocd < 0) {
+    throw new Error('Not a zip archive (no end of central directory)');
+  }
+  const count = buf.readUInt16LE(eocd + 10);
+  let offset = buf.readUInt32LE(eocd + 16);
+  if (count === 0xffff || offset === 0xffffffff) {
+    throw new Error('ZIP64 archives are not supported');
+  }
+  /** @type {ZipCentralEntry[]} */
+  const entries = [];
+  for (let n = 0; n < count; n++) {
+    if (offset + 46 > buf.length || buf.readUInt32LE(offset) !== CD_SIG) {
+      throw new Error('Corrupt zip central directory');
+    }
+    const nameLen = buf.readUInt16LE(offset + 28);
+    const extraLen = buf.readUInt16LE(offset + 30);
+    const commentLen = buf.readUInt16LE(offset + 32);
+    const localHeaderOffset = buf.readUInt32LE(offset + 42);
+    const compression = buf.readUInt16LE(offset + 10);
+    const compressedSize = buf.readUInt32LE(offset + 20);
+    const uncompressedSize = buf.readUInt32LE(offset + 24);
+    const name = buf.toString('utf8', offset + 46, offset + 46 + nameLen);
+    entries.push({
+      name,
+      localHeaderOffset,
+      compression,
+      compressedSize,
+      uncompressedSize,
+    });
+    offset += 46 + nameLen + extraLen + commentLen;
+  }
+  return entries;
+}
+
+/**
+ * @param {Buffer} buf
+ * @param {ZipCentralEntry} entry
+ * @returns {Buffer}
+ */
+function readZipEntryPayload(buf, entry) {
+  const { localHeaderOffset, compression, compressedSize, uncompressedSize } = entry;
+  if (buf.readUInt32LE(localHeaderOffset) !== LOCAL_SIG) {
+    throw new Error(`Corrupt zip local header at offset ${localHeaderOffset}`);
+  }
+  const nameLen = buf.readUInt16LE(localHeaderOffset + 26);
+  const extraLen = buf.readUInt16LE(localHeaderOffset + 28);
+  const dataStart = localHeaderOffset + 30 + nameLen + extraLen;
+  const compressed = buf.subarray(dataStart, dataStart + compressedSize);
+  if (compression === 0) {
+    return compressed;
+  }
+  if (compression === 8) {
+    return zlib.inflateRawSync(compressed, { maxOutputLength: uncompressedSize || undefined });
+  }
+  throw new Error(`Unsupported zip compression method ${compression}`);
+}
+
+/**
+ * @param {string} vsixPath
+ * @param {string} entryName
+ */
+export function readVsixEntry(vsixPath, entryName) {
+  const buf = readFileSync(vsixPath);
+  const normalized = entryName.replace(/\\/g, '/');
+  const entries = listZipCentralEntries(buf);
+  const match = entries.find((e) => e.name.replace(/\\/g, '/') === normalized);
+  if (!match) {
+    throw new Error(`VSIX missing entry: ${entryName}`);
+  }
+  return readZipEntryPayload(buf, match);
+}
 
 /**
  * List zip entry names by reading the central directory (no `unzip` binary,
@@ -20,33 +132,251 @@ const CD_SIG = 0x02014b50;
  */
 export function listVsixEntryNames(vsixPath) {
   const buf = readFileSync(vsixPath);
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 0xffff); i--) {
-    if (buf.readUInt32LE(i) === EOCD_SIG) {
-      eocd = i;
-      break;
+  return listZipCentralEntries(buf).map((e) => e.name);
+}
+
+/**
+ * @param {string} jsSource
+ * @returns {{ ok: boolean; errors: string[] }}
+ */
+export function assertNoBrokenRuntimeRequires(jsSource) {
+  const errors = [];
+  const re = /require\s*\(\s*(['"])([^'"]+)\1\s*\)/g;
+  let m;
+  while ((m = re.exec(jsSource)) !== null) {
+    const spec = m[2];
+    if (spec.startsWith('./') || spec.startsWith('../')) {
+      errors.push(`bundled extension must not use relative require at runtime: require(${JSON.stringify(spec)})`);
+      continue;
+    }
+    if (!ALLOWED_RUNTIME_REQUIRE.test(spec)) {
+      errors.push(`unexpected runtime require: require(${JSON.stringify(spec)})`);
     }
   }
-  if (eocd < 0) {
-    throw new Error(`Not a zip archive (no end of central directory): ${vsixPath}`);
+  return { ok: errors.length === 0, errors };
+}
+
+/**
+ * Source for a minimal vscode stub written beside the extracted extension (no JSON — uses functions).
+ * @returns {string}
+ */
+export function buildMinimalVscodeMockModuleSource() {
+  return `'use strict';
+const treeRegistrations = [];
+const noopDisposable = () => ({ dispose() {} });
+class Disposable {
+  constructor(callOnDispose) {
+    this._callOnDispose = callOnDispose;
   }
-  const count = buf.readUInt16LE(eocd + 10);
-  let offset = buf.readUInt32LE(eocd + 16);
-  if (count === 0xffff || offset === 0xffffffff) {
-    throw new Error(`ZIP64 archives are not supported: ${vsixPath}`);
-  }
-  const names = [];
-  for (let n = 0; n < count; n++) {
-    if (offset + 46 > buf.length || buf.readUInt32LE(offset) !== CD_SIG) {
-      throw new Error(`Corrupt zip central directory in ${vsixPath}`);
+  dispose() {
+    if (this._callOnDispose) {
+      this._callOnDispose();
+      this._callOnDispose = undefined;
     }
-    const nameLen = buf.readUInt16LE(offset + 28);
-    const extraLen = buf.readUInt16LE(offset + 30);
-    const commentLen = buf.readUInt16LE(offset + 32);
-    names.push(buf.toString('utf8', offset + 46, offset + 46 + nameLen));
-    offset += 46 + nameLen + extraLen + commentLen;
   }
-  return names;
+}
+class EventEmitter {
+  constructor() {
+    this.event = () => noopDisposable();
+  }
+  fire() {}
+  dispose() {}
+}
+class Uri {
+  static file(p) {
+    return { fsPath: p, scheme: 'file', path: p };
+  }
+  static joinPath(base, ...parts) {
+    const basePath = base.fsPath || base.path;
+    return Uri.file([basePath, ...parts].join('/').replace(/\\/+/g, '/'));
+  }
+}
+const configuration = {
+  get(key) {
+    if (key === 'jmixNavigator.treeMode') return 'type';
+    if (key === 'jmixNavigator.launchProfiles') return [];
+    if (key === 'jmixNavigator.launchModule') return undefined;
+    if (key === 'jmixNavigator.mcp.enabled') return false;
+    return undefined;
+  },
+  async update() {},
+};
+module.exports = {
+  Disposable,
+  EventEmitter,
+  Uri,
+  StatusBarAlignment: { Left: 1 },
+  ConfigurationTarget: { Global: 1 },
+  TextEditorRevealType: { InCenter: 1 },
+  workspace: {
+    getConfiguration: () => configuration,
+    workspaceFolders: undefined,
+    onDidChangeConfiguration: () => noopDisposable(),
+    onDidChangeWorkspaceFolders: () => noopDisposable(),
+    onDidChangeTextDocument: () => noopDisposable(),
+    onDidSaveTextDocument: () => noopDisposable(),
+    fs: {
+      readFile: async () => {
+        const err = new Error('FileNotFound');
+        err.code = 'FileNotFound';
+        throw err;
+      },
+      writeFile: async () => {},
+    },
+    openTextDocument: async () => ({ uri: Uri.file('') }),
+  },
+  window: {
+    registerTreeDataProvider(id, provider) {
+      treeRegistrations.push({ id, provider });
+      return noopDisposable();
+    },
+    createStatusBarItem: () => ({
+      show() {},
+      dispose() {},
+      text: '',
+      tooltip: '',
+      command: '',
+    }),
+    showWarningMessage: async () => undefined,
+    showInformationMessage: async () => undefined,
+    showErrorMessage: async () => undefined,
+    showQuickPick: async () => undefined,
+    createTerminal: () => ({ show() {}, sendText() {}, dispose() {} }),
+    showTextDocument: async () => ({ selection: {}, revealRange() {} }),
+  },
+  commands: {
+    executeCommand: async () => undefined,
+    registerCommand: () => noopDisposable(),
+  },
+  env: { shell: '' },
+  lm: undefined,
+  cursor: undefined,
+};
+module.exports.__getTreeRegistrations = () => treeRegistrations.slice();
+`;
+}
+
+/**
+ * Extract extension/dist/extension.js under destRoot/extension/ with vscode mock in node_modules.
+ * destRoot must not sit under the repo (use os.tmpdir()).
+ *
+ * @param {Buffer} extensionJs
+ * @param {string} destRoot
+ * @returns {string} path to extension.js
+ */
+export function stageExtensionForIsolatedRequire(extensionJs, destRoot) {
+  const extensionRoot = path.join(destRoot, 'extension');
+  const distDir = path.join(extensionRoot, 'dist');
+  const vscodeDir = path.join(extensionRoot, 'node_modules', 'vscode');
+  mkdirSync(distDir, { recursive: true });
+  mkdirSync(vscodeDir, { recursive: true });
+  const extensionJsPath = path.join(distDir, 'extension.js');
+  writeFileSync(extensionJsPath, extensionJs);
+  writeFileSync(path.join(vscodeDir, 'package.json'), JSON.stringify({ name: 'vscode', main: 'index.js' }));
+  writeFileSync(path.join(vscodeDir, 'index.js'), buildMinimalVscodeMockModuleSource());
+  return extensionJsPath;
+}
+
+/**
+ * @param {string} extensionJsPath absolute path to staged extension/dist/extension.js
+ */
+export function verifyIsolatedExtensionActivate(extensionJsPath) {
+  const extensionRoot = path.dirname(path.dirname(extensionJsPath));
+  const require = createRequire(extensionJsPath);
+  const ext = require(extensionJsPath);
+  const errors = [];
+  if (typeof ext.activate !== 'function') {
+    errors.push('extension bundle must export activate');
+  }
+  if (typeof ext.deactivate !== 'function') {
+    errors.push('extension bundle must export deactivate');
+  }
+  if (errors.length > 0) {
+    return { ok: false, errors };
+  }
+
+  const vscodePath = path.join(extensionRoot, 'node_modules', 'vscode');
+  const vscode = require(vscodePath);
+
+  const context = {
+    extensionUri: vscode.Uri.file(extensionRoot),
+    extensionPath: extensionRoot,
+    subscriptions: [],
+  };
+
+  try {
+    ext.activate(context);
+  } catch (err) {
+    return {
+      ok: false,
+      errors: [
+        `activate() threw: ${err instanceof Error ? err.message : String(err)}`,
+      ],
+    };
+  }
+
+  const trees =
+    typeof vscode.__getTreeRegistrations === 'function'
+      ? vscode.__getTreeRegistrations()
+      : [];
+  const tree = trees.find((t) => t.id === PROJECT_TREE_VIEW_ID);
+  if (!tree) {
+    errors.push(`activate() did not register tree data provider ${PROJECT_TREE_VIEW_ID}`);
+  } else if (!tree.provider) {
+    errors.push('tree data provider registration had no provider instance');
+  }
+
+  try {
+    ext.deactivate();
+  } catch (err) {
+    errors.push(`deactivate() threw: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
+/**
+ * @param {string} vsixPath
+ * @returns {{ ok: boolean; errors: string[] }}
+ */
+export function verifyPackagedExtensionLoads(vsixPath) {
+  const errors = [];
+  let extensionJs;
+  try {
+    extensionJs = readVsixEntry(vsixPath, 'extension/dist/extension.js');
+  } catch (err) {
+    return {
+      ok: false,
+      errors: [err instanceof Error ? err.message : String(err)],
+    };
+  }
+
+  const src = extensionJs.toString('utf8');
+  const reqCheck = assertNoBrokenRuntimeRequires(src);
+  if (!reqCheck.ok) {
+    errors.push(...reqCheck.errors);
+    return { ok: false, errors };
+  }
+
+  const destRoot = path.join(
+    os.tmpdir(),
+    `jmix-navigator-vsix-verify-${process.pid}-${Date.now()}`,
+  );
+  try {
+    const extensionJsPath = stageExtensionForIsolatedRequire(extensionJs, destRoot);
+    const activateCheck = verifyIsolatedExtensionActivate(extensionJsPath);
+    if (!activateCheck.ok) {
+      errors.push(...activateCheck.errors);
+    }
+  } finally {
+    try {
+      rmSync(destRoot, { recursive: true, force: true });
+    } catch {
+      /* ignore cleanup failures */
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
 }
 
 const FORBIDDEN_PATTERNS = [
@@ -141,7 +471,10 @@ function main() {
   const arg = process.argv[2];
   const vsixPath = resolveVsixPath(arg);
   const entries = listVsixEntryNames(vsixPath);
-  const result = verifyVsixEntries(entries);
+  const layout = verifyVsixEntries(entries);
+  const load = verifyPackagedExtensionLoads(vsixPath);
+
+  const errors = [...layout.errors, ...load.errors];
 
   console.log(`VSIX: ${vsixPath}`);
   console.log(`Entries (${entries.length}):`);
@@ -149,9 +482,9 @@ function main() {
     console.log(`  ${e}`);
   }
 
-  if (!result.ok) {
+  if (errors.length > 0) {
     console.error('\nVerification failed:');
-    for (const err of result.errors) {
+    for (const err of errors) {
       console.error(`  - ${err}`);
     }
     process.exit(1);

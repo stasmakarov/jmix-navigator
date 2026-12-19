@@ -29,6 +29,9 @@ await esbuild.build({
   external: ['vscode'],
   format: 'cjs',
   platform: 'node',
+  // Prefer ESM "module" entry (e.g. jsonc-parser lib/esm) over UMD wrappers that
+  // leave dynamic require("./impl/...") calls unbundled in the VSIX.
+  mainFields: ['module', 'main'],
   sourcemap: production ? false : true,
   minify: production,
   target: 'node20',
