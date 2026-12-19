@@ -15,6 +15,7 @@ import {
   type TreeMode,
 } from './tree/tree-mode.js';
 import { McpAutoRegistration } from './mcp/mcp-auto-registration.js';
+import { MessagesTablePanelManager } from './messages/messages-table-panel.js';
 import { ConfigMatrixPanelManager } from './spring-config/config-matrix-panel-manager.js';
 import { mergeSpringLaunchIntoLaunchJson } from './spring-config/launch-json-merge.js';
 import {
@@ -39,6 +40,7 @@ let treeProvider: JmixTreeDataProvider | undefined;
 let statusBarItem: vscode.StatusBarItem | undefined;
 let springStatusBarItem: vscode.StatusBarItem | undefined;
 let configMatrixManager: ConfigMatrixPanelManager | undefined;
+let messagesTableManager: MessagesTablePanelManager | undefined;
 let projectWatcher: ProjectWatcher | undefined;
 let entityCardManager: EntityCardPanelManager | undefined;
 let disposables: vscode.Disposable[] = [];
@@ -256,12 +258,18 @@ export function activate(context: vscode.ExtensionContext): void {
     getWorkspaceRootPath,
   );
   configMatrixManager = new ConfigMatrixPanelManager(context.extensionUri, scanService);
+  messagesTableManager = new MessagesTablePanelManager(
+    context.extensionUri,
+    scanService,
+    getWorkspaceRootPath,
+  );
   const mcpRegistration = new McpAutoRegistration(context);
   disposables.push(
     treeProvider,
     scanService,
     entityCardManager,
     configMatrixManager,
+    messagesTableManager,
     mcpRegistration,
   );
 
@@ -455,6 +463,16 @@ ${preview}`,
   );
 
   disposables.push(
+    vscode.commands.registerCommand('jmixNavigator.openMessagesTable', (treeItem?: unknown) => {
+      const bundleId =
+        treeItem && typeof treeItem === 'object' && 'logicalBundleId' in treeItem
+          ? (treeItem as { logicalBundleId?: unknown }).logicalBundleId
+          : undefined;
+      return messagesTableManager?.reveal(typeof bundleId === 'string' ? bundleId : undefined);
+    }),
+  );
+
+  disposables.push(
     vscode.commands.registerCommand('jmixNavigator.addSpringLaunchConfiguration', async () => {
       const snap = scanService.getSnapshot();
       const config = vscode.workspace.getConfiguration();
@@ -527,6 +545,7 @@ export function deactivate(): void {
   statusBarItem = undefined;
   springStatusBarItem = undefined;
   configMatrixManager = undefined;
+  messagesTableManager = undefined;
 }
 
 /** Re-export for unit tests of line clamping without loading the extension host. */

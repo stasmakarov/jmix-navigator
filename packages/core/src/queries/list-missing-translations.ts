@@ -63,7 +63,9 @@ function targetLocales(scan: ProjectScanResult, requested?: string[]): string[] 
 }
 
 /** Groups locale-specific bundle files (e.g. messages_en / messages_ru) into one logical bundle. */
-export function logicalBundleGroupKey(bundle: MessageBundleFact): string {
+export function logicalBundleGroupKey(
+  bundle: Pick<MessageBundleFact, 'moduleId' | 'logicalName' | 'packagePrefix'>,
+): string {
   return `${bundle.moduleId}\0${bundle.logicalName}\0${bundle.packagePrefix ?? ''}`;
 }
 

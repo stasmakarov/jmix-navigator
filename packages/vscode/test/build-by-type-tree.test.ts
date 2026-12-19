@@ -49,6 +49,11 @@ describe('buildByTypeTree', () => {
 
     expect(model.childrenByParentId.get('section:security')?.length).toBeGreaterThan(0);
     expect(model.childrenByParentId.get('section:ui:messages')?.length).toBeGreaterThan(0);
+    const nodes = indexTreeNodes(model);
+    expect(nodes.get('section:ui:messages')?.contextValue).toBe('jmixMessagesSection');
+    const bundleNode = [...nodes.values()].find((node) => node.kind === 'messageBundle');
+    expect(bundleNode?.contextValue).toBe('jmixMessageBundle');
+    expect(bundleNode?.logicalBundleId).toBeTruthy();
     expect(model.childrenByParentId.get('section:ui:menu')?.length).toBeGreaterThan(0);
     expect(model.childrenByParentId.get('section:data-model:entities')?.length).toBeGreaterThan(0);
   });

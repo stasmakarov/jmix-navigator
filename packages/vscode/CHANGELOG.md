@@ -2,6 +2,14 @@
 
 All notable changes to the **Jmix Navigator** VS Code extension are documented here.
 
+## [Unreleased]
+
+### Messages editor
+
+- **Jmix Navigator: Edit Messages** — table of one logical message bundle across locales, with filter, “only missing”, add, and confirmed delete
+- Lossless `.properties` edits through `WorkspaceEdit` (comments, order, separators, continuations, escapes, CRLF/LF, unsaved buffers, native undo). In-table Undo runs the editor undo for the last table edit
+- Same-cell conflicts reload instead of overwriting; `.cursorignore` columns stay visible and read-only
+
 ## [0.1.0] — 2026-12-18
 
 Initial public 0.x release.
