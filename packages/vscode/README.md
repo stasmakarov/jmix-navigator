@@ -13,6 +13,7 @@ VS Code / Cursor extension for **Jmix 3.x** projects: a project tree and fact in
 - **Automatic MCP registration** for the bundled read-only `jmix-navigator` stdio server (VS Code MCP provider and Cursor extension API when available); disable with `jmixNavigator.mcp.enabled`
 - **Spring Profiles** (DESIGN §9.6): profiles tree (per module), static **config matrix** webview, **next-run profile picker** (status bar + workspace settings), optional `bootRun` / `launch.json` helpers (nothing runs automatically)
 - **`.cursorignore` respect** and **secret masking** in exported context and config preview (configurable hygiene)
+- **Messages table** — edit one logical bundle across locales (filter, missing translations, add/delete) through `WorkspaceEdit`
 
 Gradle is not executed; facts come from static scanning of sources and resources.
 
@@ -50,6 +51,20 @@ The VSIX includes a bundled copy of `@jmix-navigator/mcp-server`. For Jmix works
 | **Jmix Navigator: Run bootRun with Selected Profiles** | Confirms then runs Gradle in a terminal (trusted workspace) |
 | **Jmix Navigator: Add Spring Launch Configuration** | Merge-only update to `.vscode/launch.json` (Jmix-owned entries only) |
 | `jmixNavigator.maskSecrets` / `jmixNavigator.sensitiveProfiles` | Matrix masking policy (default: mask secret-like keys in `prod` / `staging` profile files) |
+| **Jmix Navigator: Edit Messages** | Table of one logical message bundle (key × locale). Context menu on the Message Bundle group or a bundle node, and the Command Palette |
+
+## Messages table
+
+**Jmix Navigator: Edit Messages** opens a webview for one logical bundle (`messages.properties` plus `messages_<locale>.properties` in the same package). Rows are keys in file order; columns are the locales of that bundle, plus locales declared in `jmix.core.available-locales` when that property is set. A locale file that exists but was not declared is kept and marked “not in available-locales”. `messages.properties` is the `default` column, not `en`.
+
+- Filter matches keys and values. **Only missing** keeps keys that are absent, empty, or whitespace-only in any existing locale file.
+- Missing, empty, and whitespace-only cells are highlighted separately. A fallback from another locale is a tooltip, not the cell’s own value.
+- Edits apply to the open text documents with `WorkspaceEdit`, so unsaved buffers, dirty state, and the editor Undo/Redo stack are the ones VS Code already uses. **Undo** in the table runs that editor undo for the last change from the table. **Save** writes the bundle’s dirty documents and refreshes the project model and diagnostics.
+- **Add key** inserts the key next to sibling keys that share the prefix up to the last `.` or `/`, or at the end of the file. Empty cells are stored as empty translations. A missing locale file is created only if its checkbox is checked.
+- **Delete** asks for confirmation and removes the key from every locale file in the bundle. Comments and blank lines next to the entry stay.
+- If a file changed after the table was loaded, an edit to that same cell is not applied; the table reloads and shows the current value. Edits to other rows are rebased when this cell’s value is still the one you started from.
+- A file matched by `.cursorignore` stays visible and is read-only, with the reason in the column header. The webview receives basenames and cell text, not absolute paths.
+- Renaming keys is not part of this editor.
 
 Node is resolved as `node` on `PATH` unless the extension host’s `process.execPath` is already a Node binary (see MCP.md).
 

@@ -1,5 +1,6 @@
-import type {
-  BeanFact,
+import {
+  logicalMessageBundleId,
+  type BeanFact,
   DataRepositoryFact,
   DiagnosticFinding,
   EntityFact,
@@ -779,7 +780,35 @@ function bundleNode(bundle: MessageBundleFact, keyCount: number): TreeNode {
     tooltip: bundle.file,
     iconId: 'comment',
     location: loc(bundle.file, bundle.provenance.line),
+    contextValue: 'jmixMessageBundle',
+    bundleId: bundle.id,
+    logicalBundleId: logicalMessageBundleId(bundle),
   };
+}
+
+/** When every entry belongs to one logical bundle, the Messages section can open that table. */
+export function logicalBundleIdForEntries(
+  result: ProjectScanResult,
+  entryIds: Set<string> | undefined,
+): string | undefined {
+  if (!entryIds || entryIds.size === 0) {
+    return undefined;
+  }
+  const bundleById = new Map(result.messageBundles.map((bundle) => [bundle.id, bundle]));
+  const ids = new Set<string>();
+  for (const entry of result.messageEntries) {
+    if (!entryIds.has(entry.id)) {
+      continue;
+    }
+    const bundle = bundleById.get(entry.bundleId);
+    if (bundle) {
+      ids.add(logicalMessageBundleId(bundle));
+    }
+  }
+  if (ids.size !== 1) {
+    return undefined;
+  }
+  return [...ids][0];
 }
 
 export function buildMessageEntryLeaves(

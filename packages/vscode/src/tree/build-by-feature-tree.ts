@@ -15,6 +15,7 @@ import {
   buildLiquibaseSection,
   buildMenuSection,
   buildMessageEntryLeaves,
+  logicalBundleIdForEntries,
   buildProjectPropertiesSubtree,
   buildProjectRootNode,
   buildRoleSubtree,
@@ -117,6 +118,8 @@ export function buildByFeatureTree(
     const msgIds = bindings.messageEntryIdsByEntityId.get(entity.id);
     if (msgIds && msgIds.size > 0) {
       const mSec = section(`feature:${entity.id}:messages`, 'Messages', 'comment');
+      mSec.contextValue = 'jmixMessagesSection';
+      mSec.logicalBundleId = logicalBundleIdForEntries(result, msgIds);
       mSec.description = String(msgIds.size);
       pushChild(childrenByParentId, entityNode.id, mSec);
       buildMessageEntryLeaves(result, childrenByParentId, mSec.id, msgIds);
@@ -202,6 +205,8 @@ export function buildByFeatureTree(
 
   if (bindings.sharedMessageEntryIds.size > 0) {
     const mSec = section('shared:messages', 'Messages', 'comment');
+    mSec.contextValue = 'jmixMessagesSection';
+    mSec.logicalBundleId = logicalBundleIdForEntries(result, bindings.sharedMessageEntryIds);
     mSec.description = String(bindings.sharedMessageEntryIds.size);
     pushChild(childrenByParentId, sharedSection.id, mSec);
     buildMessageEntryLeaves(result, childrenByParentId, mSec.id, bindings.sharedMessageEntryIds);

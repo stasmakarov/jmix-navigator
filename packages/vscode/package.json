@@ -48,7 +48,8 @@
     "onCommand:jmixNavigator.selectProfilesForNextRun",
     "onCommand:jmixNavigator.openConfigMatrix",
     "onCommand:jmixNavigator.runBootRunWithProfiles",
-    "onCommand:jmixNavigator.addSpringLaunchConfiguration"
+    "onCommand:jmixNavigator.addSpringLaunchConfiguration",
+    "onCommand:jmixNavigator.openMessagesTable"
   ],
   "main": "./dist/extension.js",
   "capabilities": {
@@ -131,6 +132,11 @@
       {
         "command": "jmixNavigator.addSpringLaunchConfiguration",
         "title": "Jmix Navigator: Add Spring Launch Configuration"
+      },
+      {
+        "command": "jmixNavigator.openMessagesTable",
+        "title": "Jmix Navigator: Edit Messages",
+        "icon": "$(edit)"
       }
     ],
     "mcpServerDefinitionProviders": [
@@ -233,6 +239,16 @@
         {
           "command": "jmixNavigator.openConfigMatrix",
           "when": "view == jmixNavigator.projectTree && viewItem == jmixProfile",
+          "group": "jmix@1"
+        },
+        {
+          "command": "jmixNavigator.openMessagesTable",
+          "when": "view == jmixNavigator.projectTree && viewItem == jmixMessagesSection",
+          "group": "jmix@1"
+        },
+        {
+          "command": "jmixNavigator.openMessagesTable",
+          "when": "view == jmixNavigator.projectTree && viewItem == jmixMessageBundle",
           "group": "jmix@1"
         }
       ],

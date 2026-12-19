@@ -79,6 +79,7 @@ export function buildByTypeTree(
   buildStylesSection(result, childrenByParentId, uiSection.id);
 
   const messagesSection = section('section:ui:messages', 'Message Bundle', 'comment');
+  messagesSection.contextValue = 'jmixMessagesSection';
   messagesSection.description = String(result.messageBundles.length);
   pushChild(childrenByParentId, uiSection.id, messagesSection);
   buildMessagesSection(result, childrenByParentId, messagesSection.id);

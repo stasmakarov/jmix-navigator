@@ -46,6 +46,10 @@ export interface TreeNodeBase {
   iconId?: string;
   /** VS Code `TreeItem.contextValue` for contributed menus. */
   contextValue?: string;
+  /** Message bundle node id (`message-bundle:…`). */
+  bundleId?: string;
+  /** Logical bundle id shared by `messages.properties` and `messages_<locale>.properties`. */
+  logicalBundleId?: string;
 }
 
 export interface EntityTreeNode extends TreeNodeBase {

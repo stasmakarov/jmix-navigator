@@ -22,3 +22,4 @@ export {
 } from './diagnostics/diagnostic-rules.js';
 export { formatScanSummary } from './cli/format-scan-summary.js';
 export * from './config/index.js';
+export * from './properties/index.js';
