@@ -69,4 +69,22 @@ describe('renderMessagesTableHtml', () => {
     expect(html).not.toContain('file://');
     expect(html).not.toMatch(/[A-Za-z]:\\/);
   });
+
+  it('preserves leading newline in textarea values per HTML5 parsing rules', () => {
+    const multi: MessagesTableViewModel = {
+      ...model,
+      rows: [
+        {
+          key: 'multi',
+          missing: false,
+          cells: {
+            default: { status: 'value', value: '\nline2' },
+            'l:ru': { status: 'missing', value: '' },
+          },
+        },
+      ],
+    };
+    const html = renderMessagesTableHtml(multi, 'n1');
+    expect(html).toContain('>\n\nline2</textarea>');
+  });
 });

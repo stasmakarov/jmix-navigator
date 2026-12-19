@@ -97,7 +97,9 @@ export function serializePropertiesDocument(doc: PropertiesDocument): string {
 export function parsePropertiesDocument(source: string): PropertiesDocument {
   const entries: PropertiesEntry[] = [];
   const issues: PropertiesIssue[] = [];
-  let index = 0;
+  // Skip a leading UTF-8 BOM so line 1 comments/keys parse cleanly while keeping doc.source byte-exact.
+  let index = source.startsWith('\uFEFF') ? 1 : 0;
+  let lineNumber = 1;
 
   while (index < source.length) {
     const first = readPhysicalLine(source, index);
@@ -106,6 +108,7 @@ export function parsePropertiesDocument(source: string): PropertiesDocument {
     }
     if (isBlankOrComment(first.text)) {
       index = first.end;
+      lineNumber += 1;
       continue;
     }
 
@@ -118,7 +121,7 @@ export function parsePropertiesDocument(source: string): PropertiesDocument {
       lines.push(next);
     }
 
-    const entry = entryFromLines(source, lines);
+    const entry = entryFromLines(source, lines, lineNumber);
     if (entry) {
       entries.push(entry);
       if (entry.invalid && entry.invalidReason) {
@@ -130,6 +133,7 @@ export function parsePropertiesDocument(source: string): PropertiesDocument {
       }
     }
     index = lines[lines.length - 1]!.end;
+    lineNumber += lines.length;
   }
 
   const counts = new Map<string, number>();
@@ -214,20 +218,6 @@ function stripLeadingWhitespace(text: string): { ws: string; rest: string } {
     i++;
   }
   return { ws: text.slice(0, i), rest: text.slice(i) };
-}
-
-function lineNumberAt(source: string, offset: number): number {
-  let line = 1;
-  for (let i = 0; i < offset && i < source.length; i++) {
-    const c = source[i];
-    if (c === '\n' || c === '\r') {
-      line++;
-      if (c === '\r' && source[i + 1] === '\n') {
-        i++;
-      }
-    }
-  }
-  return line;
 }
 
 interface UnescapeResult {
@@ -356,7 +346,7 @@ function analyzeRaw(raw: string): { usesUnicodeEscape: boolean; hasRawNonAscii: 
   return { usesUnicodeEscape, hasRawNonAscii };
 }
 
-function entryFromLines(source: string, lines: PhysicalLine[]): PropertiesEntry | undefined {
+function entryFromLines(source: string, lines: PhysicalLine[], line: number): PropertiesEntry | undefined {
   const first = lines[0]!;
   const last = lines[lines.length - 1]!;
   const { ws, rest } = stripLeadingWhitespace(first.text);
@@ -395,7 +385,7 @@ function entryFromLines(source: string, lines: PhysicalLine[]): PropertiesEntry 
     start: first.start,
     end: last.end,
     contentEnd: last.contentEnd,
-    line: lineNumberAt(source, first.start),
+    line,
     leadingWs: ws,
     rawKey: split.rawKey,
     separatorRaw: split.separatorRaw,

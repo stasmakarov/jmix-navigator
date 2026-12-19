@@ -54,8 +54,9 @@ function renderCell(
   const common =
     `data-column="${escapeHtml(column.id)}" data-key="${escapeHtml(key)}" ` +
     `data-version="${String(column.version)}" data-status="${escapeHtml(cell.status)}"`;
-  if (cell.value.includes('\n')) {
-    return `<td class="${cell.status}"${titleAttr}><textarea ${common} placeholder="${escapeHtml(placeholder)}" spellcheck="false">${escapeHtml(cell.value)}</textarea></td>`;
+  if (/[\r\n]/.test(cell.value)) {
+    // HTML5 strips a single leading newline after <textarea>; prepend one so leading newlines in values survive.
+    return `<td class="${cell.status}"${titleAttr}><textarea ${common} placeholder="${escapeHtml(placeholder)}" spellcheck="false">\n${escapeHtml(cell.value)}</textarea></td>`;
   }
   return `<td class="${cell.status}"${titleAttr}><input type="text" ${common} value="${escapeHtml(cell.value)}" placeholder="${escapeHtml(placeholder)}" spellcheck="false"></td>`;
 }

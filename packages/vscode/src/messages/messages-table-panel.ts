@@ -300,11 +300,13 @@ export class MessagesTablePanelManager implements vscode.Disposable {
         if (!prospective) {
           continue;
         }
+        const document = await this.openDocument(prospective);
         const editability = messagesFileEditability(prospective, rules);
         sources.push({
           locale,
           file: prospective,
-          source: undefined,
+          source: document ? document.getText() : undefined,
+          document,
           readOnly: editability.readOnly,
           readOnlyReason: editability.reason,
         });
@@ -410,7 +412,7 @@ export class MessagesTablePanelManager implements vscode.Disposable {
       await this.reload(session, 'That locale file is not open for editing.');
       return;
     }
-    const root = this.getWorkspaceRoot();
+    const root = this.getWorkspaceRoot() ?? this.scanService.getSnapshot().workspaceRoot;
     if (root) {
       const editability = messagesFileEditability(column.repoPath, loadCursorIgnoreRules(root));
       if (editability.readOnly) {
@@ -513,7 +515,7 @@ export class MessagesTablePanelManager implements vscode.Disposable {
       }
     }
     const createIds = Array.isArray(message.createLocales)
-      ? message.createLocales.filter((item): item is string => typeof item === 'string')
+      ? [...new Set(message.createLocales.filter((item): item is string => typeof item === 'string'))]
       : [];
 
     const slots = session.columns
@@ -542,6 +544,7 @@ export class MessagesTablePanelManager implements vscode.Disposable {
 
     const edit = new vscode.WorkspaceEdit();
     let touched: vscode.Uri | undefined;
+    const createdUris: vscode.Uri[] = [];
     if (plan.ok) {
       for (const fileEdit of plan.files) {
         if (!fileEdit.changed) {
@@ -567,6 +570,7 @@ export class MessagesTablePanelManager implements vscode.Disposable {
       }
       edit.createFile(uri, { overwrite: false, ignoreIfExists: false });
       edit.insert(uri, new vscode.Position(0, 0), formatNewMessageProperties(key, values[columnId] ?? '', '\n'));
+      createdUris.push(uri);
       touched ??= uri;
     }
     if (!touched) {
@@ -591,6 +595,9 @@ export class MessagesTablePanelManager implements vscode.Disposable {
       session.lastEditedUri = touched;
     } finally {
       session.applying = false;
+    }
+    if (createdUris.length > 0) {
+      await this.refreshScan(createdUris);
     }
     await this.reload(session);
   }
@@ -682,7 +689,7 @@ export class MessagesTablePanelManager implements vscode.Disposable {
   }
 
   private refreshReadOnly(session: PanelSession): void {
-    const root = this.getWorkspaceRoot();
+    const root = this.getWorkspaceRoot() ?? this.scanService.getSnapshot().workspaceRoot;
     if (!root) {
       return;
     }

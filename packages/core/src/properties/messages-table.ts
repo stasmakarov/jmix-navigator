@@ -326,10 +326,27 @@ export function buildMessagesTable(input: BuildMessagesTableInput): MessagesTabl
     }
   }
 
+  const entriesByColumn = new Map<string, Map<string, PropertiesEntry[]>>();
+  for (const [colId, doc] of docs) {
+    const byKey = new Map<string, PropertiesEntry[]>();
+    for (const entry of doc.entries) {
+      if (!entry.key) {
+        continue;
+      }
+      const list = byKey.get(entry.key);
+      if (list) {
+        list.push(entry);
+      } else {
+        byKey.set(entry.key, [entry]);
+      }
+    }
+    entriesByColumn.set(colId, byKey);
+  }
+
   const rows: MessagesTableRow[] = keyOrder.map((key) => {
     const cells: Record<string, MessagesTableCell> = {};
     for (const column of columns) {
-      cells[column.id] = cellFor(docs.get(column.id), key, column.fileMissing);
+      cells[column.id] = cellFor(entriesByColumn.get(column.id), key, column.fileMissing);
     }
     const slash = key.indexOf('/');
     const group = slash > 0 ? key.slice(0, slash) : undefined;
@@ -367,14 +384,14 @@ export function buildMessagesTable(input: BuildMessagesTableInput): MessagesTabl
 }
 
 function cellFor(
-  doc: PropertiesDocument | undefined,
+  byKey: Map<string, PropertiesEntry[]> | undefined,
   key: string,
   fileMissing: boolean,
 ): MessagesTableCell {
-  if (fileMissing || !doc) {
+  if (fileMissing || !byKey) {
     return { status: 'file-missing', value: '' };
   }
-  const matches = doc.entries.filter((entry) => entry.key === key);
+  const matches = byKey.get(key) ?? [];
   if (matches.length === 0) {
     return { status: 'missing', value: '' };
   }

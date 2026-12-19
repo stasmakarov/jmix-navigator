@@ -529,3 +529,48 @@ function randomPropertiesFile(rand: () => number): string {
   }
   return source;
 }
+
+describe('BOM and whitespace-separator edge cases', () => {
+  it('parses UTF-8 BOM files cleanly, round-trips byte-exact, and preserves BOM on edit/delete/add', () => {
+    const withComment = '\uFEFF# header\nfirst=one\n';
+    const doc1 = parsePropertiesDocument(withComment);
+    expect(serializePropertiesDocument(doc1)).toBe(withComment);
+    expect(doc1.entries).toHaveLength(1);
+    expect(doc1.entries[0]?.key).toBe('first');
+    expect(doc1.entries[0]?.line).toBe(2);
+
+    const withKey = '\uFEFFfirst=one\nsecond=two\n';
+    const doc2 = parsePropertiesDocument(withKey);
+    expect(serializePropertiesDocument(doc2)).toBe(withKey);
+    expect(doc2.entries[0]?.key).toBe('first');
+    expect(doc2.entries[0]?.line).toBe(1);
+
+    const del = deleteProperty(withKey, 'first');
+    expect(del.ok).toBe(true);
+    if (del.ok) {
+      expect(del.source).toBe('\uFEFFsecond=two\n');
+      expect(parsePropertiesDocument(del.source).entries[0]?.key).toBe('second');
+    }
+
+    const bomOnlyAdd = addProperty('\uFEFF', 'a', '1');
+    expect(bomOnlyAdd.ok).toBe(true);
+    if (bomOnlyAdd.ok) {
+      expect(bomOnlyAdd.source).toBe('\uFEFFa=1\n');
+      expect(parsePropertiesDocument(bomOnlyAdd.source).entries[0]?.key).toBe('a');
+    }
+  });
+
+  it('escapes leading = or : when editing a whitespace-separated entry', () => {
+    const src = 'foo bar\n';
+    for (const next of ['=baz', ':qux']) {
+      const res = setPropertyValue(src, 'foo', next);
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        const reparsed = parsePropertiesDocument(res.source);
+        expect(reparsed.entries).toHaveLength(1);
+        expect(reparsed.entries[0]?.key).toBe('foo');
+        expect(reparsed.entries[0]?.value).toBe(next);
+      }
+    }
+  });
+});

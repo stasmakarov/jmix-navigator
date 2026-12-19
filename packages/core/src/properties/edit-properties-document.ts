@@ -99,7 +99,14 @@ function separatorKeepingStyle(entry: PropertiesEntry): string {
 
 function valuePatch(doc: PropertiesDocument, entry: PropertiesEntry, value: string): TextPatch {
   const escapeUnicode = entryPrefersUnicodeEscapes(doc.source, entry);
-  const encoded = encodePropertyValue(value, escapeUnicode);
+  let encoded = encodePropertyValue(value, escapeUnicode);
+  const sep = separatorKeepingStyle(entry);
+  const hasExplicitSep = sep.includes('=') || sep.includes(':');
+  // When the entry uses a whitespace-only separator, a leading '=' or ':' in the
+  // value would be re-parsed as the separator unless escaped.
+  if (!hasExplicitSep && encoded.length > 0 && (encoded[0] === '=' || encoded[0] === ':')) {
+    encoded = `\\${encoded}`;
+  }
   if (!entry.continued && entry.valueStart !== undefined && entry.valueEnd !== undefined) {
     let text = encoded;
     if (entry.separatorRaw === '' && encoded !== '') {
@@ -107,7 +114,7 @@ function valuePatch(doc: PropertiesDocument, entry: PropertiesEntry, value: stri
     }
     return { start: entry.valueStart, end: entry.valueEnd, text };
   }
-  const body = `${entry.leadingWs}${entry.rawKey}${separatorKeepingStyle(entry)}${encoded}`;
+  const body = `${entry.leadingWs}${entry.rawKey}${sep}${encoded}`;
   return { start: entry.start, end: entry.contentEnd, text: body };
 }
 
@@ -173,7 +180,7 @@ export function addProperty(source: string, key: string, value: string): Propert
   const eol = sibling?.newline || doc.eol;
   const line = `${encodePropertyKey(key, escapeUnicode)}${separatorForNewEntry(sibling)}${encodePropertyValue(value, escapeUnicode)}`;
   let text = `${line}${eol}`;
-  if (insertAt > 0) {
+  if (insertAt > 0 && !(insertAt === 1 && source.startsWith('\uFEFF'))) {
     const prev = source[insertAt - 1];
     if (prev !== '\n' && prev !== '\r') {
       text = `${eol}${text}`;
