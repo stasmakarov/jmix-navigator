@@ -20,4 +20,10 @@ public class Customer extends BaseEntity {
     @InstanceName
     @Column(name = "NAME")
     private String name;
+
+    @Column(name = "CODE", nullable = false)
+    private String code;
+
+    @Column(name = "NOTE", nullable = true)
+    private String note;
 }

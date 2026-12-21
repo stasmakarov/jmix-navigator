@@ -26,6 +26,7 @@ describe('buildViewContextModel', () => {
     expect(ticketReader).toBeDefined();
     const listPolicy = ticketReader!.policies.find((p) => p.viewIds.includes('Ticket.list'));
     expect(listPolicy?.grantKind).toBe('explicit');
+    expect(listPolicy?.viewIds).toEqual(expect.arrayContaining(['Ticket.list', 'unknown.view']));
 
     expect(model!.diagnostics).toMatchObject({
       violations: expect.any(Array),

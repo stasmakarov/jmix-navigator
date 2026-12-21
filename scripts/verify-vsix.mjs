@@ -3,6 +3,7 @@
  * and that extension/dist/extension.js loads without node_modules (jsonc-parser bundle check).
  * Invoked via `node scripts/verify-vsix.mjs` (no shebang: Vitest imports this on Windows).
  */
+import { spawn } from 'node:child_process';
 import {
   mkdirSync,
   readFileSync,
@@ -393,6 +394,196 @@ export function verifyPackagedExtensionLoads(vsixPath) {
   return { ok: errors.length === 0, errors };
 }
 
+/**
+ * Walk from `startDir` to the filesystem root and collect package.json paths.
+ * Node uses the nearest parent package.json to decide CJS vs ESM.
+ * @param {string} startDir
+ * @returns {string[]}
+ */
+export function parentPackageJsonPaths(startDir) {
+  const found = [];
+  let dir = path.resolve(startDir);
+  for (;;) {
+    const candidate = path.join(dir, 'package.json');
+    if (exists(candidate)) {
+      found.push(candidate);
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) {
+      break;
+    }
+    dir = parent;
+  }
+  return found;
+}
+
+/**
+ * Spawn `node cli.js --workspace …` in an isolated directory with no package.json
+ * above the extract, send MCP initialize, and require a clean start.
+ *
+ * @param {Buffer} cliJs
+ * @param {{ sidecarFiles?: Record<string, Buffer | string> }} [options]
+ * @returns {Promise<{ ok: boolean; errors: string[] }>}
+ */
+export function verifyBundledMcpCliStarts(cliJs, options = {}) {
+  const destRoot = path.join(
+    os.tmpdir(),
+    `jmix-navigator-mcp-cli-verify-${process.pid}-${Date.now()}`,
+  );
+  const errors = [];
+  mkdirSync(destRoot, { recursive: true });
+  const cliPath = path.join(destRoot, 'cli.js');
+  writeFileSync(cliPath, cliJs);
+  for (const [name, contents] of Object.entries(options.sidecarFiles ?? {})) {
+    writeFileSync(path.join(destRoot, name), contents);
+  }
+
+  const parentPkgs = parentPackageJsonPaths(path.dirname(destRoot));
+  if (parentPkgs.length > 0) {
+    errors.push(
+      `isolated MCP CLI dir must have no package.json above it; found: ${parentPkgs.join(', ')}`,
+    );
+  }
+
+  const workspace = path.join(destRoot, 'workspace');
+  mkdirSync(workspace, { recursive: true });
+
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [cliPath, '--workspace', workspace], {
+      cwd: destRoot,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env },
+    });
+
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+
+    const finish = (extraErrors = []) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      try {
+        child.kill('SIGTERM');
+      } catch {
+        /* ignore */
+      }
+      try {
+        rmSync(destRoot, { recursive: true, force: true });
+      } catch {
+        /* ignore cleanup failures */
+      }
+      const all = [...errors, ...extraErrors];
+      resolve({ ok: all.length === 0, errors: all });
+    };
+
+    const timer = setTimeout(() => {
+      finish([
+        `bundled MCP CLI did not answer initialize within timeout; stderr=${JSON.stringify(stderr.slice(0, 500))}`,
+      ]);
+    }, 15000);
+
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk;
+      const lines = stdout.split(/\r?\n/).filter(Boolean);
+      for (const line of lines) {
+        try {
+          const msg = JSON.parse(line);
+          if (msg && msg.id === 1 && msg.result) {
+            const startErrors = mcpCliStartupErrors(stderr);
+            finish(startErrors);
+            return;
+          }
+        } catch {
+          /* wait for a complete JSON-RPC line */
+        }
+      }
+    });
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk;
+      const startErrors = mcpCliStartupErrors(stderr);
+      if (startErrors.length > 0 && /SyntaxError|Cannot use import statement outside a module/.test(stderr)) {
+        finish(startErrors);
+      }
+    });
+    child.on('error', (err) => {
+      finish([`failed to spawn node cli.js: ${err instanceof Error ? err.message : String(err)}`]);
+    });
+    child.on('exit', (code, signal) => {
+      if (settled) {
+        return;
+      }
+      const startErrors = mcpCliStartupErrors(stderr);
+      if (startErrors.length > 0) {
+        finish(startErrors);
+        return;
+      }
+      finish([
+        `bundled MCP CLI exited before initialize response (code=${code}, signal=${signal}); stderr=${JSON.stringify(stderr.slice(0, 500))}`,
+      ]);
+    });
+
+    const initialize = {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2024-11-05',
+        capabilities: {},
+        clientInfo: { name: 'jmix-navigator-vsix-verify', version: '0.0.0' },
+      },
+    };
+    child.stdin.write(`${JSON.stringify(initialize)}\n`);
+  });
+}
+
+/** @param {string} stderr */
+function mcpCliStartupErrors(stderr) {
+  const errors = [];
+  if (/SyntaxError/.test(stderr) || /Cannot use import statement outside a module/.test(stderr)) {
+    errors.push(`bundled MCP CLI SyntaxError on startup: ${stderr.trim().split('\n')[0]}`);
+  }
+  if (/MODULE_TYPELESS_PACKAGE_JSON/.test(stderr)) {
+    errors.push('bundled MCP CLI emitted MODULE_TYPELESS_PACKAGE_JSON warning');
+  }
+  return errors;
+}
+
+/**
+ * Extract extension/dist/mcp-server/cli.js (and optional sidecar) from a VSIX and
+ * verify `node cli.js` starts cleanly.
+ * @param {string} vsixPath
+ * @returns {Promise<{ ok: boolean; errors: string[] }>}
+ */
+export async function verifyPackagedMcpCliLoads(vsixPath) {
+  let cliJs;
+  try {
+    cliJs = readVsixEntry(vsixPath, 'extension/dist/mcp-server/cli.js');
+  } catch (err) {
+    return {
+      ok: false,
+      errors: [err instanceof Error ? err.message : String(err)],
+    };
+  }
+
+  /** @type {Record<string, Buffer>} */
+  const sidecarFiles = {};
+  try {
+    sidecarFiles['package.json'] = readVsixEntry(
+      vsixPath,
+      'extension/dist/mcp-server/package.json',
+    );
+  } catch {
+    /* CJS bundle needs no sidecar package.json */
+  }
+
+  return verifyBundledMcpCliStarts(cliJs, { sidecarFiles });
+}
+
 const FORBIDDEN_PATTERNS = [
   /\/src\//,
   /\/test\//,
@@ -481,14 +672,15 @@ function exists(p) {
   }
 }
 
-function main() {
+async function main() {
   const arg = process.argv[2];
   const vsixPath = resolveVsixPath(arg);
   const entries = listVsixEntryNames(vsixPath);
   const layout = verifyVsixEntries(entries);
   const load = verifyPackagedExtensionLoads(vsixPath);
+  const mcp = await verifyPackagedMcpCliLoads(vsixPath);
 
-  const errors = [...layout.errors, ...load.errors];
+  const errors = [...layout.errors, ...load.errors, ...mcp.errors];
 
   console.log(`VSIX: ${vsixPath}`);
   console.log(`Entries (${entries.length}):`);

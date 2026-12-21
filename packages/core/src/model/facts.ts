@@ -176,6 +176,8 @@ export interface AttributeFact {
   isId?: boolean;
   jmixGeneratedValue?: boolean;
   notNull?: boolean;
+  /** JPA mapping forbids SQL NULL (`@Column(nullable = false)`, `optional = false`, …). */
+  jpaNotNullable?: boolean;
   version?: boolean;
   deletedBy?: boolean;
   composition?: boolean;

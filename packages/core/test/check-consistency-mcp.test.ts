@@ -86,6 +86,16 @@ describe('list missing translations', () => {
     expect(items).toHaveLength(0);
   });
 
+  it('does not treat default messages.properties as a missing-translation target locale', async () => {
+    const scan = await scanProject(PARITY_MINI);
+    expect(scan.messageBundles.some((b) => b.locale === '')).toBe(true);
+    const { items } = listMissingTranslations(scan, {
+      workspaceRoot: PARITY_MINI,
+    });
+    expect(items.filter((r) => r.locale === '')).toHaveLength(0);
+    expect(items).toHaveLength(0);
+  });
+
   it('does not treat translated keys as missing across locale bundle files (e2e)', async () => {
     const scan = await scanProject(E2E_ROOT);
     const { items } = listMissingTranslations(scan, {

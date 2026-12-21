@@ -53,12 +53,18 @@ function parseKeyGroup(key: string): { group?: string } {
   return {};
 }
 
+function namedLocale(locale: string): boolean {
+  return locale.trim().length > 0;
+}
+
 function targetLocales(scan: ProjectScanResult, requested?: string[]): string[] {
   if (requested && requested.length > 0) {
     return [...new Set(requested.map((l) => l.trim()).filter(Boolean))].sort();
   }
-  const declared = scan.projectProperties?.locales.map((l) => l.value) ?? [];
-  const fromFiles = scan.messageBundles.map((b) => b.locale);
+  // `messages.properties` (`locale === ""`) is the DESIGN `default` fallback column,
+  // not a target language. Diagnostics likewise check declared / named locales only.
+  const declared = (scan.projectProperties?.locales.map((l) => l.value) ?? []).filter(namedLocale);
+  const fromFiles = scan.messageBundles.map((b) => b.locale).filter(namedLocale);
   return [...new Set([...declared, ...fromFiles])].sort();
 }
 

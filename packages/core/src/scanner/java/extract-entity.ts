@@ -416,6 +416,9 @@ function buildAttribute(
   if (hasAnnotation(annotations, 'NotNull')) {
     attr.notNull = true;
   }
+  if (jpaMappingForbidsNull(annotations)) {
+    attr.jpaNotNullable = true;
+  }
   if (hasAnnotation(annotations, 'Version')) {
     attr.version = true;
   }
@@ -435,6 +438,40 @@ function buildAttribute(
     attr.embedded = true;
   }
   return attr;
+}
+
+function annotationBooleanMember(
+  ann: ParsedAnnotation | undefined,
+  member: string,
+): boolean | undefined {
+  const raw = ann?.members.get(member)?.trim();
+  if (raw === 'true') {
+    return true;
+  }
+  if (raw === 'false') {
+    return false;
+  }
+  return undefined;
+}
+
+/** `@Column(nullable = false)` and equivalent JPA `optional = false` mappings. */
+function jpaMappingForbidsNull(annotations: ParsedAnnotation[]): boolean {
+  if (annotationBooleanMember(hasAnnotation(annotations, 'Column'), 'nullable') === false) {
+    return true;
+  }
+  if (annotationBooleanMember(hasAnnotation(annotations, 'JoinColumn'), 'nullable') === false) {
+    return true;
+  }
+  if (annotationBooleanMember(hasAnnotation(annotations, 'Basic'), 'optional') === false) {
+    return true;
+  }
+  if (annotationBooleanMember(hasAnnotation(annotations, 'ManyToOne'), 'optional') === false) {
+    return true;
+  }
+  if (annotationBooleanMember(hasAnnotation(annotations, 'OneToOne'), 'optional') === false) {
+    return true;
+  }
+  return false;
 }
 
 function buildRelation(

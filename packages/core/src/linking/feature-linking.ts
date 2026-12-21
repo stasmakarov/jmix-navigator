@@ -88,6 +88,9 @@ export function buildFeatureBindings(
   const roleBoundSomewhere = new Set<string>();
 
   for (const policy of result.roleEntityPolicies) {
+    // Intentional: wildcard `*` roles (e.g. system-full-access) stay hidden in the
+    // Feature tree and entity card so they do not clutter every entity. MCP
+    // `roles_for_entity` still returns them.
     if (policy.wildcardEntity || !policy.entityId) {
       continue;
     }

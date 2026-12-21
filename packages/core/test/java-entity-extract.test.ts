@@ -111,6 +111,39 @@ public class Order {
     expect(explicit).toBeDefined();
   });
 
+  it('marks @Column(nullable = false) and equivalent JPA mappings as non-nullable', () => {
+    const src = `
+package com.fix;
+import io.jmix.core.metamodel.annotation.JmixEntity;
+import jakarta.persistence.*;
+import jakarta.validation.constraints.NotNull;
+@JmixEntity @Entity
+public class Invoice {
+  @Id private Long id;
+  @Column(name = "CODE", nullable = false) private String code;
+  @Column(name = "NOTE", nullable = true) private String note;
+  @Column(name = "TITLE") private String title;
+  @NotNull private String requiredName;
+  @Basic(optional = false) private String basicReq;
+  @ManyToOne(optional = false) @JoinColumn(name = "CUSTOMER_ID", nullable = false) private Customer customer;
+  @OneToOne(optional = false) private Receipt receipt;
+  @ManyToOne(optional = true) private Customer optionalCustomer;
+}
+`;
+    const result = extractJavaFileFacts(src, 'Invoice.java', MODULE);
+    const byName = Object.fromEntries(result.attributes.map((a) => [a.name, a]));
+    expect(byName.code?.jpaNotNullable).toBe(true);
+    expect(byName.code?.notNull).toBeUndefined();
+    expect(byName.note?.jpaNotNullable).toBeUndefined();
+    expect(byName.title?.jpaNotNullable).toBeUndefined();
+    expect(byName.requiredName?.notNull).toBe(true);
+    expect(byName.basicReq?.jpaNotNullable).toBe(true);
+    expect(byName.customer?.jpaNotNullable).toBe(true);
+    expect(byName.receipt?.jpaNotNullable).toBe(true);
+    expect(byName.optionalCustomer?.jpaNotNullable).toBeUndefined();
+    expect(byName.id?.isId).toBe(true);
+  });
+
   it('records parse-error gap without throwing', () => {
     const broken = extractJavaFileFacts('class {{{', 'Broken.java', MODULE);
     expect(broken.entities).toHaveLength(0);
