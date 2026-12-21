@@ -23,6 +23,10 @@ export function annotationMemberStrings(
   memberName: string,
   source: string,
 ): string[] {
+  const fromCst = extractMemberStringsFromAnnotationNode(ann.node, memberName, source);
+  if (fromCst !== undefined) {
+    return fromCst;
+  }
   const single = ann.members.get(memberName);
   if (single !== undefined) {
     return splitMemberValue(single);
@@ -31,36 +35,86 @@ export function annotationMemberStrings(
   if (classLit !== undefined) {
     return [classLit.trim()];
   }
-  const node = ann.node;
-  const pairs = firstChild<CstNode>(node, 'elementValuePairList');
-  if (!pairs) {
-    return [];
-  }
-  for (const pair of (pairs.children.elementValuePair ?? []) as CstNode[]) {
-    const idTok = (pair.children.Identifier ?? [])[0] as { image?: string } | undefined;
-    if (idTok?.image !== memberName) {
-      continue;
-    }
-    const valueNode = firstChild<CstNode>(pair, 'elementValue');
-    if (!valueNode) {
-      continue;
-    }
-    return extractStringListFromElementValue(valueNode, source);
-  }
   return [];
+}
+
+function extractMemberStringsFromAnnotationNode(
+  node: CstNode,
+  memberName: string,
+  source: string,
+): string[] | undefined {
+  const pairs = firstChild<CstNode>(node, 'elementValuePairList');
+  if (pairs) {
+    for (const pair of (pairs.children.elementValuePair ?? []) as CstNode[]) {
+      const idTok = (pair.children.Identifier ?? [])[0] as { image?: string } | undefined;
+      if (idTok?.image !== memberName) {
+        continue;
+      }
+      const valueNode = firstChild<CstNode>(pair, 'elementValue');
+      if (!valueNode) {
+        return [];
+      }
+      return extractStringListFromElementValue(valueNode, source);
+    }
+  }
+  if (memberName === 'value') {
+    const singleValue = firstChild<CstNode>(node, 'elementValue');
+    if (singleValue) {
+      return extractStringListFromElementValue(singleValue, source);
+    }
+  }
+  return undefined;
 }
 
 function splitMemberValue(raw: string): string[] {
   const t = raw.trim();
   if (t.startsWith('{') && t.endsWith('}')) {
-    return t
-      .slice(1, -1)
-      .split(',')
-      .map((s) => normalizeAnnotationToken(s))
-      .filter(Boolean);
+    return splitArrayInitializerText(t);
   }
   const one = normalizeAnnotationToken(t);
   return one ? [one] : [];
+}
+
+/** Split `{ "a", "b", }` without dropping later elements or choking on a trailing comma. */
+function splitArrayInitializerText(raw: string): string[] {
+  const inner = raw.trim().slice(1, -1);
+  const values: string[] = [];
+  let current = '';
+  let quote: '"' | "'" | undefined;
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i]!;
+    if (quote) {
+      current += ch;
+      if (ch === '\\' && i + 1 < inner.length) {
+        current += inner[i + 1]!;
+        i++;
+        continue;
+      }
+      if (ch === quote) {
+        quote = undefined;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === ',') {
+      const token = normalizeAnnotationToken(current);
+      if (token) {
+        values.push(token);
+      }
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  const last = normalizeAnnotationToken(current);
+  if (last) {
+    values.push(last);
+  }
+  return values;
 }
 
 function normalizeAnnotationToken(token: string): string {
@@ -76,38 +130,54 @@ function normalizeAnnotationToken(token: string): string {
 }
 
 function extractStringListFromElementValue(valueNode: CstNode, source: string): string[] {
-  const arrayInit = findNodesByName(valueNode, 'elementValueArray')[0];
+  const arrayInit =
+    findNodesByName(valueNode, 'elementValueArrayInitializer')[0] ??
+    findNodesByName(valueNode, 'elementValueArray')[0];
   if (arrayInit) {
-    const values: string[] = [];
-    walkCst(arrayInit, (n) => {
-      if (isToken(n) && n.tokenType?.name === 'StringLiteral') {
-        values.push(unquote(n.image));
-        return;
-      }
-      if (isToken(n) && n.image && /^[A-Za-z_][\w.]*$/.test(n.image) && n.tokenType?.name !== 'Identifier') {
-        return;
-      }
-      if (isToken(n) && n.tokenType?.name === 'Identifier') {
-        const parentText = sliceSource(valueNode, source);
-        const idx = parentText.indexOf(n.image);
-        if (idx >= 0 && parentText.slice(idx).includes('.')) {
-          const slice = parentText.slice(idx).split(/[,\s}]/)[0];
-          values.push(normalizeAnnotationToken(slice));
-        } else {
-          values.push(n.image);
-        }
-      }
-    });
+    const values = stringsFromArrayInitializer(arrayInit, source);
     if (values.length > 0) {
       return values;
     }
+    const raw = sliceSource(arrayInit, source).trim();
+    if (raw.startsWith('{') && raw.endsWith('}')) {
+      return splitMemberValue(raw);
+    }
+    return [];
   }
   const lit = sliceSource(valueNode, source).trim();
   if (lit.startsWith('{') && lit.endsWith('}')) {
     return splitMemberValue(lit);
   }
+  const stringLit = firstStringLiteral(valueNode);
+  if (stringLit !== undefined) {
+    return [stringLit];
+  }
   const one = normalizeAnnotationToken(lit);
   return one ? [one] : [];
+}
+
+function stringsFromArrayInitializer(arrayInit: CstNode, source: string): string[] {
+  const list = firstChild<CstNode>(arrayInit, 'elementValueList') ?? arrayInit;
+  const elements = (list.children.elementValue ?? []) as CstNode[];
+  const values: string[] = [];
+  for (const element of elements) {
+    const extracted = extractStringListFromElementValue(element, source);
+    values.push(...extracted);
+  }
+  return values;
+}
+
+function firstStringLiteral(node: CstNode): string | undefined {
+  let found: string | undefined;
+  walkCst(node, (n) => {
+    if (found !== undefined) {
+      return;
+    }
+    if (isToken(n) && n.tokenType?.name === 'StringLiteral') {
+      found = unquote(n.image);
+    }
+  });
+  return found;
 }
 
 function unquote(image: string): string {

@@ -103,7 +103,7 @@ export function buildByFeatureTree(
       for (const rid of [...entityRoleIds].sort()) {
         const role = roles.get(rid);
         if (role) {
-          buildRoleSubtree(role, result, childrenByParentId, rSec.id, idPrefix);
+          buildRoleSubtree(role, result, childrenByParentId, rSec.id, idPrefix, entity.id);
         }
       }
     }
@@ -192,7 +192,7 @@ export function buildByFeatureTree(
     for (const rid of [...bindings.sharedRoleIds].sort()) {
       const role = roles.get(rid);
       if (role) {
-        buildRoleSubtree(role, result, childrenByParentId, rSec.id, idPrefix);
+        buildRoleSubtree(role, result, childrenByParentId, rSec.id, idPrefix, 'shared');
       }
     }
   }

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
+import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 
@@ -37,7 +38,19 @@ async function main(): Promise<void> {
   }
 }
 
-const entry = process.argv[1];
-if (entry && import.meta.url === pathToFileURL(path.resolve(entry)).href) {
+function isCliEntry(entry: string | undefined): boolean {
+  if (!entry) {
+    return false;
+  }
+  // Compare real paths so macOS /var → /private/var tmpdirs still start the server.
+  try {
+    const selfPath = fileURLToPath(import.meta.url);
+    return fs.realpathSync(path.resolve(entry)) === fs.realpathSync(selfPath);
+  } catch {
+    return import.meta.url === pathToFileURL(path.resolve(entry)).href;
+  }
+}
+
+if (isCliEntry(process.argv[1])) {
   void main();
 }

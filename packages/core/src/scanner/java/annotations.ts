@@ -29,8 +29,19 @@ function annotationTypeNames(annotation: AnnotationCstNode): {
   return { simpleName, qualifiedName };
 }
 
+function elementValueIsArray(valueNode: CstNode): boolean {
+  return (
+    findNodesByName(valueNode, 'elementValueArrayInitializer').length > 0 ||
+    findNodesByName(valueNode, 'elementValueArray').length > 0
+  );
+}
+
 function literalFromElementValue(valueNode: CstNode, source: string): string | undefined {
   const text = sliceSource(valueNode, source);
+  // Array initializers must keep every element; the first string literal is not the whole value.
+  if (elementValueIsArray(valueNode)) {
+    return undefined;
+  }
   let stringToken: IToken | undefined;
   walkCst(valueNode, (n) => {
     if (stringToken) {
@@ -153,6 +164,11 @@ export function parseAnnotations(
       const lit = literalFromElementValue(singleValue, source);
       if (lit !== undefined) {
         members.set('value', lit);
+      } else {
+        const raw = sliceSource(singleValue, source).trim();
+        if (raw) {
+          members.set('value', raw);
+        }
       }
     }
 

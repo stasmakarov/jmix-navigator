@@ -65,6 +65,20 @@ describe('buildByTypeTree', () => {
     expect(diagKids).toEqual(expect.arrayContaining(['Consistency', 'Parse & references']));
   });
 
+  it('shows Data Containers under view nodes', async () => {
+    const result = await scanProject(E2E);
+    const model = buildByTypeTree(result);
+    const view = result.views.find((v) => v.viewId === 'Ticket.list');
+    expect(view).toBeDefined();
+    const containers = result.viewDataContainers.filter((dc) => dc.viewId === view!.viewId);
+    expect(containers.length).toBeGreaterThan(0);
+    const sectionId = `view:${view!.id}:containers`;
+    const kids = model.childrenByParentId.get(sectionId) ?? [];
+    expect(kids.length).toBe(containers.length);
+    expect(kids.every((n) => n.label !== '(none)')).toBe(true);
+    expect(kids.some((n) => n.kind === 'container')).toBe(true);
+  });
+
   it('uses leaf collapsible none for role policy nodes', async () => {
     const result = await scanProject(E2E);
     const model = buildByTypeTree(result);

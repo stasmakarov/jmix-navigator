@@ -279,7 +279,7 @@ export function buildEntityCardModel(
     javaType: attr.javaType,
     columnName: attr.columnName,
     flags: attributeFlags(attr),
-    nullable: !attr.notNull && !attr.isId,
+    nullable: !attr.notNull && !attr.jpaNotNullable && !attr.isId,
     provenance: toProvenanceRef(attr.provenance),
   }));
 

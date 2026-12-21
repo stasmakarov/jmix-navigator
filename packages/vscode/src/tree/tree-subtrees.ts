@@ -490,7 +490,7 @@ export function buildViewSubtree(
 
   const dcSection = section(`view:${view.id}:containers`, 'Data Containers', 'layers');
   pushChild(childrenByParentId, viewNode.id, dcSection);
-  const containers = indexes.containersByViewId.get(view.id) ?? [];
+  const containers = indexes.containersByViewId.get(view.viewId) ?? [];
   if (containers.length === 0) {
     pushChild(childrenByParentId, dcSection.id, noneChild(dcSection.id, 'empty'));
   } else {
@@ -546,11 +546,15 @@ export function buildRoleSubtree(
   childrenByParentId: Map<string, TreeNode[]>,
   parentSectionId: string,
   idPrefix: string | undefined,
+  idScope?: string,
 ): void {
   const display = role.code ?? role.fqn.split('.').pop() ?? role.fqn;
   const { label, tooltip } = displayId(display, idPrefix, role.fqn);
+  // Feature mode reuses the same role under multiple entities; scope ids so
+  // pushChild does not append the same policy children into a shared node.
+  const scope = idScope ? `${idScope}:` : '';
   const roleNode: TreeNode = {
-    id: `tree:role:${role.id}`,
+    id: `tree:role:${scope}${role.id}`,
     kind: 'role',
     roleId: role.id,
     label,
@@ -569,11 +573,11 @@ export function buildRoleSubtree(
     if (items.length === 0) {
       return;
     }
-    const sec = section(`role:${role.id}:${sectionKey}`, sectionLabel, 'law');
+    const sec = section(`role:${scope}${role.id}:${sectionKey}`, sectionLabel, 'law');
     pushChild(childrenByParentId, roleNode.id, sec);
     for (const item of items) {
       pushChild(childrenByParentId, sec.id, {
-        id: `tree:rolePolicy:${item.id}`,
+        id: `tree:rolePolicy:${scope}${item.id}`,
         kind: 'rolePolicy',
         label: item.label,
         iconId: 'law',

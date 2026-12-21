@@ -48,7 +48,13 @@ await esbuild.build({
   entryPoints: [mcpEntry],
   bundle: true,
   outfile: path.join(mcpOutdir, 'cli.js'),
-  format: 'esm',
+  format: 'cjs',
+  banner: {
+    js: 'var __jmix_import_meta_url = require("url").pathToFileURL(__filename).href;',
+  },
+  define: {
+    'import.meta.url': '__jmix_import_meta_url',
+  },
   platform: 'node',
   sourcemap: production ? false : true,
   minify: production,
