@@ -8,6 +8,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -432,25 +433,26 @@ export function verifyBundledMcpCliStarts(cliJs, options = {}) {
   );
   const errors = [];
   mkdirSync(destRoot, { recursive: true });
-  const cliPath = path.join(destRoot, 'cli.js');
+  const resolvedRoot = realpathSync(destRoot);
+  const cliPath = path.join(resolvedRoot, 'cli.js');
   writeFileSync(cliPath, cliJs);
   for (const [name, contents] of Object.entries(options.sidecarFiles ?? {})) {
     writeFileSync(path.join(destRoot, name), contents);
   }
 
-  const parentPkgs = parentPackageJsonPaths(path.dirname(destRoot));
+  const parentPkgs = parentPackageJsonPaths(path.dirname(resolvedRoot));
   if (parentPkgs.length > 0) {
     errors.push(
       `isolated MCP CLI dir must have no package.json above it; found: ${parentPkgs.join(', ')}`,
     );
   }
 
-  const workspace = path.join(destRoot, 'workspace');
+  const workspace = path.join(resolvedRoot, 'workspace');
   mkdirSync(workspace, { recursive: true });
 
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [cliPath, '--workspace', workspace], {
-      cwd: destRoot,
+      cwd: resolvedRoot,
       stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...process.env },
     });
@@ -523,7 +525,7 @@ export function verifyBundledMcpCliStarts(cliJs, options = {}) {
         return;
       }
       finish([
-        `bundled MCP CLI exited before initialize response (code=${code}, signal=${signal}); stderr=${JSON.stringify(stderr.slice(0, 500))}`,
+        `bundled MCP CLI exited before initialize response (code=${code}, signal=${signal}); stderr=${JSON.stringify(stderr.slice(0, 500))}; stdout=${JSON.stringify(stdout.slice(0, 500))}`,
       ]);
     });
 
@@ -537,7 +539,16 @@ export function verifyBundledMcpCliStarts(cliJs, options = {}) {
         clientInfo: { name: 'jmix-navigator-vsix-verify', version: '0.0.0' },
       },
     };
-    child.stdin.write(`${JSON.stringify(initialize)}\n`);
+    const sendInitialize = () => {
+      if (!child.stdin.destroyed) {
+        child.stdin.write(`${JSON.stringify(initialize)}\n`);
+      }
+    };
+    if (child.pid) {
+      sendInitialize();
+    } else {
+      child.once('spawn', sendInitialize);
+    }
   });
 }
 
