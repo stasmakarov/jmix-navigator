@@ -91,7 +91,7 @@ export function buildByFeatureTree(
       for (const vid of [...entityViewIds].sort()) {
         const view = views.get(vid);
         if (view) {
-          buildViewSubtree(view, indexes, childrenByParentId, vSec.id, idPrefix);
+          buildViewSubtree(view, indexes, childrenByParentId, vSec.id, idPrefix, entity.id);
         }
       }
     }
@@ -112,7 +112,7 @@ export function buildByFeatureTree(
     if (entityLbIds && entityLbIds.size > 0) {
       const lSec = section(`feature:${entity.id}:liquibase`, 'Liquibase', 'database');
       pushChild(childrenByParentId, entityNode.id, lSec);
-      buildLiquibaseSection(result, childrenByParentId, lSec.id, entityLbIds);
+      buildLiquibaseSection(result, childrenByParentId, lSec.id, entityLbIds, entity.id);
     }
 
     const msgIds = bindings.messageEntryIdsByEntityId.get(entity.id);
@@ -129,7 +129,7 @@ export function buildByFeatureTree(
     if (menuIds && menuIds.size > 0) {
       const menuSec = section(`feature:${entity.id}:menu`, 'Menu', 'list-tree');
       pushChild(childrenByParentId, entityNode.id, menuSec);
-      buildMenuSection(result, childrenByParentId, menuSec.id, menuIds, idPrefix);
+      buildMenuSection(result, childrenByParentId, menuSec.id, menuIds, idPrefix, entity.id);
     }
 
     const diagIds = bindings.diagnosticsByEntityId.get(entity.id);
@@ -171,7 +171,7 @@ export function buildByFeatureTree(
     for (const vid of [...bindings.sharedViewIds].sort()) {
       const view = views.get(vid);
       if (view) {
-        buildViewSubtree(view, indexes, childrenByParentId, vSec.id, idPrefix);
+        buildViewSubtree(view, indexes, childrenByParentId, vSec.id, idPrefix, 'shared');
       }
     }
   }
@@ -200,7 +200,13 @@ export function buildByFeatureTree(
   if (bindings.sharedLiquibaseOpIds.size > 0) {
     const lSec = section('shared:liquibase', 'Liquibase', 'database');
     pushChild(childrenByParentId, sharedSection.id, lSec);
-    buildLiquibaseSection(result, childrenByParentId, lSec.id, bindings.sharedLiquibaseOpIds);
+    buildLiquibaseSection(
+      result,
+      childrenByParentId,
+      lSec.id,
+      bindings.sharedLiquibaseOpIds,
+      'shared',
+    );
   }
 
   if (bindings.sharedMessageEntryIds.size > 0) {
@@ -215,7 +221,14 @@ export function buildByFeatureTree(
   if (bindings.sharedMenuItemIds.size > 0) {
     const menuSec = section('shared:menu', 'Menu', 'list-tree');
     pushChild(childrenByParentId, sharedSection.id, menuSec);
-    buildMenuSection(result, childrenByParentId, menuSec.id, bindings.sharedMenuItemIds, idPrefix);
+    buildMenuSection(
+      result,
+      childrenByParentId,
+      menuSec.id,
+      bindings.sharedMenuItemIds,
+      idPrefix,
+      'shared',
+    );
   }
 
   const hasGlobalDiagnostics =

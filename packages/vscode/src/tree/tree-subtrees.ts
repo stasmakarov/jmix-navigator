@@ -28,6 +28,7 @@ import {
   pushChild,
   ROOT_ID,
   section,
+  treeIdScope,
 } from './tree-helpers.js';
 
 function entityKindLabel(entity: EntityFact): string {
@@ -442,11 +443,13 @@ export function buildViewSubtree(
   childrenByParentId: Map<string, TreeNode[]>,
   parentSectionId: string,
   idPrefix: string | undefined,
+  idScope?: string,
 ): void {
+  const scope = treeIdScope(idScope);
   const tag = moduleTag(indexes, view.moduleId);
   const { label, tooltip } = displayId(view.viewId, idPrefix, view.controllerFqn ?? view.viewId);
   const viewNode: TreeNode = {
-    id: `tree:view:${view.id}`,
+    id: `tree:view:${scope}${view.id}`,
     kind: 'view',
     viewId: view.id,
     contextValue: 'jmixView',
@@ -460,7 +463,7 @@ export function buildViewSubtree(
 
   if (view.controllerFile) {
     pushChild(childrenByParentId, viewNode.id, {
-      id: `view:${view.id}:controller`,
+      id: `view:${scope}${view.id}:controller`,
       kind: 'sourceFile',
       label: 'Controller',
       iconId: 'file-code',
@@ -471,7 +474,7 @@ export function buildViewSubtree(
   if (view.descriptorFile) {
     const descLine = view.descriptorProvenance?.line ?? view.provenance.line;
     pushChild(childrenByParentId, viewNode.id, {
-      id: `view:${view.id}:descriptor`,
+      id: `view:${scope}${view.id}:descriptor`,
       kind: 'sourceFile',
       label: 'Descriptor XML',
       iconId: 'code',
@@ -481,14 +484,14 @@ export function buildViewSubtree(
 
   if (view.route) {
     pushChild(childrenByParentId, viewNode.id, {
-      id: `view:${view.id}:route`,
+      id: `view:${scope}${view.id}:route`,
       kind: 'route',
       label: `Route: ${view.route}`,
       iconId: 'link',
     });
   }
 
-  const dcSection = section(`view:${view.id}:containers`, 'Data Containers', 'layers');
+  const dcSection = section(`view:${scope}${view.id}:containers`, 'Data Containers', 'layers');
   pushChild(childrenByParentId, viewNode.id, dcSection);
   const containers = indexes.containersByViewId.get(view.viewId) ?? [];
   if (containers.length === 0) {
@@ -497,7 +500,7 @@ export function buildViewSubtree(
     for (const dc of containers) {
       const entityPart = dc.entityFqn ? ` → ${dc.entityFqn}` : '';
       pushChild(childrenByParentId, dcSection.id, {
-        id: `tree:container:${dc.id}`,
+        id: `tree:container:${scope}${dc.id}`,
         kind: 'container',
         label: `${dc.containerId} (${dc.containerKind})${entityPart}`,
         iconId: 'layers',
@@ -552,7 +555,7 @@ export function buildRoleSubtree(
   const { label, tooltip } = displayId(display, idPrefix, role.fqn);
   // Feature mode reuses the same role under multiple entities; scope ids so
   // pushChild does not append the same policy children into a shared node.
-  const scope = idScope ? `${idScope}:` : '';
+  const scope = treeIdScope(idScope);
   const roleNode: TreeNode = {
     id: `tree:role:${scope}${role.id}`,
     kind: 'role',
@@ -676,7 +679,9 @@ export function buildLiquibaseSection(
   childrenByParentId: Map<string, TreeNode[]>,
   parentSectionId: string,
   operationFilter?: Set<string>,
+  idScope?: string,
 ): void {
+  const scope = treeIdScope(idScope);
   const changesetsByChangelog = new Map<string, LiquibaseChangesetFact[]>();
   for (const cs of result.liquibaseChangesets) {
     const list = changesetsByChangelog.get(cs.changelogId) ?? [];
@@ -706,7 +711,7 @@ export function buildLiquibaseSection(
     }
 
     const chNode: TreeNode = {
-      id: `tree:liquibaseChangelog:${changelog.id}`,
+      id: `tree:liquibaseChangelog:${scope}${changelog.id}`,
       kind: 'liquibaseChangelog',
       label: changelog.file.split('/').pop() ?? changelog.file,
       tooltip: changelog.file,
@@ -723,7 +728,7 @@ export function buildLiquibaseSection(
         continue;
       }
       const csNode: TreeNode = {
-        id: `tree:liquibaseChangeset:${cs.id}`,
+        id: `tree:liquibaseChangeset:${scope}${cs.id}`,
         kind: 'liquibaseChangeset',
         label: `${cs.author}:${cs.changesetId}`,
         iconId: 'git-commit',
@@ -737,7 +742,7 @@ export function buildLiquibaseSection(
           : undefined;
         const entityPart = entity ? ` → ${entity.entityName}` : '';
         pushChild(childrenByParentId, csNode.id, {
-          id: `tree:liquibaseOperation:${op.id}`,
+          id: `tree:liquibaseOperation:${scope}${op.id}`,
           kind: 'liquibaseOperation',
           label: `${op.kind}${tablePart}${entityPart}`,
           iconId: 'database',
@@ -843,7 +848,9 @@ function buildMenuItemSubtree(
   menuConfigId: string,
   parentItemId: string | undefined,
   idPrefix: string | undefined,
+  idScope?: string,
 ): void {
+  const scope = treeIdScope(idScope);
   const sorted = allItems
     .filter(
       (i) => i.menuConfigId === menuConfigId && (i.parentItemId ?? undefined) === parentItemId,
@@ -852,7 +859,7 @@ function buildMenuItemSubtree(
   for (const item of sorted) {
     if (item.menuItemKind === 'separator') {
       pushChild(childrenByParentId, treeParentId, {
-        id: `tree:menuItem:${item.id}`,
+        id: `tree:menuItem:${scope}${item.id}`,
         kind: 'menuItem',
         label: '—',
         iconId: 'dash',
@@ -864,7 +871,7 @@ function buildMenuItemSubtree(
         ? displayId(item.resolvedViewId, idPrefix, item.resolvedViewId).label
         : item.resolvedViewId;
     const node: TreeNode = {
-      id: `tree:menuItem:${item.id}`,
+      id: `tree:menuItem:${scope}${item.id}`,
       kind: 'menuItem',
       label: item.title ?? item.itemId,
       description: viewHint ? `→ ${viewHint}` : undefined,
@@ -880,6 +887,7 @@ function buildMenuItemSubtree(
       menuConfigId,
       item.itemId,
       idPrefix,
+      idScope,
     );
   }
 }
@@ -890,7 +898,9 @@ export function buildMenuSection(
   parentSectionId: string,
   itemFilter?: Set<string>,
   idPrefix?: string,
+  idScope?: string,
 ): void {
+  const scope = treeIdScope(idScope);
   for (const menu of result.menus) {
     const allItems = result.menuItems.filter((i) => i.menuConfigId === menu.id);
     const items =
@@ -901,7 +911,7 @@ export function buildMenuSection(
       continue;
     }
     const menuNode: TreeNode = {
-      id: `tree:menu:${menu.id}`,
+      id: `tree:menu:${scope}${menu.id}`,
       kind: 'section',
       label: menu.file.split('/').pop() ?? 'menu.xml',
       tooltip: menu.file,
@@ -909,7 +919,7 @@ export function buildMenuSection(
       location: loc(menu.file, menu.provenance.line),
     };
     pushChild(childrenByParentId, parentSectionId, menuNode);
-    buildMenuItemSubtree(items, menuNode.id, childrenByParentId, menu.id, undefined, idPrefix);
+    buildMenuItemSubtree(items, menuNode.id, childrenByParentId, menu.id, undefined, idPrefix, idScope);
   }
 }
 
