@@ -25,6 +25,11 @@ export function pushChild(
   map.set(parentId, list);
 }
 
+/** Prefix for tree node ids when the same fact appears under multiple parents in Feature mode. */
+export function treeIdScope(idScope?: string): string {
+  return idScope ? `${idScope}:` : '';
+}
+
 export function displayId(
   raw: string,
   dominantPrefix: string | undefined,
