@@ -6,6 +6,7 @@ import { buildTreeModel, indexTreeNodes } from './build-tree-model.js';
 import { resolveTreeIconId } from './node-icons.js';
 import { treeCollapsibleState } from './tree-collapsible.js';
 import type { TreeMode } from './tree-mode.js';
+import { openAtLocationHistoryHintFromTreeNode } from '../navigation-entry.js';
 import type { TreeNode } from './types.js';
 
 function emptyScanResult(): ProjectScanResult {
@@ -153,11 +154,16 @@ export class JmixTreeDataProvider
     }
 
     if (element.location) {
+      const history = openAtLocationHistoryHintFromTreeNode(element);
       item.command = {
         command: OPEN_CMD,
         title: 'Open',
         arguments: [
-          { file: element.location.file, line: element.location.line },
+          {
+            file: element.location.file,
+            line: element.location.line,
+            ...(history ? { history } : {}),
+          },
         ],
       };
     }

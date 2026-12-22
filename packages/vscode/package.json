@@ -49,7 +49,9 @@
     "onCommand:jmixNavigator.openConfigMatrix",
     "onCommand:jmixNavigator.runBootRunWithProfiles",
     "onCommand:jmixNavigator.addSpringLaunchConfiguration",
-    "onCommand:jmixNavigator.openMessagesTable"
+    "onCommand:jmixNavigator.openMessagesTable",
+    "onCommand:jmixNavigator.navigateBack",
+    "onCommand:jmixNavigator.navigateForward"
   ],
   "main": "./dist/extension.js",
   "capabilities": {
@@ -137,6 +139,16 @@
         "command": "jmixNavigator.openMessagesTable",
         "title": "Jmix Navigator: Edit Messages",
         "icon": "$(edit)"
+      },
+      {
+        "command": "jmixNavigator.navigateBack",
+        "title": "Jmix Navigator: Navigate Back",
+        "icon": "$(arrow-left)"
+      },
+      {
+        "command": "jmixNavigator.navigateForward",
+        "title": "Jmix Navigator: Navigate Forward",
+        "icon": "$(arrow-right)"
       }
     ],
     "mcpServerDefinitionProviders": [
@@ -189,6 +201,16 @@
     },
     "menus": {
       "view/title": [
+        {
+          "command": "jmixNavigator.navigateBack",
+          "when": "view == jmixNavigator.projectTree && jmixNavigator.canGoBack",
+          "group": "navigation@0"
+        },
+        {
+          "command": "jmixNavigator.navigateForward",
+          "when": "view == jmixNavigator.projectTree && jmixNavigator.canGoForward",
+          "group": "navigation@0"
+        },
         {
           "command": "jmixNavigator.refresh",
           "when": "view == jmixNavigator.projectTree",
