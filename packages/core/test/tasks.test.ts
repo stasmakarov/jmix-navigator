@@ -51,9 +51,51 @@ note
     expect(doc.outcome.commitHashes).toEqual(['abcdef1', 'fedcba9']);
     expect(doc.outcome.checked[0]?.text).toBe('done item');
     expect(doc.outcome.openTails[0]?.text).toBe('tail one');
-    expect(doc.outcome.openTails[0]?.line).toBeGreaterThan(0);
+    expect(doc.outcome.checked[0]?.line).toBe(10);
+    expect(doc.outcome.openTails[0]?.line).toBe(11);
     expect(doc.outcome.bodyText).toContain('note');
     expect(doc.outcome.outcomeEmpty).toBe(false);
+  });
+
+  it('reports exact 1-based checklist line numbers with and without frontmatter (LF and CRLF)', () => {
+    const withFmLf = `---\nbranch: feature/x\n---\n# Title\n\n## Итог\n- [x] checked\n- [ ] tail\n`;
+    const lfDoc = parseTaskMarkdown('cursor/a.md', withFmLf);
+    expect(lfDoc.outcome.checked[0]?.line).toBe(7);
+    expect(lfDoc.outcome.openTails[0]?.line).toBe(8);
+
+    const withFmCrLf =
+      '---\r\nbranch: feature/x\r\n---\r\n# Title\r\n\r\n## Итог\r\n- [x] checked\r\n- [ ] tail\r\n';
+    const crlfDoc = parseTaskMarkdown('cursor/a.md', withFmCrLf);
+    expect(crlfDoc.outcome.checked[0]?.line).toBe(7);
+    expect(crlfDoc.outcome.openTails[0]?.line).toBe(8);
+
+    const noFm = `# Title\n\n## Итог\n- [x] checked\n- [ ] tail\n`;
+    const noFmDoc = parseTaskMarkdown('cursor/b.md', noFm);
+    expect(noFmDoc.outcome.checked[0]?.line).toBe(4);
+    expect(noFmDoc.outcome.openTails[0]?.line).toBe(5);
+  });
+
+  it('parses PR and Коммиты on a single ## Итог line (DESIGN §9.8)', () => {
+    const raw = `---
+branch: feature/one
+---
+# Task
+
+## Итог
+PR: https://github.com/o/r/pull/99  Коммиты: abc1234, def5678
+`;
+    const doc = parseTaskMarkdown('cursor/one.md', raw);
+    expect(doc.outcome.prUrls).toEqual(['https://github.com/o/r/pull/99']);
+    expect(doc.outcome.commitHashes).toEqual(['abc1234', 'def5678']);
+  });
+
+  it('infers only feature/* branches from backticks, not file paths', () => {
+    const raw = `# No header branch
+
+See \`packages/core/src/x.ts\` first, then \`feature/nohdr\`.
+`;
+    const doc = parseTaskMarkdown('cursor/nohdr-task.md', raw);
+    expect(doc.branch).toBe('feature/nohdr');
   });
 
   it('infers branch from backticks when frontmatter has no branch', () => {
@@ -140,8 +182,18 @@ parent: cycle-a.md
       'cursor/fix2-task.md',
     ]);
 
-    const cycle = result.tasks.find((t) => t.file.endsWith('cycle-a.md'));
-    expect(cycle?.chainRoot).toBeTruthy();
+    const cycleChains = result.chains.filter(
+      (c) => c.files.some((f) => f.endsWith('cycle-a.md') || f.endsWith('cycle-b.md')),
+    );
+    expect(cycleChains).toHaveLength(1);
+    expect(cycleChains[0]?.count).toBe(cycleChains[0]?.files.length);
+    expect(cycleChains[0]?.files).toHaveLength(2);
+    expect(result.tasks.find((t) => t.file.endsWith('cycle-a.md'))?.chainRoot).toBe(
+      'cursor/cycle-a.md',
+    );
+    expect(result.tasks.find((t) => t.file.endsWith('cycle-b.md'))?.chainRoot).toBe(
+      'cursor/cycle-a.md',
+    );
   });
 
   it('computes statuses: todo, in-progress, review, done variants, hold, dropped, unknown', () => {

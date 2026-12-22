@@ -14,11 +14,17 @@ const TITLE_H1_RE = /^#\s+(.+?)\s*$/m;
 const OUTCOME_HEADING_RE = /^##\s+итог\s*$/im;
 const NEXT_SECTION_RE = /^##\s+/m;
 const CHECKLIST_RE = /^- \[([ xX])\]\s*(.*)$/;
-const PR_LINE_RE = /^PR:\s*(.+)$/i;
-const COMMITS_LINE_RE = /^Коммиты:\s*(.+)$/i;
+const PR_MARKER_RE = /PR:/i;
+const COMMITS_MARKER_RE = /Коммиты:/i;
+const COMMITS_VALUE_RE = /Коммиты:\s*(.*)$/i;
 const URL_RE = /https?:\/\/[^\s<>)]+/g;
 const COMMIT_HASH_RE = /\b[0-9a-f]{7,40}\b/gi;
-const BACKTICK_RE = /`([^`\n]+)`/g;
+const FEATURE_BRANCH_IN_BACKTICK_RE = /`(feature\/[A-Za-z0-9._/-]+)`/g;
+
+/** 1-based line number at a character offset in the original file text. */
+export function oneBasedLineAt(fileText: string, charIndex: number): number {
+  return fileText.slice(0, charIndex).split(/\r?\n/).length;
+}
 
 function asNonEmptyString(value: unknown): string | undefined {
   if (typeof value === 'string') {
@@ -68,13 +74,10 @@ function extractTitle(body: string, relativeFile: string): string {
 
 function inferBranchFromBody(body: string): string | undefined {
   let match: RegExpExecArray | null;
-  BACKTICK_RE.lastIndex = 0;
-  while ((match = BACKTICK_RE.exec(body)) !== null) {
+  FEATURE_BRANCH_IN_BACKTICK_RE.lastIndex = 0;
+  while ((match = FEATURE_BRANCH_IN_BACKTICK_RE.exec(body)) !== null) {
     const candidate = match[1]?.trim();
-    if (!candidate || /\s/.test(candidate)) {
-      continue;
-    }
-    if (candidate.includes('/')) {
+    if (candidate && !/\s/.test(candidate)) {
       return candidate;
     }
   }
@@ -88,7 +91,52 @@ function resolveBranch(frontmatter: TaskFrontmatter, body: string): string | und
   return inferBranchFromBody(body);
 }
 
-function extractOutcomeSection(body: string, frontmatterLineCount: number): TaskOutcomeSection {
+function extractUrlsFromLine(line: string): string[] {
+  const urls = line.match(URL_RE) ?? [];
+  return [...urls];
+}
+
+function extractCommitHashesFromLine(line: string): string[] {
+  const valueMatch = COMMITS_VALUE_RE.exec(line);
+  const slice = valueMatch?.[1] ?? line;
+  const hashes = slice.match(COMMIT_HASH_RE) ?? [];
+  return hashes.map((h) => h.toLowerCase());
+}
+
+function lineHasPrMarker(line: string): boolean {
+  return PR_MARKER_RE.test(line);
+}
+
+function lineHasCommitsMarker(line: string): boolean {
+  return COMMITS_MARKER_RE.test(line);
+}
+
+function iterateSegmentLines(
+  fileText: string,
+  segmentStart: number,
+  segmentEnd: number,
+  onLine: (lineContent: string, lineStartOffset: number) => void,
+): void {
+  let offset = segmentStart;
+  while (offset < segmentEnd) {
+    const lineStart = offset;
+    let lineEnd = fileText.indexOf('\n', offset);
+    if (lineEnd === -1 || lineEnd > segmentEnd) {
+      lineEnd = segmentEnd;
+    }
+    let content = fileText.slice(offset, lineEnd);
+    if (content.endsWith('\r')) {
+      content = content.slice(0, -1);
+    }
+    onLine(content, lineStart);
+    if (lineEnd >= segmentEnd) {
+      break;
+    }
+    offset = lineEnd + 1;
+  }
+}
+
+function extractOutcomeSection(fileText: string, body: string, bodyStartOffset: number): TaskOutcomeSection {
   const headingMatch = OUTCOME_HEADING_RE.exec(body);
   if (!headingMatch || headingMatch.index === undefined) {
     return {
@@ -102,46 +150,29 @@ function extractOutcomeSection(body: string, frontmatterLineCount: number): Task
     };
   }
 
-  const sectionStart = headingMatch.index + headingMatch[0].length;
-  const afterHeading = body.slice(sectionStart);
+  const sectionStartInBody = headingMatch.index + headingMatch[0].length;
+  const afterHeading = body.slice(sectionStartInBody);
   const nextSection = NEXT_SECTION_RE.exec(afterHeading);
-  const sectionText = nextSection ? afterHeading.slice(0, nextSection.index) : afterHeading;
+  const sectionEndInBody =
+    nextSection && nextSection.index !== undefined
+      ? sectionStartInBody + nextSection.index
+      : body.length;
 
-  const lines = sectionText.split(/\r?\n/);
+  const segmentStart = bodyStartOffset + sectionStartInBody;
+  const segmentEnd = bodyStartOffset + sectionEndInBody;
+
   const prUrls: string[] = [];
   const commitHashes: string[] = [];
   const checked: TaskChecklistItem[] = [];
   const openTails: TaskChecklistItem[] = [];
   const bodyLines: string[] = [];
 
-  const linesBeforeSectionInBody = body.slice(0, sectionStart).split(/\r?\n/).length;
-  const lineBase = frontmatterLineCount + linesBeforeSectionInBody;
-
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i] ?? '';
-    const trimmed = line.trim();
-    const lineNumber = lineBase + i + 1;
+  iterateSegmentLines(fileText, segmentStart, segmentEnd, (lineContent, lineStartOffset) => {
+    const trimmed = lineContent.trim();
+    const lineNumber = oneBasedLineAt(fileText, lineStartOffset);
 
     if (!trimmed) {
-      continue;
-    }
-
-    const prLine = PR_LINE_RE.exec(trimmed);
-    if (prLine?.[1]) {
-      const urls = prLine[1].match(URL_RE) ?? [];
-      for (const url of urls) {
-        prUrls.push(url);
-      }
-      continue;
-    }
-
-    const commitsLine = COMMITS_LINE_RE.exec(trimmed);
-    if (commitsLine?.[1]) {
-      const hashes = commitsLine[1].match(COMMIT_HASH_RE) ?? [];
-      for (const hash of hashes) {
-        commitHashes.push(hash.toLowerCase());
-      }
-      continue;
+      return;
     }
 
     const checklist = CHECKLIST_RE.exec(trimmed);
@@ -154,11 +185,28 @@ function extractOutcomeSection(body: string, frontmatterLineCount: number): Task
       } else {
         openTails.push(item);
       }
-      continue;
+      return;
+    }
+
+    let parsedStructured = false;
+    if (lineHasPrMarker(trimmed)) {
+      for (const url of extractUrlsFromLine(trimmed)) {
+        prUrls.push(url);
+      }
+      parsedStructured = true;
+    }
+    if (lineHasCommitsMarker(trimmed)) {
+      for (const hash of extractCommitHashesFromLine(trimmed)) {
+        commitHashes.push(hash);
+      }
+      parsedStructured = true;
+    }
+    if (parsedStructured) {
+      return;
     }
 
     bodyLines.push(trimmed);
-  }
+  });
 
   const bodyText = bodyLines.join('\n').trim();
   const outcomeEmpty =
@@ -189,19 +237,19 @@ export function parseTaskMarkdown(relativeFile: string, raw: string): ParsedTask
 
   let frontmatter: TaskFrontmatter = {};
   let body: string;
-  let frontmatterLineCount = 0;
+  let bodyStartOffset = 0;
 
   if (fmMatch) {
     frontmatter = parseFrontmatterYaml(fmMatch[1] ?? '');
     body = normalized.slice(fmMatch[0].length);
-    frontmatterLineCount = fmMatch[0].split(/\r?\n/).length;
+    bodyStartOffset = fmMatch[0].length;
   } else {
     body = normalized;
   }
 
   const branch = resolveBranch(frontmatter, body);
   const title = extractTitle(body, relativeFile);
-  const outcome = extractOutcomeSection(body, frontmatterLineCount);
+  const outcome = extractOutcomeSection(normalized, body, bodyStartOffset);
 
   return {
     relativeFile,

@@ -128,22 +128,25 @@ function resolveParentFile(
   return tasksByBaseName.get(base) ?? null;
 }
 
-function computeChainRoot(
-  file: string,
-  parentOf: Map<string, string | null>,
-): string {
-  const visited = new Set<string>();
+/**
+ * Resolve the canonical chain root for `file`, collapsing parent cycles to one
+ * deterministic root (lexicographically smallest file in the cycle).
+ */
+function resolveChainRoot(file: string, parentOf: Map<string, string | null>): string {
+  const trail: string[] = [];
+  const indexInTrail = new Map<string, number>();
   let current: string | null = file;
-  let root = file;
   while (current) {
-    if (visited.has(current)) {
-      break;
+    const cycleStart = indexInTrail.get(current);
+    if (cycleStart !== undefined) {
+      const cycle = trail.slice(cycleStart);
+      return [...cycle].sort((a, b) => a.localeCompare(b))[0]!;
     }
-    visited.add(current);
-    root = current;
+    indexInTrail.set(current, trail.length);
+    trail.push(current);
     current = parentOf.get(current) ?? null;
   }
-  return root;
+  return trail[trail.length - 1]!;
 }
 
 function orderChainFiles(root: string, records: TaskRecord[]): string[] {
@@ -232,7 +235,7 @@ export function scanTasks(
     const gitFacts = branch ? git.getBranchFacts(branch, doc.frontmatter.base) : null;
     const status = computeTaskStatus(doc.frontmatter, doc.branch, doc.outcome, gitFacts);
     const parent = parentOf.get(doc.relativeFile) ?? null;
-    const chainRoot = computeChainRoot(doc.relativeFile, parentOf);
+    const chainRoot = resolveChainRoot(doc.relativeFile, parentOf);
     return {
       file: doc.relativeFile,
       title: doc.title,
@@ -260,7 +263,7 @@ export function scanTasks(
     chains.push({
       rootFile,
       files,
-      count: members.length,
+      count: files.length,
       status: leastAdvancedStatus(members.map((m) => m.status)),
     });
   }
