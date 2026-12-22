@@ -41,6 +41,7 @@ The binary name is **`jmix-navigator`**. The workspace root defaults to the curr
 | `context entity` / `context view` | **Markdown** |
 | `check` | Plain text |
 | `map` | **Markdown** |
+| `tasks` / `tasks show` | **Markdown** |
 | `scan` | Plain text summary (not the CLI envelope; see `scan`) |
 
 ## JSON envelope
@@ -67,7 +68,7 @@ The debug **`scan`** subcommand does **not** use this envelope. With `scan --jso
 | Code | Meaning |
 |------|---------|
 | `0` | Success. For **`check`**: no **violations** (diagnostics with `status: "violation"`). Unknown diagnostics, scan gaps, unresolved references, and conflicts alone do **not** cause exit `1`. |
-| `1` | Command-specific failure: **`check`** found at least one violation; **`context`** target not found; **`scan`** missing/invalid `<path>`. |
+| `1` | Command-specific failure: **`check`** found at least one violation; **`context`** or **`tasks show`** target not found; **`scan`** missing/invalid `<path>`. |
 | `2` | Usage error or ambiguous context (bad flags, unknown `--rule`, unsupported `map modules`, missing query, etc.). |
 | `3` | Cannot scan: workspace root missing or not a directory, or `scanProject` threw. |
 
@@ -143,6 +144,39 @@ jmix-navigator --json map
 
 **`map modules`** (module coupling diagrams) is **not** supported yet; the CLI exits `2` with a roadmap message.
 
+### `tasks`
+
+Task journal (§9.8): statuses from git + frontmatter, parent chains, and open checklist tails in `## Итог`. **Markdown by default.**
+
+```bash
+jmix-navigator tasks
+jmix-navigator --root . tasks --open --tails
+jmix-navigator --json tasks --dir cursor
+```
+
+| Option | Description |
+|--------|-------------|
+| `--dir <path>` | Tasks directory relative to workspace root (default: `cursor`). |
+| `--open` | Exclude `done` and `dropped` tasks (keeps in-progress, review, tails variants, hold, unknown, etc.). |
+| `--tails` | Only tasks that still have open `- [ ]` tails (and matching tail list). |
+
+No positional arguments besides subcommands.
+
+### `tasks show <file>`
+
+Single task card: status, metadata, `## Итог`, open tails, chain rollup, and changed files from `base..branch` when git can resolve them.
+
+```bash
+jmix-navigator tasks show groups-task.md
+jmix-navigator --root . --json tasks show cursor/groups-fix-task.md
+```
+
+| Option | Description |
+|--------|-------------|
+| `--dir <path>` | Tasks directory relative to workspace root (default: `cursor`). |
+
+Exit `1` when the task file is not found (after ignore/symlink rules).
+
 ### `scan <path>` (debug)
 
 Full scanner dump for debugging and tests. Does **not** use `--root` or the CLI JSON envelope.
@@ -166,4 +200,4 @@ Same rules as the extension and MCP: paths blocked by `.cursorignore` are not re
 
 ## Related design
 
-See [DESIGN.md §9.9](DESIGN.md) for the product rationale and bot workflow. Future commands (`tasks`, `arch`, `mcp`) are described there but are not implemented in Phase 2.
+See [DESIGN.md §9.8–§9.9](DESIGN.md) for the task journal and bot workflow. Future commands (`arch`, `mcp`) are described there but are not implemented yet.

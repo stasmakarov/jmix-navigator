@@ -7,6 +7,7 @@ import { runFindCommand } from './commands/find.js';
 import { runMapCommand } from './commands/map.js';
 import { runScanCommand } from './commands/scan.js';
 import { runSummaryCommand } from './commands/summary.js';
+import { runTasksCommand } from './commands/tasks.js';
 import { defaultIo, type CliIo } from './io.js';
 import { ArgvUsageError, parseArgv } from './parse-argv.js';
 import { printUsage } from './usage.js';
@@ -136,6 +137,22 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
     }
     case 'map': {
       const result = await runMapCommand(
+        {
+          workspaceRoot: root,
+          format: parsed.format,
+          maxChars: parsed.maxChars,
+          commandArgs: parsed.commandArgs,
+        },
+        io,
+      );
+      if (result.exitCode === 2 && result.usageMessage) {
+        io.stderr(`Error: ${result.usageMessage}\n`);
+        printUsage(io);
+      }
+      return result.exitCode;
+    }
+    case 'tasks': {
+      const result = await runTasksCommand(
         {
           workspaceRoot: root,
           format: parsed.format,
