@@ -23,3 +23,4 @@ export {
 export { formatScanSummary } from './cli/format-scan-summary.js';
 export * from './config/index.js';
 export * from './properties/index.js';
+export * from './skills/index.js';
