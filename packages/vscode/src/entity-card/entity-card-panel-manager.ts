@@ -25,6 +25,7 @@ export class EntityCardPanelManager implements vscode.Disposable {
     private readonly extensionUri: vscode.Uri,
     scanService: ScanService,
     private readonly getWorkspaceRoot: () => string | undefined,
+    private readonly onEntityNavigated?: (entityId: string) => void,
   ) {
     this.disposables.push(
       scanService.onChange((snap) => {
@@ -76,6 +77,14 @@ export class EntityCardPanelManager implements vscode.Disposable {
       const line = (msg as { line?: unknown }).line;
       if (typeof file === 'string' && typeof line === 'number') {
         void openAtLocation({ file, line });
+      }
+      return;
+    }
+    if (type === 'openEntity') {
+      const targetEntityId = (msg as { entityId?: unknown }).entityId;
+      if (typeof targetEntityId === 'string') {
+        this.reveal(targetEntityId);
+        this.onEntityNavigated?.(targetEntityId);
       }
       return;
     }

@@ -2,6 +2,7 @@ import type { EntityFact, ProjectScanResult } from '@jmix-navigator/core';
 import * as vscode from 'vscode';
 
 import { openAtLocation, type OpenAtLocationArgs } from './commands/open-at-location.js';
+import { NavigationController } from './navigation-controller.js';
 import { editorLineFromOneBased } from './commands/open-at-location-utils.js';
 import { EntityCardPanelManager } from './entity-card/entity-card-panel-manager.js';
 import { formatEntityContextMarkdown } from './context/format-entity-context.js';
@@ -14,6 +15,7 @@ import {
   TREE_MODE_CONTEXT,
   type TreeMode,
 } from './tree/tree-mode.js';
+import type { TreeNode } from './tree/types.js';
 import { McpAutoRegistration } from './mcp/mcp-auto-registration.js';
 import { MessagesTablePanelManager } from './messages/messages-table-panel.js';
 import { ConfigMatrixPanelManager } from './spring-config/config-matrix-panel-manager.js';
@@ -43,6 +45,8 @@ let configMatrixManager: ConfigMatrixPanelManager | undefined;
 let messagesTableManager: MessagesTablePanelManager | undefined;
 let projectWatcher: ProjectWatcher | undefined;
 let entityCardManager: EntityCardPanelManager | undefined;
+let navigationController: NavigationController | undefined;
+let projectTreeView: vscode.TreeView<TreeNode> | undefined;
 let disposables: vscode.Disposable[] = [];
 
 function contextFormatOptions(): { workspaceRoot?: string } {
@@ -234,6 +238,16 @@ async function previewEntityContext(entityIdArg: unknown, treeItem?: unknown): P
   await vscode.window.showTextDocument(doc, { preview: true });
 }
 
+function treeNodeFromArg(treeItem?: unknown): TreeNode | undefined {
+  if (!treeItem || typeof treeItem !== 'object') {
+    return undefined;
+  }
+  const candidate = treeItem as TreeNode;
+  return typeof candidate.id === 'string' && typeof candidate.kind === 'string'
+    ? candidate
+    : undefined;
+}
+
 async function openEntityCard(entityIdArg: unknown, treeItem?: unknown): Promise<void> {
   const entityId = await resolveEntityId(entityIdArg, treeItem);
   if (!entityId) {
@@ -245,6 +259,20 @@ async function openEntityCard(entityIdArg: unknown, treeItem?: unknown): Promise
     return;
   }
   entityCardManager?.reveal(entityId);
+  const ent = snap.result.entities.find((e) => e.id === entityId);
+  const node = treeNodeFromArg(treeItem);
+  navigationController?.recordEntityCardVisit(
+    entityId,
+    ent?.entityName || ent?.fqn || entityId,
+    node?.id,
+  );
+}
+
+async function openAtLocationWithHistory(args: OpenAtLocationArgs): Promise<void> {
+  await openAtLocation(args);
+  if (args.history) {
+    navigationController?.recordOpenAtLocation(args.file, args.line, args.history);
+  }
 }
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -252,10 +280,68 @@ export function activate(context: vscode.ExtensionContext): void {
   void syncTreeModeContext(initialMode);
 
   treeProvider = new JmixTreeDataProvider(scanService, readTreeMode);
+
+  const treeView = vscode.window.createTreeView<TreeNode>(TREE_VIEW_ID, {
+    treeDataProvider: treeProvider,
+  });
+  projectTreeView = treeView;
+  disposables.push(treeView);
+
+  navigationController = new NavigationController({
+    executeCommand: async (command, ...rest) => {
+      await vscode.commands.executeCommand(command, ...rest);
+    },
+    revealEntityCard: (entityId) => {
+      entityCardManager?.reveal(entityId);
+    },
+    openAtLocation: (locationArgs) => openAtLocation(locationArgs),
+    revealTreeNode: async (treeNodeId) => {
+      const node = treeProvider?.getNodeById(treeNodeId);
+      if (!node || !projectTreeView) {
+        return;
+      }
+      await projectTreeView.reveal(node, { select: true, focus: false });
+    },
+    showInformationMessage: (message) => {
+      void vscode.window.showInformationMessage(message);
+    },
+    entityExists: (entityId) => {
+      const snap = scanService.getSnapshot();
+      return Boolean(snap.result?.entities.some((e) => e.id === entityId));
+    },
+    locationReachable: async (file) => {
+      const folder = vscode.workspace.workspaceFolders?.[0];
+      if (!folder) {
+        return false;
+      }
+      const segments = file.split('/').filter(Boolean);
+      if (segments.length === 0) {
+        return false;
+      }
+      const uri = vscode.Uri.joinPath(folder.uri, ...segments);
+      try {
+        await vscode.workspace.fs.stat(uri);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+  });
+  void navigationController.syncContextKeys();
+  disposables.push({ dispose: () => navigationController?.clear() });
+
   entityCardManager = new EntityCardPanelManager(
     context.extensionUri,
     scanService,
     getWorkspaceRootPath,
+    (navigatedEntityId) => {
+      const snap = scanService.getSnapshot();
+      const ent = snap.result?.entities.find((e) => e.id === navigatedEntityId);
+      navigationController?.recordEntityCardVisit(
+        navigatedEntityId,
+        ent?.entityName || ent?.fqn || navigatedEntityId,
+      );
+    },
   );
   configMatrixManager = new ConfigMatrixPanelManager(context.extensionUri, scanService);
   messagesTableManager = new MessagesTablePanelManager(
@@ -271,10 +357,6 @@ export function activate(context: vscode.ExtensionContext): void {
     configMatrixManager,
     messagesTableManager,
     mcpRegistration,
-  );
-
-  disposables.push(
-    vscode.window.registerTreeDataProvider(TREE_VIEW_ID, treeProvider),
   );
 
   statusBarItem = vscode.window.createStatusBarItem(
@@ -331,7 +413,19 @@ export function activate(context: vscode.ExtensionContext): void {
   disposables.push(
     vscode.commands.registerCommand(
       'jmixNavigator.openAtLocation',
-      (args: OpenAtLocationArgs) => openAtLocation(args),
+      (args: OpenAtLocationArgs) => openAtLocationWithHistory(args),
+    ),
+  );
+
+  disposables.push(
+    vscode.commands.registerCommand('jmixNavigator.navigateBack', () =>
+      navigationController?.navigateBack(),
+    ),
+  );
+
+  disposables.push(
+    vscode.commands.registerCommand('jmixNavigator.navigateForward', () =>
+      navigationController?.navigateForward(),
     ),
   );
 
@@ -541,6 +635,8 @@ export function deactivate(): void {
   }
   disposables = [];
   treeProvider = undefined;
+  projectTreeView = undefined;
+  navigationController = undefined;
   entityCardManager = undefined;
   statusBarItem = undefined;
   springStatusBarItem = undefined;

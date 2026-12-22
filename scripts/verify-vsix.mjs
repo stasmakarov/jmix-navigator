@@ -238,6 +238,13 @@ module.exports = {
       treeRegistrations.push({ id, provider });
       return noopDisposable();
     },
+    createTreeView(id, options) {
+      treeRegistrations.push({ id, provider: options.treeDataProvider });
+      return {
+        reveal: async () => {},
+        dispose: noopDisposable,
+      };
+    },
     createStatusBarItem: () => ({
       show() {},
       dispose() {},

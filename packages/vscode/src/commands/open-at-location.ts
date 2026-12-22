@@ -7,11 +7,15 @@ import {
   toUriJoinSegments,
 } from './open-at-location-utils.js';
 
+import type { OpenAtLocationHistoryHint } from '../navigation-entry.js';
+
 export interface OpenAtLocationArgs {
   /** Repo-relative POSIX or platform path segment. */
   file: string;
   /** 1-based line number. */
   line: number;
+  /** When set (tree navigation), records a visit in back/forward history. */
+  history?: OpenAtLocationHistoryHint;
 }
 
 export {
