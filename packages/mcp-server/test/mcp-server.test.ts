@@ -66,9 +66,12 @@ describe('jmix-navigator MCP server', () => {
       'find_entity',
       'get_effective_config',
       'get_entity_context',
+      'get_task',
       'get_view_context',
       'list_missing_translations',
       'list_skills',
+      'list_task_tails',
+      'list_tasks',
       'list_unresolved',
       'load_skill',
       'neighbors',
@@ -238,7 +241,7 @@ describe('jmix-navigator MCP server', () => {
     const client = new Client({ name: 'spawn-test', version: '1.0.0' });
     await client.connect(transport);
     const tools = await client.listTools();
-    expect(tools.tools.length).toBe(14);
+    expect(tools.tools.length).toBe(17);
     await client.close();
   });
 
