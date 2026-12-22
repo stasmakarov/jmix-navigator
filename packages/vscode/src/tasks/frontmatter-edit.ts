@@ -9,8 +9,16 @@ export interface StatusLineEdit {
   text: string;
 }
 
+export function stripLeadingUtf8Bom(raw: string): string {
+  return raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+}
+
+function normalizeFrontmatterOpener(line: string): string {
+  return stripLeadingUtf8Bom(line);
+}
+
 function frontmatterClosingLineIndex(lines: string[]): number | null {
-  if (lines[0] !== '---') {
+  if (normalizeFrontmatterOpener(lines[0] ?? '') !== '---') {
     return null;
   }
   for (let i = 1; i < lines.length; i += 1) {

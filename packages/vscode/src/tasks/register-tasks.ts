@@ -19,6 +19,8 @@ import {
 import { TasksScanService } from './tasks-scan-service.js';
 import { TasksTreeDataProvider } from './tasks-tree-provider.js';
 import type { TasksTailTreeNode, TasksTaskTreeNode, TasksTreeNode } from './tasks-tree-types.js';
+import { resolveContainedTaskFilePath } from './tasks-dir-path.js';
+import { getWorkspaceRootPath } from '../workspace/workspace-root.js';
 
 export interface TasksRegistration {
   scanService: TasksScanService;
@@ -132,10 +134,22 @@ export function registerTasksJournal(_context: vscode.ExtensionContext): TasksRe
       if (!branch?.trim()) {
         return;
       }
-      const tasksDir = scanService.readTasksDir().replace(/\\/g, '/');
       const slug = slugFromTitle(title);
       const fileName = `${slug}-task.md`;
-      const relPath = `${tasksDir}/${fileName}`;
+      const workspaceRoot = getWorkspaceRootPath();
+      if (!workspaceRoot) {
+        return;
+      }
+      const resolved = resolveContainedTaskFilePath(
+        workspaceRoot,
+        scanService.readTasksDir(),
+        fileName,
+      );
+      if (!resolved.ok) {
+        void vscode.window.showErrorMessage(`Jmix Navigator: ${resolved.error}`);
+        return;
+      }
+      const relPath = resolved.relPath;
       const uri = vscode.Uri.joinPath(folder.uri, ...relPath.split('/'));
       const content = newTaskMarkdown(title.trim(), branch.trim());
       try {
@@ -235,9 +249,21 @@ export function registerTasksJournal(_context: vscode.ExtensionContext): TasksRe
         if (!branch?.trim()) {
           return;
         }
-        const tasksDir = scanService.readTasksDir().replace(/\\/g, '/');
         const slug = slugFromTitle(title);
-        const newRel = `${tasksDir}/${slug}-task.md`;
+        const workspaceRoot = getWorkspaceRootPath();
+        if (!workspaceRoot) {
+          return;
+        }
+        const resolved = resolveContainedTaskFilePath(
+          workspaceRoot,
+          scanService.readTasksDir(),
+          `${slug}-task.md`,
+        );
+        if (!resolved.ok) {
+          void vscode.window.showErrorMessage(`Jmix Navigator: ${resolved.error}`);
+          return;
+        }
+        const newRel = resolved.relPath;
         const newUri = vscode.Uri.joinPath(folder.uri, ...newRel.split('/'));
         const parentUri = vscode.Uri.joinPath(folder.uri, ...parentFile.split('/'));
         const parentDoc = await vscode.workspace.openTextDocument(parentUri);
@@ -284,7 +310,7 @@ export function registerTasksJournal(_context: vscode.ExtensionContext): TasksRe
       } catch {
         existing = undefined;
       }
-      const decision = decideRuleOverwrite(existing, tasksDir);
+      const decision = decideRuleOverwrite(existing);
       if (decision.action === 'abort') {
         const msg =
           decision.reason === 'user_modified'

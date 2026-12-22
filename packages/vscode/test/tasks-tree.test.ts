@@ -20,6 +20,7 @@ import {
   findFrontmatterStatusLine,
   planStatusOverrideEdit,
 } from '../src/tasks/frontmatter-edit.js';
+import { resolveContainedTaskFilePath } from '../src/tasks/tasks-dir-path.js';
 import { buildJmixTasksRuleFile, decideRuleOverwrite } from '../src/tasks/jmix-tasks-rule.js';
 import {
   formatCopyForAgent,
@@ -196,6 +197,19 @@ describe('task templates and frontmatter edits', () => {
     expect(slugFromTitle('Fix Groups!')).toBe('fix-groups');
   });
 
+  it('plans status override on UTF-8 BOM files', () => {
+    const bomRaw = `\uFEFF---\nbranch: feature/x\n---\n# Title\n`;
+    const holdPlan = planStatusOverrideEdit(bomRaw, 'hold');
+    expect(holdPlan).toEqual({ mode: 'insert', beforeLine: 2, text: 'status: hold' });
+
+    const withStatus = `\uFEFF---\nbranch: feature/x\nstatus: hold\n---\n`;
+    expect(planStatusOverrideEdit(withStatus, 'dropped')).toEqual({
+      mode: 'replace',
+      line: 2,
+      text: 'status: dropped',
+    });
+  });
+
   it('plans status override replace/insert/clear', () => {
     const raw = `---
 branch: feature/x
@@ -228,23 +242,50 @@ status: hold
   });
 });
 
+describe('tasksDir path containment', () => {
+  it('accepts a normal relative tasks dir and rejects escapes', () => {
+    const ws = path.resolve('/workspace/project');
+    expect(resolveContainedTaskFilePath(ws, 'cursor', 'my-task.md')).toEqual({
+      ok: true,
+      tasksDirRel: 'cursor',
+      relPath: 'cursor/my-task.md',
+    });
+    const escaped = resolveContainedTaskFilePath(ws, '../outside', 'my-task.md');
+    expect(escaped.ok).toBe(false);
+    if (!escaped.ok) {
+      expect(escaped.error).toContain('jmixNavigator.tasks.dir');
+    }
+  });
+});
+
 describe('jmix-tasks.mdc generator safeguard', () => {
   it('refuses overwrite when generator marker is missing', () => {
-    const decision = decideRuleOverwrite('# user rules\n', 'cursor');
+    const decision = decideRuleOverwrite('# user rules\n');
     expect(decision).toEqual({ action: 'abort', reason: 'user_modified' });
   });
 
   it('allows write for new file and matching generator hash', () => {
-    expect(decideRuleOverwrite(undefined, 'cursor')).toEqual({ action: 'write' });
+    expect(decideRuleOverwrite(undefined)).toEqual({ action: 'write' });
     const file = buildJmixTasksRuleFile('cursor');
-    expect(decideRuleOverwrite(file, 'cursor')).toEqual({ action: 'write' });
+    expect(decideRuleOverwrite(file)).toEqual({ action: 'write' });
     expect(file).toContain('alwaysApply: false');
     expect(file).toContain('cursor/');
   });
 
   it('refuses when body was edited but generator comment left stale', () => {
     const file = buildJmixTasksRuleFile('cursor').replace('не меняй', 'NEVER EDIT');
-    expect(decideRuleOverwrite(file, 'cursor')).toEqual({
+    expect(decideRuleOverwrite(file)).toEqual({
+      action: 'abort',
+      reason: 'user_modified',
+    });
+  });
+
+  it('refuses when frontmatter was edited but generator comment left stale', () => {
+    const file = buildJmixTasksRuleFile('cursor').replace(
+      'alwaysApply: false',
+      'alwaysApply: true',
+    );
+    expect(decideRuleOverwrite(file)).toEqual({
       action: 'abort',
       reason: 'user_modified',
     });

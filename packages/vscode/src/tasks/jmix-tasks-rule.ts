@@ -10,29 +10,40 @@ export function buildJmixTasksRuleBody(tasksDir: string): string {
 `;
 }
 
-export function buildJmixTasksRuleFile(tasksDir: string): string {
+/** File text used for generator hash: full content except the generator marker line. */
+export function ruleFileContentForHash(fileContent: string): string {
+  return stripGeneratorComment(fileContent).trimEnd();
+}
+
+export function contentHash(text: string): string {
+  return createHash('sha256').update(text.trimEnd()).digest('hex').slice(0, 16);
+}
+
+function ruleFileWithoutMarker(tasksDir: string): string {
   const body = buildJmixTasksRuleBody(tasksDir).trimEnd();
-  const hash = contentHash(body);
   return `---
 description: Jmix task journal — agent may edit only ## Итог in task files
 alwaysApply: false
 ---
 
 ${body}
-
-<!-- jmix-navigator generator: ${JMIX_TASKS_RULE_GENERATOR_ID} hash:${hash} -->
 `;
 }
 
-export function contentHash(bodyWithoutGeneratorComment: string): string {
-  return createHash('sha256').update(bodyWithoutGeneratorComment.trimEnd()).digest('hex').slice(0, 16);
+export function buildJmixTasksRuleFile(tasksDir: string): string {
+  const withoutMarker = ruleFileWithoutMarker(tasksDir);
+  const hash = contentHash(ruleFileContentForHash(withoutMarker));
+  return `${withoutMarker}
+
+<!-- jmix-navigator generator: ${JMIX_TASKS_RULE_GENERATOR_ID} hash:${hash} -->
+`;
 }
 
 export type RuleOverwriteDecision =
   | { action: 'write' }
   | { action: 'abort'; reason: 'user_modified' | 'missing_frontmatter' };
 
-export function decideRuleOverwrite(existingContent: string | undefined, tasksDir: string): RuleOverwriteDecision {
+export function decideRuleOverwrite(existingContent: string | undefined): RuleOverwriteDecision {
   if (existingContent === undefined || existingContent.trim() === '') {
     return { action: 'write' };
   }
@@ -45,8 +56,7 @@ export function decideRuleOverwrite(existingContent: string | undefined, tasksDi
   if (generatorId !== JMIX_TASKS_RULE_GENERATOR_ID) {
     return { action: 'abort', reason: 'user_modified' };
   }
-  const bodyInFile = extractRuleBodyFromFile(existingContent);
-  const actualHash = contentHash(bodyInFile);
+  const actualHash = contentHash(ruleFileContentForHash(existingContent));
   if (actualHash !== recordedHash) {
     return { action: 'abort', reason: 'user_modified' };
   }
@@ -55,13 +65,4 @@ export function decideRuleOverwrite(existingContent: string | undefined, tasksDi
 
 export function stripGeneratorComment(content: string): string {
   return content.replace(/\n?<!-- jmix-navigator generator:[\s\S]*?-->\s*$/i, '').trimEnd();
-}
-
-function extractRuleBodyFromFile(content: string): string {
-  const withoutGenerator = stripGeneratorComment(content);
-  const fmMatch = withoutGenerator.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n([\s\S]*)$/);
-  if (!fmMatch) {
-    return withoutGenerator.trim();
-  }
-  return fmMatch[1]!.trim();
 }
