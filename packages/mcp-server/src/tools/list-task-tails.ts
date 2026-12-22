@@ -4,7 +4,7 @@ import { buildMcpEnvelope } from '../envelope.js';
 import { paginateArray } from '../pagination.js';
 import { mcpToolError, mcpToolSuccess } from '../tool-result.js';
 import type { SnapshotView } from '../snapshot-cache.js';
-import { normalizeTasksDir } from './tasks-common.js';
+import { normalizeTasksDir, TASKS_DIR_INVALID_MESSAGE } from './tasks-common.js';
 
 export interface ListTaskTailsInput {
   dir?: string;
@@ -24,7 +24,27 @@ export function runListTaskTails(
   input: ListTaskTailsInput,
   workspaceRoot: string,
 ) {
-  const tasksDir = normalizeTasksDir(input.dir);
+  const dirParsed = normalizeTasksDir(input.dir);
+  if (!dirParsed.ok) {
+    const envelope = buildMcpEnvelope({
+      coreSchemaVersion: SCHEMA_VERSION,
+      modelRevision: snapshotView.modelRevision,
+      truncated: false,
+      stale: snapshotView.stale,
+      data: {
+        tasksDir: '',
+        items: [],
+        total: 0,
+        nextCursor: null,
+      } satisfies ListTaskTailsData,
+    });
+    return mcpToolError(
+      envelope,
+      `INVALID_ARGUMENT: ${TASKS_DIR_INVALID_MESSAGE}`,
+      workspaceRoot,
+    );
+  }
+  const tasksDir = dirParsed.tasksDir;
   const scan = scanTasks(workspaceRoot, { tasksDir });
   const tails = scan.tails;
 

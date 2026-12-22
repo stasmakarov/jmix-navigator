@@ -13,7 +13,11 @@ import {
 import { buildMcpEnvelope } from '../envelope.js';
 import { mcpToolError, mcpToolSuccess } from '../tool-result.js';
 import type { SnapshotView } from '../snapshot-cache.js';
-import { normalizeTasksDir, type TaskToolErrorCode } from './tasks-common.js';
+import {
+  normalizeTasksDir,
+  TASKS_DIR_INVALID_MESSAGE,
+  type TaskToolErrorCode,
+} from './tasks-common.js';
 
 export interface GetTaskInput {
   file: string;
@@ -21,7 +25,7 @@ export interface GetTaskInput {
 }
 
 export interface GetTaskErrorData {
-  file: string;
+  file?: string;
   error: { code: TaskToolErrorCode; message: string };
 }
 
@@ -74,12 +78,39 @@ function resolveGetTaskError(
   };
 }
 
+function buildGetTaskErrorData(
+  fileArg: string,
+  failure: { code: TaskToolErrorCode; message: string },
+): GetTaskErrorData {
+  if (failure.code === 'INVALID_ARGUMENT') {
+    return { error: failure };
+  }
+  return { file: fileArg.trim(), error: failure };
+}
+
 export function runGetTask(
   snapshotView: SnapshotView,
   input: GetTaskInput,
   workspaceRoot: string,
 ) {
-  const tasksDir = normalizeTasksDir(input.dir);
+  const dirParsed = normalizeTasksDir(input.dir);
+  if (!dirParsed.ok) {
+    const envelope = buildMcpEnvelope({
+      coreSchemaVersion: SCHEMA_VERSION,
+      modelRevision: snapshotView.modelRevision,
+      truncated: false,
+      stale: snapshotView.stale,
+      data: {
+        error: { code: 'INVALID_ARGUMENT', message: TASKS_DIR_INVALID_MESSAGE },
+      } satisfies GetTaskErrorData,
+    });
+    return mcpToolError(
+      envelope,
+      `INVALID_ARGUMENT: ${TASKS_DIR_INVALID_MESSAGE}`,
+      workspaceRoot,
+    );
+  }
+  const tasksDir = dirParsed.tasksDir;
   const file = input.file;
   const failure = resolveGetTaskError(workspaceRoot, file, tasksDir);
   if (failure) {
@@ -88,10 +119,7 @@ export function runGetTask(
       modelRevision: snapshotView.modelRevision,
       truncated: false,
       stale: snapshotView.stale,
-      data: {
-        file: file.trim(),
-        error: failure,
-      } satisfies GetTaskErrorData,
+      data: buildGetTaskErrorData(file, failure),
     });
     return mcpToolError(envelope, `${failure.code}: ${failure.message}`, workspaceRoot);
   }

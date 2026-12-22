@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import type { TaskStatus } from '@jmix-navigator/core';
 
 const ALL_TASK_STATUSES: TaskStatus[] = [
@@ -14,9 +16,41 @@ const ALL_TASK_STATUSES: TaskStatus[] = [
 
 export type TaskToolErrorCode = 'NOT_FOUND' | 'INVALID_ARGUMENT' | 'EXCLUDED';
 
-export function normalizeTasksDir(dir?: string): string {
+/** Stable message for rejected `dir` values (must not echo the rejected path). */
+export const TASKS_DIR_INVALID_MESSAGE = 'tasks directory path is not allowed';
+
+export function normalizeTasksDir(
+  dir?: string,
+): { ok: true; tasksDir: string } | { ok: false; message: string } {
   const trimmed = dir?.trim();
-  return trimmed && trimmed.length > 0 ? trimmed : 'cursor';
+  if (!trimmed) {
+    return { ok: true, tasksDir: 'cursor' };
+  }
+
+  if (trimmed.includes('\0')) {
+    return { ok: false, message: TASKS_DIR_INVALID_MESSAGE };
+  }
+
+  const posix = trimmed.replace(/\\/g, '/');
+
+  if (posix.startsWith('/') || posix.startsWith('//')) {
+    return { ok: false, message: TASKS_DIR_INVALID_MESSAGE };
+  }
+  if (/^[a-zA-Z]:/.test(posix)) {
+    return { ok: false, message: TASKS_DIR_INVALID_MESSAGE };
+  }
+
+  const normalized = posix.replace(/^\.\//, '').replace(/\/+$/, '');
+  if (!normalized) {
+    return { ok: false, message: TASKS_DIR_INVALID_MESSAGE };
+  }
+
+  const parts = normalized.split('/');
+  if (parts.some((part) => part === '' || part === '.' || part === '..')) {
+    return { ok: false, message: TASKS_DIR_INVALID_MESSAGE };
+  }
+
+  return { ok: true, tasksDir: normalized };
 }
 
 export function normalizeStatusFilter(
@@ -47,4 +81,18 @@ export function taskMatchesOpenOnly(status: TaskStatus, openOnly: boolean): bool
     return true;
   }
   return status !== 'done' && status !== 'dropped';
+}
+
+/** Whether `file` looks like an absolute path (must not appear in error payloads). */
+export function isAbsoluteFileArgument(fileArg: string): boolean {
+  const trimmed = fileArg.trim();
+  if (!trimmed) {
+    return false;
+  }
+  const posix = trimmed.replace(/\\/g, '/');
+  return (
+    path.isAbsolute(trimmed) ||
+    /^[a-zA-Z]:/.test(posix) ||
+    posix.startsWith('//')
+  );
 }

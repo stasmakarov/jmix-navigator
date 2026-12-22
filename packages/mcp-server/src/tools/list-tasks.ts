@@ -13,6 +13,7 @@ import {
   normalizeStatusFilter,
   normalizeTasksDir,
   taskMatchesOpenOnly,
+  TASKS_DIR_INVALID_MESSAGE,
 } from './tasks-common.js';
 
 export interface ListTasksInput {
@@ -50,7 +51,27 @@ export function runListTasks(
   input: ListTasksInput,
   workspaceRoot: string,
 ) {
-  const tasksDir = normalizeTasksDir(input.dir);
+  const dirParsed = normalizeTasksDir(input.dir);
+  if (!dirParsed.ok) {
+    const envelope = buildMcpEnvelope({
+      coreSchemaVersion: SCHEMA_VERSION,
+      modelRevision: snapshotView.modelRevision,
+      truncated: false,
+      stale: snapshotView.stale,
+      data: {
+        tasksDir: '',
+        items: [],
+        total: 0,
+        nextCursor: null,
+      } satisfies ListTasksData,
+    });
+    return mcpToolError(
+      envelope,
+      `INVALID_ARGUMENT: ${TASKS_DIR_INVALID_MESSAGE}`,
+      workspaceRoot,
+    );
+  }
+  const tasksDir = dirParsed.tasksDir;
   const openOnly = input.openOnly ?? false;
   const statusParsed = normalizeStatusFilter(input.status);
   if (!statusParsed.ok) {

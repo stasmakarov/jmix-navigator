@@ -301,4 +301,68 @@ PR: https://github.com/o/r/pull/1
     expect(containsWorkspaceRoot(JSON.stringify(all), root)).toBe(false);
     await client.close();
   });
+
+  it('rejects unsafe tasks dir without echoing absolute paths', async () => {
+    const root = makeTaskWorkspace();
+    const client = await connectInMemory(root);
+    const cases = ['/etc', '/tmp/outside', '../outside', 'cursor/../journal'] as const;
+
+    for (const dir of cases) {
+      const result = await client.callTool({ name: 'list_tasks', arguments: { dir } });
+      expect(result.isError).toBe(true);
+      const raw = JSON.stringify(result);
+      expect(raw).toContain('INVALID_ARGUMENT');
+      expect(raw).not.toContain('/etc');
+      expect(raw).not.toContain('/tmp/outside');
+      expect(raw).not.toContain('../outside');
+      expect(raw).not.toContain('cursor/../journal');
+      const data = envelopeFromTool(result).data as { tasksDir: string };
+      expect(data.tasksDir).not.toBe(dir);
+      expect(data.tasksDir.startsWith('/')).toBe(false);
+    }
+
+    const getWithBadDir = await client.callTool({
+      name: 'get_task',
+      arguments: { dir: '/etc', file: 'any-task.md' },
+    });
+    expect(getWithBadDir.isError).toBe(true);
+    expect(JSON.stringify(getWithBadDir)).not.toContain('/etc');
+
+    await client.close();
+  });
+
+  it('normalizes valid tasks dir to workspace-relative POSIX', async () => {
+    const root = makeTaskWorkspace();
+    writeTask(root, 'journal/alpha-task.md', `---\nbranch: feature/a\n---\n# Alpha\n`);
+    const client = await connectInMemory(root);
+    const result = await client.callTool({
+      name: 'list_tasks',
+      arguments: { dir: './journal/' },
+    });
+    expect(result.isError).toBeFalsy();
+    const data = envelopeFromTool(result).data as {
+      tasksDir: string;
+      items: Array<{ file: string }>;
+    };
+    expect(data.tasksDir).toBe('journal');
+    expect(data.items[0]?.file).toBe('journal/alpha-task.md');
+    await client.close();
+  });
+
+  it('get_task omits file from INVALID_ARGUMENT payload for absolute paths', async () => {
+    const root = makeTaskWorkspace();
+    const absFile = path.join(root, 'cursor', 'evil-task.md');
+    const client = await connectInMemory(root);
+    const result = await client.callTool({
+      name: 'get_task',
+      arguments: { file: absFile },
+    });
+    expect(result.isError).toBe(true);
+    const data = envelopeFromTool(result).data as { file?: string; error: { code: string } };
+    expect(data.error.code).toBe('INVALID_ARGUMENT');
+    expect(data.file).toBeUndefined();
+    expect(JSON.stringify(result)).not.toContain(absFile);
+    expect(containsWorkspaceRoot(JSON.stringify(result), root)).toBe(false);
+    await client.close();
+  });
 });
