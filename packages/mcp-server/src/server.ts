@@ -19,6 +19,8 @@ import { runCheckConsistency } from './tools/check-consistency.js';
 import { runListUnresolved } from './tools/list-unresolved.js';
 import { runListMissingTranslations } from './tools/list-missing-translations.js';
 import { runGetEffectiveConfig } from './tools/get-effective-config.js';
+import { runListSkills } from './tools/list-skills.js';
+import { runLoadSkill } from './tools/load-skill.js';
 
 const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true as const,
@@ -41,7 +43,7 @@ export function createJmixNavigatorMcpServer(
     {
       capabilities: { tools: {} },
       instructions:
-        'Read-only Jmix project facts from disk: entities, views, roles, and context bundles with the same hygiene as the Jmix Navigator CLI.',
+        'Read-only Jmix project facts from disk: entities, views, roles, context bundles, and on-demand workspace skills, with the same hygiene as the Jmix Navigator CLI.',
     },
   );
 
@@ -379,6 +381,50 @@ export function createJmixNavigatorMcpServer(
     },
     async (args) =>
       withSnapshot(async (view) => runGetEffectiveConfig(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'list_skills',
+    {
+      description:
+        'List workspace Agent Skills (SKILL.md directories) as metadata only: id, name, description, workspace-relative path, source, helper files, and provenance. Does not return skill bodies. Empty list when the project has no skills.',
+      inputSchema: {
+        query: z
+          .string()
+          .optional()
+          .describe('Case-insensitive substring filter over skill id, name, and description'),
+        source: z
+          .string()
+          .optional()
+          .describe('Skill root filter, e.g. .cursor/skills, .claude/skills, .agents/skills, skills'),
+        ...listPageSchema,
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runListSkills(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'load_skill',
+    {
+      description:
+        'Load one workspace skill on demand: SKILL.md body (frontmatter stripped) or a helper file inside that skill folder. Rejects path traversal and unknown ids. Optional maxChars truncates content.',
+      inputSchema: {
+        id: z.string().min(1).describe('Skill slug / directory id'),
+        file: z
+          .string()
+          .optional()
+          .describe('Relative path inside the skill folder (default SKILL.md)'),
+        maxChars: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe('Cap returned content length; sets truncated when exceeded'),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runLoadSkill(view, args, workspaceRoot)),
   );
 
   server.registerTool(

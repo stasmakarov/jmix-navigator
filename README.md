@@ -14,7 +14,7 @@
 
 ## Read-only MCP (Phase 2b)
 
-Пакет `@jmix-navigator/mcp-server`: stdio MCP над тем же core, что CLI и расширение (`find_entity`, `get_entity_context` в первом срезе).
+Пакет `@jmix-navigator/mcp-server`: stdio MCP над тем же core, что CLI и расширение (`find_entity`, `get_entity_context`, `list_skills`, `load_skill` и остальные read-only tools).
 
 Сборка и пример `.cursor/mcp.json`: **[docs/MCP.md](docs/MCP.md)**.
 

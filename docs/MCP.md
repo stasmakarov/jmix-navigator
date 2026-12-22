@@ -118,10 +118,14 @@ All tools declare `readOnlyHint: true` and `openWorldHint: false`.
 | `list_missing_translations` | Per-key missing or empty translations across locales (bundle grid semantics). |
 | `neighbors` | Nodes and edges within depth 1–3 of a graph node (entity / view / role / enum / menu item). |
 | `paths_between` | Shortest paths between two nodes as edge lists (`maxDepth` 1–3). |
+| `list_skills` | Workspace Agent Skills catalog as metadata only (`id`, `name`, `description`, workspace-relative `path`, `source`, helper `files`, `provenance`). Optional `query` / `source` filters and list pagination. Empty list when the project has no skills. Does not return skill bodies. |
+| `load_skill` | Load one skill on demand: `SKILL.md` body (YAML frontmatter stripped) or a helper file inside that skill folder via `file`. Optional `maxChars` truncation. Unknown ids and path traversal yield structured `NOT_FOUND` / `INVALID_ARGUMENT` errors. |
+
+Skill discovery order (first slug wins): `.cursor/skills`, `.claude/skills`, `.agents/skills`, `skills`. `.cursorignore` applies; ignored skills and helper files are omitted. Paths in responses are workspace-relative POSIX.
 
 ### Pagination
 
-`check_consistency`, `list_unresolved`, `list_missing_translations`, and `get_effective_config` accept:
+`check_consistency`, `list_unresolved`, `list_missing_translations`, `get_effective_config`, and `list_skills` accept:
 
 | Input | Default | Max |
 |-------|---------|-----|
@@ -133,6 +137,8 @@ Responses include `data.total`, `data.nextCursor` (`null` on the last page), and
 Entity/view list tools (`find_entity`, `views_for_entity`, `roles_*`) use a single-page `limit` only (default 50, max 200) and set `truncated` when capped. `get_*_context` tools accept optional `maxChars` to cap Markdown.
 
 `get_effective_config` accepts `profiles` (ordered list) or `profile` (single name), optional `module` (required when the same profile name exists in multiple Gradle modules), `keyPrefix`, and `maskSecrets` (default `true`). Properties are paginated like other list tools; beans and metadata are returned on every page.
+
+`list_skills` accepts optional `query` (case-insensitive substring over id, name, description) and `source` (skill root such as `.cursor/skills` or `skills`). `load_skill` requires `id` and accepts optional `file` (relative path inside the skill folder) and `maxChars`.
 
 ### Examples
 
@@ -205,7 +211,7 @@ Nodes are scan artifacts with stable ids (`entity:…`, `view:…`, `role:…`, 
 
 List tools `views_for_entity` and `list_unresolved` also attach link/reference provenance on rows where the graph already computed a source range. Graph tools and `find_entity` honor `.cursorignore` the same way as context export: nodes whose source file is ignored are omitted with their incident edges, and entity find candidates in ignored files are not returned.
 
-Later phases will add effective config preview (see [DESIGN.md](DESIGN.md) §9.2).
+On-demand skills (`list_skills`, `load_skill`) read workspace `SKILL.md` catalogs; they are not a general file-read API. Later phases will add effective config preview (see [DESIGN.md](DESIGN.md) §9.2).
 
 ## Privacy
 
