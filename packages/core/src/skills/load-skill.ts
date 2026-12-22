@@ -6,8 +6,10 @@ import { parseSkillMarkdown } from './frontmatter.js';
 import { findSkillById } from './discover-skills.js';
 import {
   isBinaryFile,
-  isIgnoredRelative,
+  isIgnoredLogicalOrReal,
+  isIgnoredPathChain,
   isSafeSkillSlug,
+  isStrictlyInsideDirectory,
   normalizeSkillRelativeFile,
   readUtf8File,
   realpathIfExists,
@@ -80,21 +82,33 @@ export function loadSkill(
     return fail('NOT_FOUND', `No skill matched id "${skillId}"`);
   }
 
+  const sourceAbs = path.join(workspaceReal, entry.source);
+  const sourceReal = realpathIfExists(sourceAbs);
+  if (!sourceReal) {
+    return fail('NOT_FOUND', `No skill matched id "${skillId}"`);
+  }
+
   const skillDirRel = entry.path.replace(/\/SKILL\.md$/, '');
   const skillDirAbs = path.join(workspaceReal, skillDirRel);
   const skillDirReal = realpathIfExists(skillDirAbs);
   if (!skillDirReal) {
     return fail('NOT_FOUND', `No skill matched id "${skillId}"`);
   }
+  if (!isStrictlyInsideDirectory(skillDirReal, sourceReal)) {
+    return fail('NOT_FOUND', `No skill matched id "${skillId}"`);
+  }
 
-  const confinedDir = resolveConfinedRealPath(skillDirAbs, workspaceReal, workspaceReal);
-  if (!confinedDir) {
+  const rules = loadCursorIgnoreRules(workspaceReal);
+  if (
+    isIgnoredLogicalOrReal(sourceAbs, sourceReal, workspaceReal, rules) ||
+    isIgnoredLogicalOrReal(skillDirAbs, skillDirReal, workspaceReal, rules)
+  ) {
     return fail('NOT_FOUND', `No skill matched id "${skillId}"`);
   }
 
   const targetAbs = path.join(skillDirAbs, ...relativeFile.split('/'));
   const targetReal = resolveConfinedRealPath(targetAbs, skillDirReal, workspaceReal);
-  if (!targetReal) {
+  if (!targetReal || !isStrictlyInsideDirectory(targetReal, skillDirReal)) {
     const joined = path.resolve(targetAbs);
     const skillResolved = path.resolve(skillDirAbs);
     const rel = path.relative(skillResolved, joined);
@@ -115,17 +129,13 @@ export function loadSkill(
     }
   }
 
-  const loadedRepoRel = toSafeWorkspaceRelative(
-    path.join(workspaceReal, skillDirRel, ...relativeFile.split('/')),
-    workspaceReal,
-  );
-  if (!loadedRepoRel) {
-    return fail('INVALID_ARGUMENT', 'file must stay inside the workspace skill directory');
+  if (isIgnoredPathChain(skillDirAbs, relativeFile, workspaceReal, rules)) {
+    return fail('NOT_FOUND', `Skill file "${relativeFile}" was not found`);
   }
 
-  const rules = loadCursorIgnoreRules(workspaceReal);
-  if (isIgnoredRelative(loadedRepoRel, rules) || isIgnoredRelative(skillDirRel, rules)) {
-    return fail('NOT_FOUND', `Skill file "${relativeFile}" was not found`);
+  const loadedRepoRel = toSafeWorkspaceRelative(targetAbs, workspaceReal);
+  if (!loadedRepoRel) {
+    return fail('INVALID_ARGUMENT', 'file must stay inside the workspace skill directory');
   }
 
   if (isBinaryFile(targetReal)) {

@@ -61,6 +61,11 @@ export function isInsideDirectory(absolutePath: string, directory: string): bool
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
+export function isStrictlyInsideDirectory(absolutePath: string, directory: string): boolean {
+  const rel = path.relative(directory, absolutePath);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
 export function realpathIfExists(absolutePath: string): string | null {
   try {
     return fs.realpathSync(absolutePath);
@@ -80,7 +85,54 @@ export function isIgnoredRelative(
   if (!rules) {
     return false;
   }
-  return isPathIgnored(repoRelativePath, rules);
+  return (
+    isPathIgnored(repoRelativePath, rules) ||
+    isPathIgnored(`${repoRelativePath.replace(/\/+$/, '')}/`, rules)
+  );
+}
+
+/**
+ * True when either the logical workspace path or the resolved real path is
+ * outside the workspace or matched by `.cursorignore`.
+ */
+export function isIgnoredLogicalOrReal(
+  logicalAbs: string,
+  realAbs: string,
+  workspaceReal: string,
+  rules: CursorIgnoreRules | undefined,
+): boolean {
+  const logicalRel = toSafeWorkspaceRelative(logicalAbs, workspaceReal);
+  const realRel = toSafeWorkspaceRelative(realAbs, workspaceReal);
+  if (!logicalRel || !realRel) {
+    return true;
+  }
+  return isIgnoredRelative(logicalRel, rules) || isIgnoredRelative(realRel, rules);
+}
+
+/**
+ * Walk from `rootAbs` through `relativePosix` and reject if any logical or
+ * resolved segment is ignored.
+ */
+export function isIgnoredPathChain(
+  rootAbs: string,
+  relativePosix: string,
+  workspaceReal: string,
+  rules: CursorIgnoreRules | undefined,
+): boolean {
+  const parts = relativePosix.split('/').filter((part) => part.length > 0);
+  let current = rootAbs;
+  const rootReal = realpathIfExists(rootAbs);
+  if (!rootReal || isIgnoredLogicalOrReal(rootAbs, rootReal, workspaceReal, rules)) {
+    return true;
+  }
+  for (const part of parts) {
+    current = path.join(current, part);
+    const real = realpathIfExists(current);
+    if (!real || isIgnoredLogicalOrReal(current, real, workspaceReal, rules)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function looksBinaryByExtension(filePath: string): boolean {

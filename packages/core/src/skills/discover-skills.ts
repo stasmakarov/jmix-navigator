@@ -6,14 +6,15 @@ import { fallbackSkillDescription, parseSkillMarkdown } from './frontmatter.js';
 import {
   isBinaryFile,
   isHiddenName,
-  isIgnoredRelative,
+  isIgnoredLogicalOrReal,
+  isIgnoredPathChain,
   isSafeSkillSlug,
+  isStrictlyInsideDirectory,
   listDirNames,
   readUtf8File,
   realpathIfExists,
   resolveConfinedRealPath,
   resolveWorkspaceRoot,
-  skillRelativePosix,
   toSafeWorkspaceRelative,
 } from './safe-fs.js';
 import {
@@ -33,33 +34,35 @@ function skillProvenance(skillMdRel: string): SkillProvenance {
 }
 
 function listHelperFiles(
+  skillDirAbs: string,
   skillDirReal: string,
   workspaceReal: string,
-  skillDirRel: string,
   rules: ReturnType<typeof loadCursorIgnoreRules>,
 ): string[] {
   const files: string[] = [];
   const visitedDirs = new Set<string>();
 
-  const walk = (absDir: string): void => {
-    if (visitedDirs.has(absDir)) {
+  const walk = (logicalDirAbs: string, logicalRelPrefix: string): void => {
+    const dirReal = realpathIfExists(logicalDirAbs);
+    if (!dirReal || visitedDirs.has(dirReal)) {
       return;
     }
-    visitedDirs.add(absDir);
-    for (const name of listDirNames(absDir)) {
+    if (!isStrictlyInsideDirectory(dirReal, skillDirReal) && dirReal !== skillDirReal) {
+      return;
+    }
+    visitedDirs.add(dirReal);
+
+    for (const name of listDirNames(logicalDirAbs)) {
       if (isHiddenName(name)) {
         continue;
       }
-      const childAbs = path.join(absDir, name);
-      let stat: fs.Stats;
-      try {
-        stat = fs.lstatSync(childAbs);
-      } catch {
+      const childLogicalAbs = path.join(logicalDirAbs, name);
+      const childLogicalRel = logicalRelPrefix ? `${logicalRelPrefix}/${name}` : name;
+      const real = resolveConfinedRealPath(childLogicalAbs, skillDirReal, workspaceReal);
+      if (!real) {
         continue;
       }
-
-      const real = resolveConfinedRealPath(childAbs, skillDirReal, workspaceReal);
-      if (!real) {
+      if (isIgnoredPathChain(skillDirAbs, childLogicalRel, workspaceReal, rules)) {
         continue;
       }
 
@@ -70,38 +73,31 @@ function listHelperFiles(
         continue;
       }
 
-      if (stat.isSymbolicLink() && realStat.isDirectory()) {
-        // Directory symlink: only walk when the target stays inside the skill folder.
-        walk(real);
-        continue;
-      }
-
       if (realStat.isDirectory()) {
-        walk(real);
+        if (!isStrictlyInsideDirectory(real, skillDirReal)) {
+          continue;
+        }
+        walk(childLogicalAbs, childLogicalRel);
         continue;
       }
 
       if (!realStat.isFile()) {
         continue;
       }
-
-      const relToSkill = skillRelativePosix(skillDirReal, real);
-      if (!relToSkill || relToSkill === 'SKILL.md') {
+      if (childLogicalRel === 'SKILL.md') {
         continue;
       }
-
-      const repoRel = `${skillDirRel}/${relToSkill}`;
-      if (isIgnoredRelative(repoRel, rules)) {
+      if (!isStrictlyInsideDirectory(real, skillDirReal)) {
         continue;
       }
       if (isBinaryFile(real)) {
         continue;
       }
-      files.push(relToSkill);
+      files.push(childLogicalRel);
     }
   };
 
-  walk(skillDirReal);
+  walk(skillDirAbs, '');
   files.sort((a, b) => a.localeCompare(b));
   return files;
 }
@@ -109,6 +105,8 @@ function listHelperFiles(
 function readSkillEntry(
   workspaceReal: string,
   source: SkillSource,
+  sourceAbs: string,
+  sourceReal: string,
   slug: string,
   rules: ReturnType<typeof loadCursorIgnoreRules>,
 ): SkillCatalogEntry | null {
@@ -116,12 +114,9 @@ function readSkillEntry(
     return null;
   }
 
-  const skillDirAbs = path.join(workspaceReal, source, slug);
+  const skillDirAbs = path.join(sourceAbs, slug);
   const skillDirRel = toSafeWorkspaceRelative(skillDirAbs, workspaceReal);
   if (!skillDirRel) {
-    return null;
-  }
-  if (isIgnoredRelative(skillDirRel, rules) || isIgnoredRelative(`${skillDirRel}/`, rules)) {
     return null;
   }
 
@@ -129,7 +124,13 @@ function readSkillEntry(
   if (!skillDirReal) {
     return null;
   }
-  if (!resolveConfinedRealPath(skillDirAbs, workspaceReal, workspaceReal)) {
+  if (!isStrictlyInsideDirectory(skillDirReal, sourceReal)) {
+    return null;
+  }
+  if (!isStrictlyInsideDirectory(skillDirReal, workspaceReal)) {
+    return null;
+  }
+  if (isIgnoredLogicalOrReal(skillDirAbs, skillDirReal, workspaceReal, rules)) {
     return null;
   }
 
@@ -145,7 +146,10 @@ function readSkillEntry(
 
   const skillMdAbs = path.join(skillDirAbs, 'SKILL.md');
   const skillMdReal = resolveConfinedRealPath(skillMdAbs, skillDirReal, workspaceReal);
-  if (!skillMdReal) {
+  if (!skillMdReal || !isStrictlyInsideDirectory(skillMdReal, skillDirReal)) {
+    return null;
+  }
+  if (isIgnoredPathChain(skillDirAbs, 'SKILL.md', workspaceReal, rules)) {
     return null;
   }
 
@@ -163,9 +167,6 @@ function readSkillEntry(
   if (!skillMdRel) {
     return null;
   }
-  if (isIgnoredRelative(skillMdRel, rules)) {
-    return null;
-  }
 
   const raw = readUtf8File(skillMdReal);
   if (raw === null) {
@@ -173,7 +174,7 @@ function readSkillEntry(
   }
 
   const parsed = parseSkillMarkdown(raw, slug);
-  const files = listHelperFiles(skillDirReal, workspaceReal, skillDirRel, rules);
+  const files = listHelperFiles(skillDirAbs, skillDirReal, workspaceReal, rules);
 
   const entry: SkillCatalogEntry = {
     id: slug,
@@ -211,11 +212,10 @@ export function discoverSkills(workspaceRoot: string): SkillCatalogEntry[] {
     if (!sourceReal) {
       continue;
     }
-    if (!resolveConfinedRealPath(sourceAbs, workspaceReal, workspaceReal)) {
+    if (!isStrictlyInsideDirectory(sourceReal, workspaceReal) && sourceReal !== workspaceReal) {
       continue;
     }
-    const sourceRel = toSafeWorkspaceRelative(sourceAbs, workspaceReal);
-    if (!sourceRel || isIgnoredRelative(sourceRel, rules)) {
+    if (isIgnoredLogicalOrReal(sourceAbs, sourceReal, workspaceReal, rules)) {
       continue;
     }
 
@@ -229,11 +229,18 @@ export function discoverSkills(workspaceRoot: string): SkillCatalogEntry[] {
       continue;
     }
 
-    for (const slug of listDirNames(sourceReal)) {
+    for (const slug of listDirNames(sourceAbs)) {
       if (byId.has(slug)) {
         continue;
       }
-      const entry = readSkillEntry(workspaceReal, source, slug, rules);
+      const entry = readSkillEntry(
+        workspaceReal,
+        source,
+        sourceAbs,
+        sourceReal,
+        slug,
+        rules,
+      );
       if (entry) {
         byId.set(slug, entry);
       }

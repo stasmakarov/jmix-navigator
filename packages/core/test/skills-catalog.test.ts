@@ -291,3 +291,101 @@ describe('loadSkill', () => {
     expect(JSON.stringify(loaded)).not.toContain('classified');
   });
 });
+
+describe('skills symlink and cursorignore confinement', () => {
+  it('rejects a helper symlink to a .cursorignore file on list and load', () => {
+    const root = makeWorkspace();
+    writeFile(root, 'skills/s/SKILL.md', '---\nname: s\ndescription: Demo\n---\n# Demo\n');
+    writeFile(root, 'skills/s/secret.md', 'ignored helper body\n');
+    writeFile(root, '.cursorignore', 'skills/s/secret.md\n');
+    fs.symlinkSync(path.join(root, 'skills/s/secret.md'), path.join(root, 'skills/s/alias.md'));
+
+    const listed = discoverSkills(root);
+    expect(listed).toHaveLength(1);
+    expect(listed[0]?.files).not.toContain('alias.md');
+    expect(listed[0]?.files).not.toContain('secret.md');
+    expect(JSON.stringify(listed)).not.toContain('ignored helper body');
+
+    const loaded = loadSkill(root, 's', { file: 'alias.md' });
+    expect(loaded.ok).toBe(false);
+    expect(JSON.stringify(loaded)).not.toContain('ignored helper body');
+  });
+
+  it('rejects a directory symlink inside a skill that points at a .cursorignore folder', () => {
+    const root = makeWorkspace();
+    writeFile(root, 'skills/s/SKILL.md', '---\nname: s\ndescription: Demo\n---\n# Demo\n');
+    writeFile(root, 'skills/s/private/p.md', 'private helper body\n');
+    writeFile(root, '.cursorignore', 'skills/s/private/\n');
+    fs.symlinkSync(path.join(root, 'skills/s/private'), path.join(root, 'skills/s/pub'));
+
+    const listed = discoverSkills(root);
+    expect(listed).toHaveLength(1);
+    expect(listed[0]?.files).not.toContain('pub/p.md');
+    expect(listed[0]?.files).not.toContain('private/p.md');
+    expect(JSON.stringify(listed)).not.toContain('private helper body');
+
+    const loaded = loadSkill(root, 's', { file: 'pub/p.md' });
+    expect(loaded.ok).toBe(false);
+    expect(JSON.stringify(loaded)).not.toContain('private helper body');
+  });
+
+  it('rejects SKILL.md when it is a symlink to a .cursorignore file', () => {
+    const root = makeWorkspace();
+    writeFile(root, 'skills/s/secret.md', '---\nname: s\ndescription: Hidden\n---\n# Hidden skill body\n');
+    writeFile(root, '.cursorignore', 'skills/s/secret.md\n');
+    fs.mkdirSync(path.join(root, 'skills/s'), { recursive: true });
+    fs.symlinkSync(path.join(root, 'skills/s/secret.md'), path.join(root, 'skills/s/SKILL.md'));
+
+    const listed = discoverSkills(root);
+    expect(listed.map((skill) => skill.id)).not.toContain('s');
+    expect(JSON.stringify(listed)).not.toContain('Hidden skill body');
+
+    const loaded = loadSkill(root, 's');
+    expect(loaded).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    expect(JSON.stringify(loaded)).not.toContain('Hidden skill body');
+  });
+
+  it('rejects a skill folder symlink to a .cursorignore folder', () => {
+    const root = makeWorkspace();
+    writeFile(root, 'skills/visible/SKILL.md', '---\nname: visible\ndescription: ok\n---\n# V\n');
+    writeFile(
+      root,
+      'skills/private/SKILL.md',
+      '---\nname: hidden\ndescription: no\n---\n# Hidden folder skill\n',
+    );
+    writeFile(root, '.cursorignore', 'skills/private/\n');
+    fs.symlinkSync(path.join(root, 'skills/private'), path.join(root, 'skills/p'));
+
+    const listed = discoverSkills(root);
+    expect(listed.map((skill) => skill.id)).toEqual(['visible']);
+    expect(JSON.stringify(listed)).not.toContain('Hidden folder skill');
+
+    const loaded = loadSkill(root, 'p');
+    expect(loaded).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    expect(JSON.stringify(loaded)).not.toContain('Hidden folder skill');
+  });
+
+  it('rejects a skill folder symlink to an unrelated workspace directory', () => {
+    const root = makeWorkspace();
+    writeFile(root, 'skills/visible/SKILL.md', '---\nname: visible\ndescription: ok\n---\n# V\n');
+    writeFile(
+      root,
+      'secret-area/SKILL.md',
+      '---\nname: linked\ndescription: leaked\n---\n# Secret area skill\n',
+    );
+    writeFile(root, 'secret-area/config.txt', 'arbitrary workspace secret\n');
+    fs.mkdirSync(path.join(root, 'skills'), { recursive: true });
+    fs.symlinkSync(path.join(root, 'secret-area'), path.join(root, 'skills/linked'));
+
+    const listed = discoverSkills(root);
+    expect(listed.map((skill) => skill.id)).toEqual(['visible']);
+    expect(JSON.stringify(listed)).not.toContain('arbitrary workspace secret');
+    expect(JSON.stringify(listed)).not.toContain('Secret area skill');
+
+    const loadedSkill = loadSkill(root, 'linked');
+    expect(loadedSkill).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    const loadedFile = loadSkill(root, 'linked', { file: 'config.txt' });
+    expect(loadedFile.ok).toBe(false);
+    expect(JSON.stringify(loadedFile)).not.toContain('arbitrary workspace secret');
+  });
+});
