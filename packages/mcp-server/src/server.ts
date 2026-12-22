@@ -21,6 +21,9 @@ import { runListMissingTranslations } from './tools/list-missing-translations.js
 import { runGetEffectiveConfig } from './tools/get-effective-config.js';
 import { runListSkills } from './tools/list-skills.js';
 import { runLoadSkill } from './tools/load-skill.js';
+import { runListTasks } from './tools/list-tasks.js';
+import { runGetTask } from './tools/get-task.js';
+import { runListTaskTails } from './tools/list-task-tails.js';
 
 const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true as const,
@@ -425,6 +428,80 @@ export function createJmixNavigatorMcpServer(
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async (args) => withSnapshot((view) => runLoadSkill(view, args, workspaceRoot)),
+  );
+
+  const taskStatusSchema = z.enum([
+    'todo',
+    'in-progress',
+    'review',
+    'done',
+    'done-with-tails',
+    'done-no-outcome',
+    'hold',
+    'dropped',
+    'unknown',
+  ]);
+
+  server.registerTool(
+    'list_tasks',
+    {
+      description:
+        'List task journal markdown files under the workspace tasks directory with computed statuses (same rules as CLI `tasks`). Paths are workspace-relative POSIX only. Honors `.cursorignore` and symlink containment.',
+      inputSchema: {
+        dir: z
+          .string()
+          .optional()
+          .describe('Tasks directory relative to workspace root (default cursor)'),
+        status: z
+          .union([taskStatusSchema, z.array(taskStatusSchema)])
+          .optional()
+          .describe('Filter by one or more task statuses'),
+        openOnly: z
+          .boolean()
+          .optional()
+          .describe('When true, exclude tasks with status done or dropped'),
+        ...listPageSchema,
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runListTasks(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'get_task',
+    {
+      description:
+        'Load one task journal entry by filename or workspace-relative path under the tasks directory: metadata, computed status, ## Итог (PRs, commits, checklist lines with 1-based line numbers), chain membership, and git changed files (base..branch) when available.',
+      inputSchema: {
+        file: z
+          .string()
+          .min(1)
+          .describe('Task markdown filename or path relative to workspace / tasks directory'),
+        dir: z
+          .string()
+          .optional()
+          .describe('Tasks directory relative to workspace root (default cursor)'),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runGetTask(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'list_task_tails',
+    {
+      description:
+        'Paginated flat list of open checklist tails (`- [ ]`) from task ## Итог sections (file, title, branch, line, text).',
+      inputSchema: {
+        dir: z
+          .string()
+          .optional()
+          .describe('Tasks directory relative to workspace root (default cursor)'),
+        ...listPageSchema,
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runListTaskTails(view, args, workspaceRoot)),
   );
 
   server.registerTool(

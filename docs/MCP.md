@@ -120,12 +120,15 @@ All tools declare `readOnlyHint: true` and `openWorldHint: false`.
 | `paths_between` | Shortest paths between two nodes as edge lists (`maxDepth` 1–3). |
 | `list_skills` | Workspace Agent Skills catalog as metadata only (`id`, `name`, `description`, workspace-relative `path`, `source`, helper `files`, `provenance`). Optional `query` / `source` filters and list pagination. Empty list when the project has no skills. Does not return skill bodies. |
 | `load_skill` | Load one skill on demand: `SKILL.md` body (YAML frontmatter stripped) or a helper file inside that skill folder via `file`. Optional `maxChars` truncation. Unknown ids and path traversal yield structured `NOT_FOUND` / `INVALID_ARGUMENT` errors. |
+| `list_tasks` | Task journal entries under the workspace tasks directory (default `cursor/`): computed statuses match CLI `tasks` / `scanTasks`. Optional `dir`, `status` (one or many), `openOnly` (excludes `done` and `dropped`), and list pagination. Paths are workspace-relative POSIX only; `.cursorignore` and symlink escapes are omitted. |
+| `get_task` | One task by filename or path under the tasks directory: metadata, computed status, `## Итог` (PR URLs, commit hashes, checked and open checklist items with exact 1-based lines), chain membership, and git `changedFiles` (`base..branch`) when available. Structured `NOT_FOUND` / `INVALID_ARGUMENT` / `EXCLUDED` errors for missing, disallowed paths, or ignored files. |
+| `list_task_tails` | Flat paginated list of open `- [ ]` tails from task outcome sections (`file`, `title`, `branch`, `line`, `text`). Optional `dir` and list pagination. |
 
 Skill discovery order (first slug wins): `.cursor/skills`, `.claude/skills`, `.agents/skills`, `skills`. `.cursorignore` applies; ignored skills and helper files are omitted. Paths in responses are workspace-relative POSIX.
 
 ### Pagination
 
-`check_consistency`, `list_unresolved`, `list_missing_translations`, `get_effective_config`, and `list_skills` accept:
+`check_consistency`, `list_unresolved`, `list_missing_translations`, `get_effective_config`, `list_skills`, `list_tasks`, and `list_task_tails` accept:
 
 | Input | Default | Max |
 |-------|---------|-----|
@@ -139,6 +142,8 @@ Entity/view list tools (`find_entity`, `views_for_entity`, `roles_*`) use a sing
 `get_effective_config` accepts `profiles` (ordered list) or `profile` (single name), optional `module` (required when the same profile name exists in multiple Gradle modules), `keyPrefix`, and `maskSecrets` (default `true`). Properties are paginated like other list tools; beans and metadata are returned on every page.
 
 `list_skills` accepts optional `query` (case-insensitive substring over id, name, description) and `source` (skill root such as `.cursor/skills` or `skills`). `load_skill` requires `id` and accepts optional `file` (relative path inside the skill folder) and `maxChars`.
+
+`list_tasks` accepts optional `dir` (default `cursor`), `status` (single status or array), and `openOnly`. `get_task` requires `file` and accepts optional `dir`. `list_task_tails` accepts optional `dir`. Task tools use the same `.cursorignore` and symlink containment rules as the CLI task journal.
 
 ### Examples
 
@@ -211,7 +216,7 @@ Nodes are scan artifacts with stable ids (`entity:…`, `view:…`, `role:…`, 
 
 List tools `views_for_entity` and `list_unresolved` also attach link/reference provenance on rows where the graph already computed a source range. Graph tools and `find_entity` honor `.cursorignore` the same way as context export: nodes whose source file is ignored are omitted with their incident edges, and entity find candidates in ignored files are not returned.
 
-On-demand skills (`list_skills`, `load_skill`) read workspace `SKILL.md` catalogs; they are not a general file-read API. Later phases will add effective config preview (see [DESIGN.md](DESIGN.md) §9.2).
+On-demand skills (`list_skills`, `load_skill`) read workspace `SKILL.md` catalogs; they are not a general file-read API. Task journal tools (`list_tasks`, `get_task`, `list_task_tails`) read markdown tasks under the workspace tasks directory only; they do not modify tasks or run bots (see [DESIGN.md](DESIGN.md) §9.8).
 
 ## Privacy
 
