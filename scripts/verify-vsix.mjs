@@ -28,6 +28,7 @@ const CD_SIG = 0x02014b50;
 const LOCAL_SIG = 0x04034b50;
 
 const PROJECT_TREE_VIEW_ID = 'jmixNavigator.projectTree';
+const TASKS_TREE_VIEW_ID = 'jmixNavigator.tasksTree';
 
 /** Node built-ins and the VS Code API are the only runtime requires allowed in the bundle. */
 const BUILTIN_MODULES = new Set(builtinModules);
@@ -190,6 +191,47 @@ class EventEmitter {
   fire() {}
   dispose() {}
 }
+class Position {
+  constructor(line, character) {
+    this.line = line;
+    this.character = character;
+  }
+}
+class Range {
+  constructor(start, end) {
+    this.start = start;
+    this.end = end;
+  }
+}
+class ThemeColor {
+  constructor(id) {
+    this.id = id;
+  }
+}
+class ThemeIcon {
+  constructor(id, color) {
+    this.id = id;
+    this.color = color;
+  }
+}
+class TreeItem {
+  constructor(label, collapsibleState) {
+    this.label = label;
+    this.collapsibleState = collapsibleState;
+  }
+}
+class WorkspaceEdit {
+  replace() {}
+  delete() {}
+  insert() {}
+  createFile() {}
+}
+class RelativePattern {
+  constructor(base, pattern) {
+    this.base = base;
+    this.pattern = pattern;
+  }
+}
 class Uri {
   static file(p) {
     return { fsPath: p, scheme: 'file', path: p };
@@ -205,6 +247,7 @@ const configuration = {
     if (key === 'jmixNavigator.launchProfiles') return [];
     if (key === 'jmixNavigator.launchModule') return undefined;
     if (key === 'jmixNavigator.mcp.enabled') return false;
+    if (key === 'jmixNavigator.tasks.dir') return 'cursor';
     return undefined;
   },
   async update() {},
@@ -231,7 +274,23 @@ module.exports = {
       },
       writeFile: async () => {},
     },
-    openTextDocument: async () => ({ uri: Uri.file('') }),
+    openTextDocument: async () => ({
+      uri: Uri.file(''),
+      getText: () => '',
+      lineCount: 1,
+      lineAt: () => ({ range: new Range(new Position(0, 0), new Position(0, 0)), text: '' }),
+    }),
+    createFileSystemWatcher: () => ({
+      onDidCreate: () => noopDisposable(),
+      onDidChange: () => noopDisposable(),
+      onDidDelete: () => noopDisposable(),
+      dispose: noopDisposable,
+    }),
+    applyEdit: async () => true,
+  },
+  env: {
+    clipboard: { writeText: async () => {} },
+    shell: '',
   },
   window: {
     registerTreeDataProvider(id, provider) {
@@ -243,6 +302,7 @@ module.exports = {
       return {
         reveal: async () => {},
         dispose: noopDisposable,
+        badge: undefined,
       };
     },
     createStatusBarItem: () => ({
@@ -263,7 +323,14 @@ module.exports = {
     executeCommand: async () => undefined,
     registerCommand: () => noopDisposable(),
   },
-  env: { shell: '' },
+  ThemeColor,
+  ThemeIcon,
+  TreeItem,
+  TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
+  WorkspaceEdit,
+  RelativePattern,
+  Position,
+  Range,
   lm: undefined,
   cursor: undefined,
 };
@@ -342,11 +409,17 @@ export function verifyIsolatedExtensionActivate(extensionJsPath) {
     typeof vscode.__getTreeRegistrations === 'function'
       ? vscode.__getTreeRegistrations()
       : [];
-  const tree = trees.find((t) => t.id === PROJECT_TREE_VIEW_ID);
-  if (!tree) {
+  const projectTree = trees.find((t) => t.id === PROJECT_TREE_VIEW_ID);
+  if (!projectTree) {
     errors.push(`activate() did not register tree data provider ${PROJECT_TREE_VIEW_ID}`);
-  } else if (!tree.provider) {
+  } else if (!projectTree.provider) {
     errors.push('tree data provider registration had no provider instance');
+  }
+  const tasksTree = trees.find((t) => t.id === TASKS_TREE_VIEW_ID);
+  if (!tasksTree) {
+    errors.push(`activate() did not register tree view ${TASKS_TREE_VIEW_ID}`);
+  } else if (!tasksTree.provider) {
+    errors.push('tasks tree view registration had no provider instance');
   }
 
   try {

@@ -34,6 +34,7 @@ import {
   LAUNCH_PROFILES_CONFIG,
 } from './spring-config/profile-launch-settings.js';
 import { getWorkspaceRootPath } from './workspace/workspace-root.js';
+import { registerTasksJournal } from './tasks/register-tasks.js';
 
 const TREE_VIEW_ID = 'jmixNavigator.projectTree';
 
@@ -286,6 +287,9 @@ export function activate(context: vscode.ExtensionContext): void {
   });
   projectTreeView = treeView;
   disposables.push(treeView);
+
+  const tasksRegistration = registerTasksJournal(context);
+  disposables.push(...tasksRegistration.disposables);
 
   navigationController = new NavigationController({
     executeCommand: async (command, ...rest) => {

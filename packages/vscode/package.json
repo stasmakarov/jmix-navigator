@@ -51,7 +51,14 @@
     "onCommand:jmixNavigator.addSpringLaunchConfiguration",
     "onCommand:jmixNavigator.openMessagesTable",
     "onCommand:jmixNavigator.navigateBack",
-    "onCommand:jmixNavigator.navigateForward"
+    "onCommand:jmixNavigator.navigateForward",
+    "onView:jmixNavigator.tasksTree",
+    "onCommand:jmixNavigator.tasks.refresh",
+    "onCommand:jmixNavigator.tasks.new",
+    "onCommand:jmixNavigator.tasks.followUpFromTail",
+    "onCommand:jmixNavigator.tasks.copyForAgent",
+    "onCommand:jmixNavigator.tasks.setStatusOverride",
+    "onCommand:jmixNavigator.tasks.generateCursorRule"
   ],
   "main": "./dist/extension.js",
   "capabilities": {
@@ -74,6 +81,10 @@
         {
           "id": "jmixNavigator.projectTree",
           "name": "Jmix"
+        },
+        {
+          "id": "jmixNavigator.tasksTree",
+          "name": "Tasks"
         }
       ]
     },
@@ -149,6 +160,31 @@
         "command": "jmixNavigator.navigateForward",
         "title": "Jmix Navigator: Navigate Forward",
         "icon": "$(arrow-right)"
+      },
+      {
+        "command": "jmixNavigator.tasks.refresh",
+        "title": "Jmix: Refresh Tasks",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "jmixNavigator.tasks.new",
+        "title": "Jmix: New Task"
+      },
+      {
+        "command": "jmixNavigator.tasks.followUpFromTail",
+        "title": "Jmix: Follow-up Task from Tail"
+      },
+      {
+        "command": "jmixNavigator.tasks.copyForAgent",
+        "title": "Jmix: Copy Task for Agent"
+      },
+      {
+        "command": "jmixNavigator.tasks.setStatusOverride",
+        "title": "Jmix: Mark Task Hold / Dropped / Clear Override"
+      },
+      {
+        "command": "jmixNavigator.tasks.generateCursorRule",
+        "title": "Jmix: Generate .cursor/rules/jmix-tasks.mdc"
       }
     ],
     "mcpServerDefinitionProviders": [
@@ -196,6 +232,11 @@
           "items": { "type": "string" },
           "default": ["prod", "staging"],
           "description": "Profile names (filename-based) used when maskSecrets is sensitiveProfiles."
+        },
+        "jmixNavigator.tasks.dir": {
+          "type": "string",
+          "default": "cursor",
+          "description": "Workspace-relative directory with agent task markdown files (DESIGN §9.8)."
         }
       }
     },
@@ -224,6 +265,16 @@
         {
           "command": "jmixNavigator.toggleTreeModeToType",
           "when": "view == jmixNavigator.projectTree && jmixNavigator.treeMode == feature",
+          "group": "navigation@1"
+        },
+        {
+          "command": "jmixNavigator.tasks.refresh",
+          "when": "view == jmixNavigator.tasksTree",
+          "group": "navigation"
+        },
+        {
+          "command": "jmixNavigator.tasks.new",
+          "when": "view == jmixNavigator.tasksTree",
           "group": "navigation@1"
         }
       ],
@@ -271,6 +322,21 @@
         {
           "command": "jmixNavigator.openMessagesTable",
           "when": "view == jmixNavigator.projectTree && viewItem == jmixMessageBundle",
+          "group": "jmix@1"
+        },
+        {
+          "command": "jmixNavigator.tasks.copyForAgent",
+          "when": "view == jmixNavigator.tasksTree && (viewItem == jmixTask || viewItem == jmixTaskTail)",
+          "group": "jmix@1"
+        },
+        {
+          "command": "jmixNavigator.tasks.setStatusOverride",
+          "when": "view == jmixNavigator.tasksTree && viewItem == jmixTask",
+          "group": "jmix@1"
+        },
+        {
+          "command": "jmixNavigator.tasks.followUpFromTail",
+          "when": "view == jmixNavigator.tasksTree && viewItem == jmixTaskTail",
           "group": "jmix@1"
         }
       ],

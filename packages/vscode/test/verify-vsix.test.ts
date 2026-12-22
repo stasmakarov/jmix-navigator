@@ -89,6 +89,7 @@ describe('verifyIsolatedExtensionActivate', () => {
       const vscode = require('vscode');
       exports.activate = function activate() {
         vscode.window.registerTreeDataProvider('jmixNavigator.projectTree', {});
+        vscode.window.createTreeView('jmixNavigator.tasksTree', { treeDataProvider: {} });
       };
       exports.deactivate = function deactivate() {};
     `;
