@@ -48,12 +48,25 @@ function roleCodeOf(role: RoleFact): string {
   return role.code ?? role.fqn.split('.').pop() ?? role.fqn;
 }
 
+/** Normalize Jmix `SecurityScope.UI` / literal `UI` for resource-role filtering. */
+function normalizedRoleScope(scope: string | undefined): string {
+  const trimmed = (scope ?? '').trim();
+  if (!trimmed) {
+    return 'ALL';
+  }
+  const simple = trimmed.includes('.') ? (trimmed.split('.').pop() ?? trimmed) : trimmed;
+  return simple.toUpperCase();
+}
+
 function resourceRoleGrantsUiAccess(role: RoleFact): boolean {
   if (role.roleKind !== 'resource') {
     return false;
   }
-  const scope = (role.scope ?? 'ALL').trim().toUpperCase();
-  return scope === 'ALL' || scope === 'UI' || scope === '';
+  const scope = normalizedRoleScope(role.scope);
+  if (scope === 'API') {
+    return false;
+  }
+  return scope === 'ALL' || scope === 'UI';
 }
 
 function viewPolicyTargetsView(
@@ -286,14 +299,15 @@ function isExcludedFromMenuCheck(view: ViewFact, workspaceRoot: string): boolean
   if (isSystemShellView(view)) {
     return true;
   }
-  if (!view.route?.trim()) {
+  const hasRoute = Boolean(view.route?.trim());
+  if (!hasRoute) {
     return true;
   }
   if (isDetailView(view, workspaceRoot)) {
     return true;
   }
   const ann = loadViewControllerAnnotations(view, workspaceRoot);
-  if (ann.dialogMode || ann.anonymousAllowed) {
+  if (ann.anonymousAllowed) {
     return true;
   }
   if (view.standardViewKind === 'read') {
@@ -311,10 +325,14 @@ function logicalNavViews(views: ViewFact[]): ViewFact[] {
   });
 }
 
-function menuViewIds(model: ProjectScanResult): Set<string> {
+function menuItemFileIgnored(item: { provenance: { file: string } }, isIgnored: PathIgnoreFn): boolean {
+  return isIgnored(item.provenance.file);
+}
+
+function menuViewIds(model: ProjectScanResult, isIgnored: PathIgnoreFn): Set<string> {
   const ids = new Set<string>();
   for (const item of model.menuItems) {
-    if (item.menuItemKind !== 'item') {
+    if (item.menuItemKind !== 'item' || menuItemFileIgnored(item, isIgnored)) {
       continue;
     }
     const linked = item.resolvedViewId ?? item.viewId;
@@ -325,10 +343,17 @@ function menuViewIds(model: ProjectScanResult): Set<string> {
   return ids;
 }
 
-function projectUsesBeanMenuNavigation(model: ProjectScanResult, workspaceRoot: string): boolean {
+function projectUsesBeanMenuNavigation(
+  model: ProjectScanResult,
+  workspaceRoot: string,
+  isIgnored: PathIgnoreFn,
+): boolean {
   for (const mod of model.modules) {
     for (const menuRel of mod.discoveredFiles.menuXmlFiles) {
       const rel = relPath(menuRel);
+      if (isIgnored(rel)) {
+        continue;
+      }
       try {
         const text = readFileSync(path.join(workspaceRoot, rel), 'utf8');
         if (/\bbean\s*=/.test(text)) {
@@ -342,10 +367,13 @@ function projectUsesBeanMenuNavigation(model: ProjectScanResult, workspaceRoot: 
   return false;
 }
 
-function menuReferencesUnresolvedExternalView(model: ProjectScanResult): boolean {
+function menuReferencesUnresolvedExternalView(
+  model: ProjectScanResult,
+  isIgnored: PathIgnoreFn,
+): boolean {
   const known = new Set(model.views.map((v) => v.viewId));
   for (const item of model.menuItems) {
-    if (item.menuItemKind !== 'item') {
+    if (item.menuItemKind !== 'item' || menuItemFileIgnored(item, isIgnored)) {
       continue;
     }
     const target = item.viewId;
@@ -360,14 +388,15 @@ function expectMenuEntry(
   view: ViewFact,
   model: ProjectScanResult,
   workspaceRoot: string,
+  isIgnored: PathIgnoreFn,
 ): 'required' | 'excluded' | 'unknown' {
   if (isExcludedFromMenuCheck(view, workspaceRoot)) {
     return 'excluded';
   }
-  if (projectUsesBeanMenuNavigation(model, workspaceRoot)) {
+  if (projectUsesBeanMenuNavigation(model, workspaceRoot, isIgnored)) {
     return 'unknown';
   }
-  if (menuReferencesUnresolvedExternalView(model)) {
+  if (menuReferencesUnresolvedExternalView(model, isIgnored)) {
     return 'unknown';
   }
   return 'required';
@@ -387,7 +416,7 @@ export function runRoleMenuChecks(
     (r) => !isIgnored(r.javaFile) && resourceRoleGrantsUiAccess(r),
   );
   const parentsByRoleId = buildRoleParentCodes(model.roles, workspaceRoot, isIgnored);
-  const menuViews = menuViewIds(model);
+  const menuViews = menuViewIds(model, isIgnored);
   const findings: RoleMenuCheckFinding[] = [];
 
   for (const view of logicalNavViews(model.views)) {
@@ -412,7 +441,7 @@ export function runRoleMenuChecks(
       }
     }
 
-    const menuExpectation = expectMenuEntry(view, model, workspaceRoot);
+    const menuExpectation = expectMenuEntry(view, model, workspaceRoot, isIgnored);
     if (menuExpectation === 'required' && !menuViews.has(view.viewId)) {
       findings.push({
         kind: 'view-missing-menu-item',

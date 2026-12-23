@@ -186,6 +186,45 @@ describe('buildServicesIndex', () => {
     }
   });
 
+  it('skips @Value and primitive parameters and classifies Jmix framework types as external', async () => {
+    const { root, cleanup } = await createServicesFixture();
+    try {
+      const javaDir = path.join(root, 'src/main/java/com/svcbench');
+      writeFileSync(
+        path.join(javaDir, 'JmixConsumer.java'),
+        `package com.svcbench;
+import io.jmix.core.DataManager;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+@Service
+public class JmixConsumer {
+  @Autowired
+  private DataManager dataManager;
+  public JmixConsumer(
+      @Value("\${app.port}") int port,
+      @Autowired GreeterAlpha greeterAlpha) {}
+}
+`,
+      );
+      const scan = await scanProject(root);
+      const index = buildServicesIndex(root, scan);
+      const bean = scan.beans.find((b) => b.fqn === 'com.svcbench.JmixConsumer');
+      expect(bean).toBeDefined();
+      const ctx = getServiceContext(index, bean!.id);
+      expect(ctx!.dependencies.some((d) => d.declaredType === 'int')).toBe(false);
+      expect(ctx!.dependencies.some((d) => d.declaredType.includes('Value'))).toBe(false);
+      const dm = ctx!.dependencies.find((d) => d.declaredType.includes('DataManager'));
+      expect(dm?.resolution).toBe('external');
+      const ctorGreeter = ctx!.dependencies.find(
+        (d) => d.kind === 'constructor' && d.resolution === 'resolved',
+      );
+      expect(ctorGreeter).toBeDefined();
+    } finally {
+      cleanup();
+    }
+  });
+
   it('marks external types and never uses absolute paths in nested scan results', async () => {
     const { root, cleanup } = await createServicesFixture();
     try {

@@ -291,12 +291,178 @@ public interface MenuDerivedRole extends MenuBaseRole {}
       findings.some((f) => f.kind === 'view-missing-menu-item' && f.viewId === 'Ticket.detail'),
     ).toBe(false);
     expect(
-      findings.some((f) => f.kind === 'view-missing-menu-item' && f.viewId === 'Dialog.list'),
-    ).toBe(false);
+      findings.find((f) => f.kind === 'view-missing-menu-item' && f.viewId === 'Dialog.list')?.status,
+    ).toBe('violation');
     expect(
       findings.some((f) => f.kind === 'view-missing-role-policy' && f.viewId === 'Public.list'),
     ).toBe(false);
     expect(findings.some((f) => f.viewId === 'LoginView')).toBe(false);
+
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('accepts SecurityScope.UI for UI view grants and excludes SecurityScope.API roles', async () => {
+    const scan = withoutWildcardRoles(await scanProject(E2E_ROOT));
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'role-menu-scope-'));
+    const uiRoleSource = `
+package com.scope.test;
+import io.jmix.security.role.annotation.ResourceRole;
+import io.jmix.security.role.annotation.ViewPolicy;
+@ResourceRole(code = "ui-scoped", scope = "SecurityScope.UI")
+@ViewPolicy(viewIds = "ScopeUi.list")
+public interface UiScopedRole {}
+`;
+    const apiRoleSource = `
+package com.scope.test;
+import io.jmix.security.role.annotation.ResourceRole;
+import io.jmix.security.role.annotation.ViewPolicy;
+@ResourceRole(code = "api-scoped", scope = "SecurityScope.API")
+@ViewPolicy(viewIds = "ScopeApi.list")
+public interface ApiScopedRole {}
+`;
+    const uiViewSource = `
+package com.scope.test.view;
+import com.vaadin.flow.router.Route;
+import io.jmix.flowui.view.DialogMode;
+import io.jmix.flowui.view.StandardListView;
+import io.jmix.flowui.view.ViewController;
+@Route("scope-ui")
+@ViewController("ScopeUi.list")
+@DialogMode(width = "50em")
+public class ScopeUiListView extends StandardListView<Object> {}
+`;
+    const apiViewSource = `
+package com.scope.test.view;
+import com.vaadin.flow.router.Route;
+import io.jmix.flowui.view.StandardListView;
+import io.jmix.flowui.view.ViewController;
+@Route("scope-api")
+@ViewController("ScopeApi.list")
+public class ScopeApiListView extends StandardListView<Object> {}
+`;
+
+    const uiRoleFacts = extractJavaFileFacts(
+      uiRoleSource,
+      'src/main/java/com/scope/test/UiScopedRole.java',
+      'module:scope',
+    );
+    const apiRoleFacts = extractJavaFileFacts(
+      apiRoleSource,
+      'src/main/java/com/scope/test/ApiScopedRole.java',
+      'module:scope',
+    );
+    const uiViewFacts = extractJavaFileFacts(
+      uiViewSource,
+      'src/main/java/com/scope/test/view/ScopeUiListView.java',
+      'module:scope',
+    );
+    const apiViewFacts = extractJavaFileFacts(
+      apiViewSource,
+      'src/main/java/com/scope/test/view/ScopeApiListView.java',
+      'module:scope',
+    );
+
+    const uiRole = {
+      ...uiRoleFacts.roles[0]!,
+      id: roleNodeId(uiRoleFacts.roles[0]!.fqn),
+      javaFile: 'src/main/java/com/scope/test/UiScopedRole.java',
+      scope: 'SecurityScope.UI',
+    };
+    const apiRole = {
+      ...apiRoleFacts.roles[0]!,
+      id: roleNodeId(apiRoleFacts.roles[0]!.fqn),
+      javaFile: 'src/main/java/com/scope/test/ApiScopedRole.java',
+      scope: 'SecurityScope.API',
+    };
+
+    const merged: ProjectScanResult = {
+      ...scan,
+      workspaceRoot: dir,
+      views: [...scan.views, ...uiViewFacts.views, ...apiViewFacts.views],
+      roles: [...scan.roles, uiRole, apiRole],
+      roleViewPolicies: [
+        ...scan.roleViewPolicies,
+        ...uiRoleFacts.roleViewPolicies.map((p) => ({ ...p, roleId: uiRole.id })),
+        ...apiRoleFacts.roleViewPolicies.map((p) => ({ ...p, roleId: apiRole.id })),
+      ],
+      menuItems: scan.menuItems.filter(
+        (item) => item.itemId !== 'broken-menu-view' && (item.resolvedViewId ?? !item.viewId),
+      ),
+    };
+
+    mkdirSync(path.join(dir, 'src/main/java/com/scope/test/view'), { recursive: true });
+    writeFileSync(path.join(dir, 'src/main/java/com/scope/test/view/ScopeUiListView.java'), uiViewSource);
+    writeFileSync(path.join(dir, 'src/main/java/com/scope/test/view/ScopeApiListView.java'), apiViewSource);
+
+    const findings = runRoleMenuChecks(merged, { workspaceRoot: dir });
+    expect(
+      findings.some((f) => f.kind === 'view-missing-role-policy' && f.viewId === 'ScopeUi.list'),
+    ).toBe(false);
+    expect(
+      findings.find((f) => f.kind === 'view-missing-role-policy' && f.viewId === 'ScopeApi.list')
+        ?.status,
+    ).toBe('violation');
+    expect(
+      findings.find((f) => f.kind === 'view-missing-menu-item' && f.viewId === 'ScopeUi.list')?.status,
+    ).toBe('violation');
+
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('ignores menu items from menu.xml matched by .cursorignore', async () => {
+    const scan = withoutWildcardRoles(await scanProject(E2E_ROOT));
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'role-menu-xml-ignore-'));
+    const menuRel = 'src/main/resources/ignored-menu.xml';
+    const orphanSource = `
+package com.check.view;
+import com.vaadin.flow.router.Route;
+import io.jmix.flowui.view.StandardListView;
+import io.jmix.flowui.view.ViewController;
+@Route("cursor-menu-orphan")
+@ViewController("CursorMenuOrphan.list")
+public class CursorMenuOrphanListView extends StandardListView<Object> {}
+`;
+    const orphanPath = 'src/main/java/com/check/view/CursorMenuOrphanListView.java';
+    mkdirSync(path.join(dir, path.dirname(menuRel)), { recursive: true });
+    mkdirSync(path.join(dir, path.dirname(orphanPath)), { recursive: true });
+    writeFileSync(path.join(dir, orphanPath), orphanSource);
+    writeFileSync(
+      path.join(dir, menuRel),
+      `<?xml version="1.0" encoding="UTF-8"?>
+<menu-config xmlns="http://jmix.io/schema/ui/menu">
+  <item id="fake-coverage" view="CursorMenuOrphan.list" title="Ignored"/>
+</menu-config>`,
+    );
+    writeFileSync(path.join(dir, '.cursorignore'), `${menuRel}\n`);
+
+    const orphanFacts = extractJavaFileFacts(orphanSource, orphanPath, 'module:check');
+    const merged: ProjectScanResult = {
+      ...scan,
+      workspaceRoot: dir,
+      views: [...scan.views, ...orphanFacts.views],
+      menuItems: [
+        ...scan.menuItems.filter(
+          (item) => item.itemId !== 'broken-menu-view' && (item.resolvedViewId ?? !item.viewId),
+        ),
+        {
+          id: 'menu:ignored:orphan',
+          menuConfigId: 'menu:ignored',
+          menuItemKind: 'item',
+          itemId: 'fake-coverage',
+          orderIndex: 0,
+          viewId: 'CursorMenuOrphan.list',
+          resolvedViewId: 'CursorMenuOrphan.list',
+          provenance: { file: menuRel, line: 3, confidence: 'explicit' },
+        },
+      ],
+    };
+
+    const findings = runRoleMenuChecks(merged, { workspaceRoot: dir, respectCursorIgnore: true });
+    expect(
+      findings.find(
+        (f) => f.kind === 'view-missing-menu-item' && f.viewId === 'CursorMenuOrphan.list',
+      )?.status,
+    ).toBe('violation');
 
     rmSync(dir, { recursive: true, force: true });
   });

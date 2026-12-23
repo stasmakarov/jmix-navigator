@@ -77,6 +77,17 @@ export interface ServiceContextResult {
 
 const INJECTION_ANNOTATIONS = new Set(['Autowired', 'Inject']);
 const WRAPPER_PREFIXES = ['ObjectProvider', 'Provider', 'Optional'];
+const JAVA_PRIMITIVE_TYPES = new Set([
+  'boolean',
+  'byte',
+  'char',
+  'short',
+  'int',
+  'long',
+  'float',
+  'double',
+  'void',
+]);
 
 function relPath(file: string): string {
   return normalizeWorkspaceRelativePath(file);
@@ -142,6 +153,31 @@ function modifierHasInjectionAnnotation(modifiers: CstNode[], source: string): b
   return false;
 }
 
+function modifierHasValueAnnotation(modifiers: CstNode[], source: string): boolean {
+  for (const mod of modifiers) {
+    const anns = collectAnnotations([mod], source);
+    if (hasAnnotation(anns, 'Value')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isJavaPrimitiveType(declaredType: string): boolean {
+  return JAVA_PRIMITIVE_TYPES.has(stripGenerics(declaredType.trim()));
+}
+
+function shouldSkipInjectionSite(
+  declaredType: string,
+  modifiers: CstNode[],
+  source: string,
+): boolean {
+  if (isJavaPrimitiveType(declaredType)) {
+    return true;
+  }
+  return modifierHasValueAnnotation(modifiers, source);
+}
+
 interface RawInjectionSite {
   kind: InjectionKind;
   declaredType: string;
@@ -204,7 +240,7 @@ function extractFieldInjections(
     const unannRef = firstChild<CstNode>(field, 'unannReferenceType');
     const typeNode = unannType ?? unannRef;
     const declaredType = typeNode ? typeTextFromUnannType(typeNode, source) : '';
-    if (!declaredType) {
+    if (!declaredType || shouldSkipInjectionSite(declaredType, modifiers, source)) {
       continue;
     }
     const p = provenanceFromNode(field, javaFile);
@@ -246,8 +282,12 @@ function extractSetterInjections(
     if (params.length !== 1) {
       continue;
     }
+    const paramMods = formalParameterModifiers(params[0]!);
     const declaredType = typeFromFormalParameter(params[0]!, source);
-    if (!declaredType) {
+    if (
+      !declaredType ||
+      shouldSkipInjectionSite(declaredType, [...paramMods, ...modifiers], source)
+    ) {
       continue;
     }
     const p = provenanceFromNode(method, javaFile);
@@ -311,8 +351,12 @@ function extractConstructorInjections(
     const params = formals ? ((formals.children.formalParameter ?? []) as CstNode[]) : [];
     const ctorQualifier = qualifierFromAnnotations(modifiers, source);
     for (const param of params) {
+      const paramMods = formalParameterModifiers(param);
       const declaredType = typeFromFormalParameter(param, source);
-      if (!declaredType) {
+      if (
+        !declaredType ||
+        shouldSkipInjectionSite(declaredType, [...paramMods, ...modifiers], source)
+      ) {
         continue;
       }
       const p = provenanceFromNode(param, javaFile);
@@ -320,7 +364,7 @@ function extractConstructorInjections(
         kind: 'constructor',
         declaredType,
         qualifier:
-          qualifierFromAnnotations(formalParameterModifiers(param), source) ?? ctorQualifier,
+          qualifierFromAnnotations(paramMods, source) ?? ctorQualifier,
         provenance: prov(p.file, p.line),
         modifiers,
       });
@@ -385,6 +429,13 @@ function isExternalTypeFqn(fqn: string): boolean {
     fqn.startsWith('javax.') ||
     fqn.startsWith('jakarta.') ||
     fqn.startsWith('org.springframework.') ||
+    fqn.startsWith('io.jmix.') ||
+    fqn.startsWith('com.vaadin.') ||
+    fqn.startsWith('org.slf4j.') ||
+    fqn.startsWith('com.fasterxml.') ||
+    fqn.startsWith('org.apache.') ||
+    fqn.startsWith('org.hibernate.') ||
+    fqn.startsWith('org.quartz.') ||
     fqn.startsWith('com.sun.') ||
     fqn.startsWith('sun.')
   );
