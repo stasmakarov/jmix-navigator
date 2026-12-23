@@ -119,7 +119,7 @@ export interface ModuleMapResult {
 }
 
 export interface AnalyzeModuleMapOptions {
-  /** When set, paths matching workspace `.cursorignore` are skipped during source edge extraction. */
+  /** When true (default), paths matching workspace `.cursorignore` are omitted from all evidence and scan-derived edges/conflicts. */
   respectCursorIgnore?: boolean;
 }
 

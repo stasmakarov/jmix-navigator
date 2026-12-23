@@ -109,6 +109,7 @@ All tools declare `readOnlyHint: true` and `openWorldHint: false`.
 | `find_entity` | Search entities by name / FQN / module; ambiguous short names stay unresolved. |
 | `get_effective_config` | Static Spring configuration preview for a module and profile selection (`mode: staticPreview`): effective properties with winner/override chain, expanded profile groups, unresolved `${…}` placeholders, `unknownSources`, and `@Profile` bean matching. Not runtime `Environment`; does not read process env or run the app. Honors `.cursorignore` and profile-aware `maskSecrets` (default on). |
 | `get_entity_context` | Entity card JSON + Markdown bundle (same hygiene as `jmix-navigator context entity --json`). |
+| `get_module_map` | Module coupling map aligned with `jmix-navigator map modules --json`: `builds`, `modules`, `edges`, `couplings`, `appClosures`, `conflicts`, `findings`, `externalAddons`, and optional `mermaid`. Honors `.cursorignore`. Optional `collapseStarters`, `includeMermaid` (default true), `includeEvidence` (default true). |
 | `views_for_entity` | Views linked to an entity (`list` / `detail` / `read` / `lookup` / `uses`) with descriptor, route, and data-container evidence. |
 | `get_view_context` | View passport JSON + Markdown (same hygiene as `jmix-navigator context view --json`). |
 | `roles_for_entity` | Resource roles with entity or attribute policies on the entity (`explicit` or wildcard `*`); not effective user permissions. |

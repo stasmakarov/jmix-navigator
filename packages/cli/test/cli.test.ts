@@ -685,12 +685,6 @@ describe('runCli', () => {
     expect(JSON.stringify(envelope.data)).not.toContain(path.resolve(E2E_ROOT));
   });
 
-  it('map modules exits 2 with roadmap message', async () => {
-    const { io, stderr } = captureIo(E2E_ROOT);
-    const code = await runCli(['--root', E2E_ROOT, 'map', 'modules'], io);
-    expect(code).toBe(2);
-    expect(stderr()).toContain('module coupling');
-  });
 });
 
 describe('scan command', () => {

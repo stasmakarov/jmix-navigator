@@ -60,7 +60,8 @@
     "onCommand:jmixNavigator.tasks.setStatusOverride",
     "onCommand:jmixNavigator.tasks.generateCursorRule",
     "onCommand:jmixNavigator.openModuleMap",
-    "onCommand:jmixNavigator.exportModuleMapMermaid"
+    "onCommand:jmixNavigator.exportModuleMapMermaid",
+    "onCommand:jmixNavigator.openRoleHeatMatrix"
   ],
   "main": "./dist/extension.js",
   "capabilities": {
@@ -196,6 +197,11 @@
       {
         "command": "jmixNavigator.exportModuleMapMermaid",
         "title": "Jmix: Export Module Map (Mermaid)"
+      },
+      {
+        "command": "jmixNavigator.openRoleHeatMatrix",
+        "title": "Jmix: Open Role Heat Matrix",
+        "icon": "$(shield)"
       }
     ],
     "mcpServerDefinitionProviders": [
@@ -280,6 +286,11 @@
         },
         {
           "command": "jmixNavigator.openModuleMap",
+          "when": "view == jmixNavigator.projectTree",
+          "group": "navigation@2"
+        },
+        {
+          "command": "jmixNavigator.openRoleHeatMatrix",
           "when": "view == jmixNavigator.projectTree",
           "group": "navigation@2"
         },

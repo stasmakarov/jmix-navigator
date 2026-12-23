@@ -181,6 +181,18 @@ rules: {}
     }
   });
 
+  it('reports missing jmix-navigator.yml without config-outside-workspace', () => {
+    const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jn-arch-missing-config-'));
+    try {
+      const parsed = readArchConfigFromWorkspace(emptyDir);
+      expect(parsed.config).toBeUndefined();
+      expect(parsed.diagnostics.some((d) => d.code === 'missing-required-field')).toBe(true);
+      expect(parsed.diagnostics.some((d) => d.code === 'config-outside-workspace')).toBe(false);
+    } finally {
+      fs.rmSync(emptyDir, { recursive: true, force: true });
+    }
+  });
+
   it('rejects jmix-navigator.yml that symlinks outside the workspace', () => {
     const base = fs.mkdtempSync(path.join(os.tmpdir(), 'jn-arch-symlink-'));
     try {

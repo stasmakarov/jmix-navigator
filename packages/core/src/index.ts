@@ -27,3 +27,4 @@ export * from './skills/index.js';
 export * from './tasks/index.js';
 export * from './modules/index.js';
 export * from './arch/index.js';
+export * from './roles/index.js';

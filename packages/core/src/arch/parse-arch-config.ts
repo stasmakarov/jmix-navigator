@@ -720,6 +720,20 @@ export function readArchConfigFromWorkspace(
 ): ParsedArchConfig {
   const root = path.resolve(workspaceRoot);
   const abs = path.join(root, ARCH_CONFIG_FILE_NAME);
+  if (!fs.existsSync(abs)) {
+    return {
+      diagnostics: [
+        diagnostic(
+          {
+            code: 'missing-required-field',
+            message: `${ARCH_CONFIG_FILE_NAME} was not found in the workspace root`,
+          },
+          ARCH_CONFIG_FILE_NAME,
+        ),
+      ],
+      configPath: ARCH_CONFIG_FILE_NAME,
+    };
+  }
   if (!isRealPathInsideWorkspace(abs, root)) {
     return {
       diagnostics: [
