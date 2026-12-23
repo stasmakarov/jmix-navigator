@@ -6,6 +6,11 @@ export {
   type ParseArchConfigOptions,
 } from './parse-arch-config.js';
 export { buildOwnershipIndex } from './ownership-index.js';
+export { collectArchitectureFacts, gradleModuleForFile } from './arch-facts.js';
+export {
+  runArchitectureDiagnostics,
+  isArchitectureDiagnosticsOptedIn,
+} from './bp-rules.js';
 export { generateArchConfigDraft } from './auto-draft.js';
 export {
   isValidJavaPackageGlob,
@@ -42,4 +47,20 @@ export {
   type OwnershipNodeRef,
   type ParsedArchConfig,
   type ProjectModel,
+  type ArchitectureBpFinding,
+  type ArchitectureDiagnosticsResult,
+  type ArchitectureFacts,
+  type ArchitectureGraphEdge,
+  type BpEvidence,
+  type BpRuleId,
+  type BpSeverity,
+  type CollectArchitectureFactsOptions,
+  type ComponentScanFact,
+  type JmixModuleAnnotationFact,
+  type PackageImportGraphEdge,
+  type PropertySourceFact,
+  type RunArchitectureDiagnosticsOptions,
+  type StarterActivationFact,
+  type StarterActivationKind,
+  BP_RULE_IDS,
 } from './types.js';

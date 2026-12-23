@@ -175,3 +175,115 @@ export interface GenerateArchConfigDraftInput {
   moduleMap: ModuleMapResult;
   model: ProjectModel;
 }
+
+export const BP_RULE_IDS = [
+  'BP-01',
+  'BP-02',
+  'BP-03',
+  'BP-04',
+  'BP-05',
+  'BP-06',
+  'BP-07',
+  'BP-08',
+  'BP-09',
+  'BP-10',
+] as const;
+
+export type BpRuleId = (typeof BP_RULE_IDS)[number];
+
+export type BpSeverity = 'error' | 'warning' | 'info';
+
+export interface BpEvidence {
+  file: string;
+  line: number;
+}
+
+export interface ArchitectureBpFinding {
+  ruleId: BpRuleId;
+  severity: BpSeverity;
+  message: string;
+  evidence: BpEvidence[];
+  suggestedNextStep: string;
+  /** Optional scope key used for suppressions (package prefix, arch module id, etc.). */
+  scope?: string;
+  suppressionReason?: string;
+}
+
+export interface ArchitectureDiagnosticsResult {
+  findings: ArchitectureBpFinding[];
+  suppressed: ArchitectureBpFinding[];
+}
+
+export interface JmixModuleAnnotationFact {
+  gradleModuleId: string;
+  jmixModuleId: string;
+  dependsOnConfigFqns: string[];
+  allModules: boolean;
+  file: string;
+  line: number;
+}
+
+export interface ComponentScanFact {
+  basePackages: string[];
+  file: string;
+  line: number;
+  gradleModuleId: string;
+}
+
+export interface PropertySourceFact {
+  name?: string;
+  locations: string[];
+  file: string;
+  line: number;
+  gradleModuleId: string;
+}
+
+export type StarterActivationKind =
+  | 'auto-configuration-imports'
+  | 'auto-configuration'
+  | 'import';
+
+export interface StarterActivationFact {
+  kind: StarterActivationKind;
+  /** Imported configuration class FQN or imports file relative path. */
+  target: string;
+  file: string;
+  line: number;
+  gradleModuleId: string;
+}
+
+export interface ArchitectureGraphEdge {
+  from: string;
+  to: string;
+  evidence: BpEvidence[];
+}
+
+export interface PackageImportGraphEdge {
+  from: string;
+  to: string;
+  importedPackage: string;
+  resolution: 'resolved' | 'unknown';
+  evidence: BpEvidence[];
+}
+
+export interface ArchitectureFacts {
+  jmixModuleAnnotations: JmixModuleAnnotationFact[];
+  componentScans: ComponentScanFact[];
+  propertySources: PropertySourceFact[];
+  starterActivations: StarterActivationFact[];
+  compileGraph: ArchitectureGraphEdge[];
+  jmixModuleGraph: ArchitectureGraphEdge[];
+  packageImportGraph: PackageImportGraphEdge[];
+}
+
+export interface CollectArchitectureFactsOptions {
+  respectCursorIgnore?: boolean;
+}
+
+export interface RunArchitectureDiagnosticsOptions {
+  /** When set, only these rules run (overrides config enabledRules). */
+  enabledRules?: string[];
+  respectCursorIgnore?: boolean;
+  /** Treat architecture checks as opted-in even without jmix-navigator.yml (still needs enabledRules unless config exists). */
+  force?: boolean;
+}
