@@ -1,4 +1,5 @@
-import { writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -11,6 +12,7 @@ import {
   renderModuleMapMermaid,
   type ModuleEdgeKind,
   type ModuleMapEdge,
+  type ModuleMapResult,
 } from '../src/index.js';
 
 const FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -20,6 +22,43 @@ function assertPosixRepoRelative(file: string) {
   expect(file).not.toMatch(/\\/);
   expect(path.isAbsolute(file)).toBe(false);
   expect(file).not.toMatch(/^\//);
+}
+
+function copyMm3aWorkspace(): string {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'jn-mm3a-copy-'));
+  cpSync(MM3A_ROOT, dir, { recursive: true });
+  return dir;
+}
+
+function isIgnoredSharedCatalogBaseView(file: string): boolean {
+  return file.replace(/\\/g, '/').endsWith('/SharedCatalogListView.java');
+}
+
+function allModuleMapEvidenceFiles(map: ModuleMapResult): string[] {
+  const files: string[] = [];
+  const push = (evidence: { file: string }[]) => {
+    for (const ev of evidence) {
+      files.push(ev.file.replace(/\\/g, '/'));
+    }
+  };
+  for (const edge of map.edges) {
+    push(edge.evidence);
+  }
+  for (const coupling of map.couplings) {
+    push(coupling.evidence);
+  }
+  for (const conflict of map.conflicts) {
+    for (const cand of conflict.candidates) {
+      push(cand.evidence);
+    }
+  }
+  for (const finding of map.findings) {
+    push(finding.evidence);
+  }
+  for (const addon of map.externalAddons) {
+    push(addon.evidence);
+  }
+  return files;
 }
 
 function edgeKinds(map: ModuleMapEdge[], from: string, to: string): Set<ModuleEdgeKind> {
@@ -214,6 +253,40 @@ public class IgnoredLeak extends StandardListView { }
       } catch {
         // ignore
       }
+    }
+  });
+
+  it('strips ignored SharedCatalogListView.java and menu.xml from all evidence and scan-derived edges', async () => {
+    const workspace = copyMm3aWorkspace();
+    const ignorePatterns = '**/SharedCatalogListView.java\n**/menu.xml\n';
+    writeFileSync(path.join(workspace, '.cursorignore'), ignorePatterns, 'utf8');
+    try {
+      const withIgnore = await analyzeModuleMap(workspace, { respectCursorIgnore: true });
+      const without = await analyzeModuleMap(workspace, { respectCursorIgnore: false });
+
+      const ignoredFiles = allModuleMapEvidenceFiles(withIgnore);
+      expect(ignoredFiles.some(isIgnoredSharedCatalogBaseView)).toBe(false);
+      expect(ignoredFiles.some((f) => f.endsWith('menu.xml'))).toBe(false);
+
+      const fullFiles = allModuleMapEvidenceFiles(without);
+      expect(fullFiles.some(isIgnoredSharedCatalogBaseView)).toBe(true);
+
+      const menuEdgesIgnored = withIgnore.edges.filter((e) => e.kind === 'menuToView');
+      const menuEdgesFull = without.edges.filter((e) => e.kind === 'menuToView');
+      expect(menuEdgesIgnored.length).toBeLessThan(menuEdgesFull.length);
+
+      const menuConflictsIgnored = withIgnore.conflicts.filter((c) => c.kind === 'menuId');
+      const menuConflictsFull = without.conflicts.filter((c) => c.kind === 'menuId');
+      expect(
+        menuConflictsIgnored.flatMap((c) => c.candidates).every((cand) =>
+          cand.evidence.every((ev) => !ev.file.endsWith('menu.xml')),
+        ),
+      ).toBe(true);
+      expect(menuConflictsFull.some((c) =>
+        c.candidates.some((cand) => cand.evidence.some((ev) => ev.file.endsWith('menu.xml'))),
+      )).toBe(true);
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
     }
   });
 

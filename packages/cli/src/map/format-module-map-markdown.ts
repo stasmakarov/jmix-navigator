@@ -19,7 +19,7 @@ function moduleLabel(modules: ModuleMapModule[], moduleId: string): string {
 }
 
 function formatBuildRow(build: BuildMapEntry): string {
-  const dir = build.dir === '.' ? '`.' : `\`${build.dir}\``;
+  const dir = build.dir === '.' ? '`.`' : `\`${build.dir}\``;
   const bom = build.bomVersion ?? '—';
   const plugin = build.jmixPluginVersion ?? '—';
   return `| \`${build.id}\` | ${dir} | ${bom} | ${plugin} |`;

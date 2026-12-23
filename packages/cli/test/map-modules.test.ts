@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -30,6 +32,35 @@ function captureIo(cwd: string) {
     stdout: () => stdout.join(''),
     stderr: () => stderr.join(''),
   };
+}
+
+function workspaceWithStarterModule(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mm3a-starter-'));
+  fs.cpSync(MM3A_ROOT, dir, { recursive: true });
+  const starterDir = path.join(dir, 'mm3-starter-pack');
+  fs.mkdirSync(starterDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'settings.gradle'),
+    `rootProject.name = 'jmix-multimodule-3a'
+
+includeBuild 'mm3-addon'
+includeBuild 'mm3-app-primary'
+include 'app-secondary'
+include 'mm3-starter-pack'
+`,
+    'utf8',
+  );
+  fs.writeFileSync(
+    path.join(starterDir, 'build.gradle'),
+    `plugins { id 'java' }
+archivesName = 'mm3-starter-pack'
+dependencies {
+    implementation 'com.example.tools:bridge-starter:1.0.0'
+}
+`,
+    'utf8',
+  );
+  return dir;
 }
 
 describe('map modules CLI', () => {
@@ -80,29 +111,25 @@ describe('map modules CLI', () => {
     expect(JSON.stringify(envelope.data)).not.toContain(path.resolve(MM3A_ROOT));
   });
 
-  it('honors --collapse-starters in Mermaid output', async () => {
-    const map = await analyzeModuleMap(MM3A_ROOT);
-    const collapsed = renderModuleMapMermaid(map, { collapseStarters: true });
-    const hasStarters = map.modules.some((m) => m.role === 'starter');
+  it('honors --collapse-starters when a starter module is present', async () => {
+    const root = workspaceWithStarterModule();
+    try {
+      const map = await analyzeModuleMap(root);
+      expect(map.modules.some((m) => m.role === 'starter')).toBe(true);
 
-    const { io, stdout } = captureIo(MM3A_ROOT);
-    const code = await runCli(
-      ['--root', MM3A_ROOT, 'map', 'modules', '--collapse-starters'],
-      io,
-    );
-    expect(code).toBe(0);
-    const out = stdout();
-    const mermaidBlock = out.split('```mermaid\n')[1]?.split('\n```')[0] ?? '';
-    expect(`${mermaidBlock}\n`).toBe(collapsed);
-
-    const { io: io2, stdout: out2 } = captureIo(MM3A_ROOT);
-    await runCli(['--root', MM3A_ROOT, '--json', 'map', 'modules', '--collapse-starters'], io2);
-    const envelope = JSON.parse(out2()) as { data: { mermaid: string } };
-    expect(envelope.data.mermaid).toBe(collapsed);
-
-    if (hasStarters) {
       const full = renderModuleMapMermaid(map, { collapseStarters: false });
+      const collapsed = renderModuleMapMermaid(map, { collapseStarters: true });
       expect(collapsed).not.toBe(full);
+      expect(full).toContain('mm3-starter-pack');
+      expect(collapsed).not.toContain('mm3-starter-pack');
+
+      const { io, stdout } = captureIo(root);
+      const code = await runCli(['--root', root, 'map', 'modules', '--collapse-starters'], io);
+      expect(code).toBe(0);
+      const mermaidBlock = stdout().split('```mermaid\n')[1]?.split('\n```')[0] ?? '';
+      expect(`${mermaidBlock}\n`).toBe(collapsed);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
     }
   });
 
