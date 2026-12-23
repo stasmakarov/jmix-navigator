@@ -69,7 +69,7 @@ The debug **`scan`** subcommand does **not** use this envelope. With `scan --jso
 |------|---------|
 | `0` | Success. For **`check`**: no **violations** (diagnostics with `status: "violation"`). Unknown diagnostics, scan gaps, unresolved references, and conflicts alone do **not** cause exit `1`. |
 | `1` | Command-specific failure: **`check`** found at least one violation; **`context`** or **`tasks show`** target not found; **`scan`** missing/invalid `<path>`. |
-| `2` | Usage error or ambiguous context (bad flags, unknown `--rule`, unsupported `map modules`, missing query, etc.). |
+| `2` | Usage error or ambiguous context (bad flags, unknown `--rule`, bad `map modules` flags, missing query, etc.). |
 | `3` | Cannot scan: workspace root missing or not a directory, or `scanProject` threw. |
 
 ## Commands
@@ -142,7 +142,21 @@ jmix-navigator map
 jmix-navigator --json map
 ```
 
-**`map modules`** (module coupling diagrams) is **not** supported yet; the CLI exits `2` with a roadmap message.
+### `map modules`
+
+Gradle module coupling map: typed edges with evidence, per-app closures, ambiguous symbol conflicts, and boundary findings (`core-imports-flowui`, `mismatched-bom-version`, `mismatched-jmix-plugin-version`). **Markdown by default** (Mermaid diagram plus summary tables).
+
+```bash
+jmix-navigator map modules
+jmix-navigator map modules --collapse-starters
+jmix-navigator --json map modules
+```
+
+| Option | Description |
+|--------|-------------|
+| `--collapse-starters` | Omit `starter`-role modules as standalone Mermaid nodes (edges still reflected in couplings). |
+
+`--json` returns the `analyzeModuleMap` payload plus a deterministic `mermaid` string inside the standard CLI envelope (`schemaVersion: 1.0.0`). Paths in `data` are workspace-relative POSIX only. Gradle is not executed.
 
 ### `tasks`
 
