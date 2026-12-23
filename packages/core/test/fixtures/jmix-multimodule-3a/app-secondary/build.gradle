@@ -1,6 +1,7 @@
 plugins {
     id 'io.jmix' version '3.0.2'
     id 'java'
+    id 'org.springframework.boot'
 }
 
 group = 'com.mm3a.secondary'

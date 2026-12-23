@@ -1,3 +1,7 @@
+plugins {
+    id 'org.springframework.boot'
+}
+
 archivesName = 'mm3-primary-app'
 
 dependencies {
