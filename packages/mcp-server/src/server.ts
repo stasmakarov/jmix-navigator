@@ -25,6 +25,8 @@ import { runListTasks } from './tools/list-tasks.js';
 import { runGetTask } from './tools/get-task.js';
 import { runListTaskTails } from './tools/list-task-tails.js';
 import { runGetModuleMap } from './tools/get-module-map.js';
+import { runGetArchitectureDiagnostics } from './tools/get-architecture-diagnostics.js';
+import { runGetServiceContext } from './tools/get-service-context.js';
 
 const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true as const,
@@ -229,12 +231,55 @@ export function createJmixNavigatorMcpServer(
           .boolean()
           .optional()
           .describe('Include scan gaps, unresolved references, and conflicts in findings'),
+        includeArchitecture: z
+          .boolean()
+          .optional()
+          .describe(
+            'When true, also attach BP-01…BP-10 architecture findings and role/menu checks under data.architecture',
+          ),
         ...listPageSchema,
       },
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async (args) =>
       withSnapshot((view) => runCheckConsistency(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'get_architecture_diagnostics',
+    {
+      description:
+        'Run architecture BP-01…BP-10 diagnostics and role/menu checks (same bundle as `jmix-navigator arch check --json`). Read-only; honors `.cursorignore`; paths are workspace-relative POSIX only.',
+      inputSchema: {
+        includeRoleMenuChecks: z
+          .boolean()
+          .optional()
+          .describe('Include role/menu policy findings (default true)'),
+        includeSuppressed: z
+          .boolean()
+          .optional()
+          .describe('Include suppressed BP findings in data.architecture.suppressed (default true)'),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) =>
+      withSnapshot((view) => runGetArchitectureDiagnostics(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'get_service_context',
+    {
+      description:
+        'Resolve a Spring bean by id, bean name, or FQN and return injection dependencies (resolved/partial/external/unresolved), known consumers, and partialReasons. Read-only; honors `.cursorignore`.',
+      inputSchema: {
+        bean: z
+          .string()
+          .min(1)
+          .describe('Bean id, Spring bean name, simple class name, or FQN'),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runGetServiceContext(view, args, workspaceRoot)),
   );
 
   server.registerTool(
