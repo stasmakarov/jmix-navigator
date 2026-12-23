@@ -1,4 +1,3 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import {
@@ -18,6 +17,11 @@ import {
 } from '../arch/format-arch-md.js';
 import { loadArchitectureWorkspaceContext } from '../arch/load-arch-context.js';
 import { parseArchArgs } from '../arch/parse-arch-args.js';
+import {
+  SafeWriteRefusedError,
+  lstatExists,
+  safeWriteFile,
+} from '../arch/safe-workspace-write.js';
 import { buildEnvelope } from '../envelope.js';
 import type { CliIo } from '../io.js';
 import type { OutputFormat } from '../parse-argv.js';
@@ -147,24 +151,31 @@ async function runArchInit(
     model: ctx.scan,
   });
 
-  const targetPath = path.join(options.workspaceRoot, ARCH_CONFIG_FILE_NAME);
   let written = false;
   let skipped = false;
   let skipReason: string | undefined;
+  let writeError: { code: string; message: string } | undefined;
 
   if (write) {
-    try {
-      await fs.access(targetPath);
-      if (!force) {
+    const absTarget = path.join(options.workspaceRoot, ARCH_CONFIG_FILE_NAME);
+    if (lstatExists(absTarget) && !force) {
+      skipped = true;
+      skipReason = `${ARCH_CONFIG_FILE_NAME} already exists (use --force to overwrite)`;
+    } else {
+      try {
+        safeWriteFile(options.workspaceRoot, ARCH_CONFIG_FILE_NAME, draft.yaml);
+        written = true;
+      } catch (err) {
+        const message =
+          err instanceof SafeWriteRefusedError
+            ? err.message
+            : err instanceof Error
+              ? err.message
+              : String(err);
+        writeError = { code: 'write_refused', message };
         skipped = true;
-        skipReason = `${ARCH_CONFIG_FILE_NAME} already exists (use --force to overwrite)`;
+        skipReason = message;
       }
-    } catch {
-      /* does not exist */
-    }
-    if (!skipped) {
-      await fs.writeFile(targetPath, draft.yaml, 'utf8');
-      written = true;
     }
   }
 
@@ -177,7 +188,10 @@ async function runArchInit(
       truncated: false,
       ok: !skipped,
       error: skipped
-        ? { code: 'file_exists', message: skipReason ?? 'not written' }
+        ? {
+            code: writeError?.code ?? 'file_exists',
+            message: skipReason ?? 'not written',
+          }
         : null,
       data: {
         yaml: draft.yaml,
@@ -195,7 +209,7 @@ async function runArchInit(
 
   if (skipped) {
     io.stderr(`Error: ${skipReason}\n`);
-    return { exitCode: 2, truncated: false, usageMessage: skipReason };
+    return { exitCode: 2, truncated: false };
   }
 
   io.stdout(draft.yaml.endsWith('\n') ? draft.yaml : `${draft.yaml}\n`);
@@ -226,25 +240,31 @@ async function runArchExportRules(
   });
 
   const relPath = PROJECT_MAP_RULE_REL;
-  const absPath = path.join(options.workspaceRoot, relPath);
   let written = false;
   let skipped = false;
   let skipReason: string | undefined;
+  let writeError: { code: string; message: string } | undefined;
 
   if (write) {
-    try {
-      await fs.access(absPath);
-      if (!force) {
+    const absPath = path.join(options.workspaceRoot, relPath);
+    if (lstatExists(absPath) && !force) {
+      skipped = true;
+      skipReason = `${relPath} already exists (use --force to overwrite)`;
+    } else {
+      try {
+        safeWriteFile(options.workspaceRoot, relPath, mdc);
+        written = true;
+      } catch (err) {
+        const message =
+          err instanceof SafeWriteRefusedError
+            ? err.message
+            : err instanceof Error
+              ? err.message
+              : String(err);
+        writeError = { code: 'write_refused', message };
         skipped = true;
-        skipReason = `${relPath} already exists (use --force to overwrite)`;
+        skipReason = message;
       }
-    } catch {
-      /* missing */
-    }
-    if (!skipped) {
-      await fs.mkdir(path.dirname(absPath), { recursive: true });
-      await fs.writeFile(absPath, mdc, 'utf8');
-      written = true;
     }
   }
 
@@ -257,7 +277,10 @@ async function runArchExportRules(
       truncated: false,
       ok: !skipped,
       error: skipped
-        ? { code: 'file_exists', message: skipReason ?? 'not written' }
+        ? {
+            code: writeError?.code ?? 'file_exists',
+            message: skipReason ?? 'not written',
+          }
         : null,
       data: {
         path: relPath,
@@ -273,7 +296,7 @@ async function runArchExportRules(
 
   if (skipped) {
     io.stderr(`Error: ${skipReason}\n`);
-    return { exitCode: 2, truncated: false, usageMessage: skipReason };
+    return { exitCode: 2, truncated: false };
   }
 
   const rawText = applyExportHygiene(mdc);

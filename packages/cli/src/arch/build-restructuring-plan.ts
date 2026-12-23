@@ -69,6 +69,29 @@ function evidenceFromBp(finding: ArchitectureBpFinding, index: number): Restruct
   };
 }
 
+function moduleFindingCoveredByBp(
+  finding: ModuleFinding,
+  architecture: ArchitectureBpFinding[],
+): boolean {
+  const ruleId =
+    finding.kind === 'core-imports-flowui'
+      ? 'BP-02'
+      : finding.kind === 'mismatched-bom-version' ||
+          finding.kind === 'mismatched-jmix-plugin-version'
+        ? 'BP-09'
+        : undefined;
+  if (!ruleId) {
+    return false;
+  }
+  const keys = new Set(finding.evidence.map((e) => `${e.file}:${e.line}`));
+  return architecture.some(
+    (f) =>
+      f.ruleId === ruleId &&
+      (f.message === finding.message ||
+        f.evidence.some((ev) => keys.has(`${ev.file}:${ev.line}`))),
+  );
+}
+
 function evidenceFromModuleFinding(finding: ModuleFinding, index: number): RestructuringStep {
   return {
     id: `module:${finding.kind}:${index}`,
@@ -150,9 +173,9 @@ export function buildRestructuringPlan(input: {
     phaseSteps(phaseForRule(finding.ruleId)).push(evidenceFromBp(finding, idx));
   }
 
-  const moduleFindings = [...input.moduleMap.findings].sort(
-    (a, b) => a.kind.localeCompare(b.kind) || a.message.localeCompare(b.message),
-  );
+  const moduleFindings = [...input.moduleMap.findings]
+    .filter((f) => !moduleFindingCoveredByBp(f, input.architecture.findings))
+    .sort((a, b) => a.kind.localeCompare(b.kind) || a.message.localeCompare(b.message));
   for (const [idx, finding] of moduleFindings.entries()) {
     phaseSteps(2).push(evidenceFromModuleFinding(finding, idx));
   }

@@ -1,4 +1,12 @@
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -110,8 +118,29 @@ describe('arch CLI', () => {
       const io2 = captureIo(dir);
       const code2 = await runCli(['--root', dir, 'arch', 'init', '--write'], io2.io);
       expect(code2).toBe(2);
+      expect(io2.stderr().match(/already exists/g)?.length).toBe(1);
+      expect(io2.stderr()).not.toContain('Usage:');
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('arch init --write refuses symlinked jmix-navigator.yml (including --force)', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'jn-arch-init-symlink-'));
+    const outside = mkdtempSync(path.join(os.tmpdir(), 'jn-arch-init-out-'));
+    cpSync(SINGLE, dir, { recursive: true });
+    const outsideTarget = path.join(outside, 'captured.yml');
+    writeFileSync(outsideTarget, 'pwned: true\n');
+    symlinkSync(outsideTarget, path.join(dir, 'jmix-navigator.yml'));
+    try {
+      const { io, stderr } = captureIo(dir);
+      const code = await runCli(['--root', dir, 'arch', 'init', '--write', '--force'], io);
+      expect(code).toBe(2);
+      expect(stderr()).toMatch(/symbolic link/i);
+      expect(readFileSync(outsideTarget, 'utf8')).toBe('pwned: true\n');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
     }
   });
 
@@ -121,6 +150,25 @@ describe('arch CLI', () => {
     expect(code).toBe(0);
     expect(stdout()).toContain('alwaysApply: false');
     expect(existsSync(path.join(MM3A, '.cursor/rules/jmix-navigator-project-map.mdc'))).toBe(false);
+  });
+
+  it('arch export-rules --write refuses symlinked .cursor directory', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'jn-arch-export-symlink-'));
+    const outside = mkdtempSync(path.join(os.tmpdir(), 'jn-arch-export-out-'));
+    cpSync(SINGLE, dir, { recursive: true });
+    writeFileSync(path.join(outside, 'outside-mdc.mdc'), 'outside\n');
+    symlinkSync(outside, path.join(dir, '.cursor'));
+    try {
+      const { io, stderr } = captureIo(dir);
+      const code = await runCli(['--root', dir, 'arch', 'export-rules', '--write'], io);
+      expect(code).toBe(2);
+      expect(stderr()).toMatch(/symbolic link/i);
+      expect(existsSync(path.join(outside, 'jmix-navigator-project-map.mdc'))).toBe(false);
+      expect(readFileSync(path.join(outside, 'outside-mdc.mdc'), 'utf8')).toBe('outside\n');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 
   it('arch export-rules --write creates rule file', async () => {
@@ -157,6 +205,20 @@ describe('arch CLI', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('arch restructuring-plan dedupes module-map steps covered by BP-02/BP-09', async () => {
+    const { io, stdout } = captureIo(MM3A);
+    await runCli(['--root', MM3A, '--json', 'arch', 'restructuring-plan'], io);
+    const envelope = JSON.parse(stdout()) as {
+      data: { phases: { steps: { id: string; title: string }[] }[] };
+    };
+    const steps = envelope.data.phases.flatMap((p) => p.steps);
+    const moduleCore = steps.filter((s) => s.id.startsWith('module:core-imports-flowui'));
+    const moduleBom = steps.filter((s) => s.id.startsWith('module:mismatched-'));
+    expect(moduleCore.length).toBe(0);
+    expect(moduleBom.length).toBe(0);
+    expect(steps.some((s) => s.title.startsWith('BP-02'))).toBe(true);
   });
 
   it('arch restructuring-plan returns phased steps with file:line evidence', async () => {
