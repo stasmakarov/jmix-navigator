@@ -35,6 +35,13 @@ import {
 } from './spring-config/profile-launch-settings.js';
 import { getWorkspaceRootPath } from './workspace/workspace-root.js';
 import { registerTasksJournal } from './tasks/register-tasks.js';
+import { ModuleMapPanelManager } from './modules/module-map-panel-manager.js';
+import {
+  analyzeModuleMapForWorkspace,
+  deliverMermaidExport,
+  mermaidFromModuleMap,
+  pickMermaidExportAction,
+} from './modules/module-map-export.js';
 
 const TREE_VIEW_ID = 'jmixNavigator.projectTree';
 
@@ -44,6 +51,7 @@ let statusBarItem: vscode.StatusBarItem | undefined;
 let springStatusBarItem: vscode.StatusBarItem | undefined;
 let configMatrixManager: ConfigMatrixPanelManager | undefined;
 let messagesTableManager: MessagesTablePanelManager | undefined;
+let moduleMapManager: ModuleMapPanelManager | undefined;
 let projectWatcher: ProjectWatcher | undefined;
 let entityCardManager: EntityCardPanelManager | undefined;
 let navigationController: NavigationController | undefined;
@@ -353,6 +361,11 @@ export function activate(context: vscode.ExtensionContext): void {
     scanService,
     getWorkspaceRootPath,
   );
+  moduleMapManager = new ModuleMapPanelManager(
+    context.extensionUri,
+    scanService,
+    getWorkspaceRootPath,
+  );
   const mcpRegistration = new McpAutoRegistration(context);
   disposables.push(
     treeProvider,
@@ -360,6 +373,7 @@ export function activate(context: vscode.ExtensionContext): void {
     entityCardManager,
     configMatrixManager,
     messagesTableManager,
+    moduleMapManager,
     mcpRegistration,
   );
 
@@ -561,6 +575,35 @@ ${preview}`,
   );
 
   disposables.push(
+    vscode.commands.registerCommand('jmixNavigator.openModuleMap', () =>
+      moduleMapManager?.reveal(),
+    ),
+  );
+
+  disposables.push(
+    vscode.commands.registerCommand('jmixNavigator.exportModuleMapMermaid', async () => {
+      const root = getWorkspaceRootPath() ?? scanService.getSnapshot().workspaceRoot;
+      if (!root) {
+        void vscode.window.showWarningMessage('Jmix Navigator: open a folder workspace to scan.');
+        return;
+      }
+      const action = await pickMermaidExportAction();
+      if (!action) {
+        return;
+      }
+      try {
+        const map = await analyzeModuleMapForWorkspace(root);
+        const mermaid = mermaidFromModuleMap(map);
+        await deliverMermaidExport(mermaid, action);
+      } catch (err) {
+        void vscode.window.showErrorMessage(
+          `Jmix: module map export failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }),
+  );
+
+  disposables.push(
     vscode.commands.registerCommand('jmixNavigator.openMessagesTable', (treeItem?: unknown) => {
       const bundleId =
         treeItem && typeof treeItem === 'object' && 'logicalBundleId' in treeItem
@@ -646,6 +689,7 @@ export function deactivate(): void {
   springStatusBarItem = undefined;
   configMatrixManager = undefined;
   messagesTableManager = undefined;
+  moduleMapManager = undefined;
 }
 
 /** Re-export for unit tests of line clamping without loading the extension host. */

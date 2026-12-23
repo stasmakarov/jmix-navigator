@@ -58,7 +58,9 @@
     "onCommand:jmixNavigator.tasks.followUpFromTail",
     "onCommand:jmixNavigator.tasks.copyForAgent",
     "onCommand:jmixNavigator.tasks.setStatusOverride",
-    "onCommand:jmixNavigator.tasks.generateCursorRule"
+    "onCommand:jmixNavigator.tasks.generateCursorRule",
+    "onCommand:jmixNavigator.openModuleMap",
+    "onCommand:jmixNavigator.exportModuleMapMermaid"
   ],
   "main": "./dist/extension.js",
   "capabilities": {
@@ -185,6 +187,15 @@
       {
         "command": "jmixNavigator.tasks.generateCursorRule",
         "title": "Jmix: Generate .cursor/rules/jmix-tasks.mdc"
+      },
+      {
+        "command": "jmixNavigator.openModuleMap",
+        "title": "Jmix: Open Module Map",
+        "icon": "$(type-hierarchy-sub)"
+      },
+      {
+        "command": "jmixNavigator.exportModuleMapMermaid",
+        "title": "Jmix: Export Module Map (Mermaid)"
       }
     ],
     "mcpServerDefinitionProviders": [
@@ -266,6 +277,11 @@
           "command": "jmixNavigator.toggleTreeModeToType",
           "when": "view == jmixNavigator.projectTree && jmixNavigator.treeMode == feature",
           "group": "navigation@1"
+        },
+        {
+          "command": "jmixNavigator.openModuleMap",
+          "when": "view == jmixNavigator.projectTree",
+          "group": "navigation@2"
         },
         {
           "command": "jmixNavigator.tasks.refresh",
