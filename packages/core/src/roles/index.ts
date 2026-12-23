@@ -1,4 +1,11 @@
 export {
+  runRoleMenuChecks,
+  type RoleMenuCheckFinding,
+  type RoleMenuCheckKind,
+  type RoleMenuCheckStatus,
+  type RunRoleMenuChecksOptions,
+} from './role-menu-checks.js';
+export {
   buildRoleHeatMatrix,
   type BuildRoleHeatMatrixOptions,
   type RoleHeatCrudGrant,
