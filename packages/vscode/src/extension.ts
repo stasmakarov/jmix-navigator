@@ -36,6 +36,7 @@ import {
 import { getWorkspaceRootPath } from './workspace/workspace-root.js';
 import { registerTasksJournal } from './tasks/register-tasks.js';
 import { ModuleMapPanelManager } from './modules/module-map-panel-manager.js';
+import { RoleHeatMatrixPanelManager } from './roles/role-heat-matrix-panel-manager.js';
 import {
   analyzeModuleMapForWorkspace,
   deliverMermaidExport,
@@ -52,6 +53,7 @@ let springStatusBarItem: vscode.StatusBarItem | undefined;
 let configMatrixManager: ConfigMatrixPanelManager | undefined;
 let messagesTableManager: MessagesTablePanelManager | undefined;
 let moduleMapManager: ModuleMapPanelManager | undefined;
+let roleHeatMatrixManager: RoleHeatMatrixPanelManager | undefined;
 let projectWatcher: ProjectWatcher | undefined;
 let entityCardManager: EntityCardPanelManager | undefined;
 let navigationController: NavigationController | undefined;
@@ -366,6 +368,7 @@ export function activate(context: vscode.ExtensionContext): void {
     scanService,
     getWorkspaceRootPath,
   );
+  roleHeatMatrixManager = new RoleHeatMatrixPanelManager(context.extensionUri, scanService);
   const mcpRegistration = new McpAutoRegistration(context);
   disposables.push(
     treeProvider,
@@ -374,6 +377,7 @@ export function activate(context: vscode.ExtensionContext): void {
     configMatrixManager,
     messagesTableManager,
     moduleMapManager,
+    roleHeatMatrixManager,
     mcpRegistration,
   );
 
@@ -581,6 +585,12 @@ ${preview}`,
   );
 
   disposables.push(
+    vscode.commands.registerCommand('jmixNavigator.openRoleHeatMatrix', () =>
+      roleHeatMatrixManager?.reveal(),
+    ),
+  );
+
+  disposables.push(
     vscode.commands.registerCommand('jmixNavigator.exportModuleMapMermaid', async () => {
       const root = getWorkspaceRootPath() ?? scanService.getSnapshot().workspaceRoot;
       if (!root) {
@@ -690,6 +700,7 @@ export function deactivate(): void {
   configMatrixManager = undefined;
   messagesTableManager = undefined;
   moduleMapManager = undefined;
+  roleHeatMatrixManager = undefined;
 }
 
 /** Re-export for unit tests of line clamping without loading the extension host. */
