@@ -1,0 +1,33 @@
+schemaVersion: 1
+preset: jmix-core-flowui-v1
+modules:
+  addon-core:
+    root: mm3-addon/addon-core
+    layer: core
+  addon-flowui:
+    root: mm3-addon/addon-flowui
+    layer: flowui
+  primary-core:
+    root: mm3-app-primary/app-core
+    layer: core
+  primary-app:
+    root: mm3-app-primary/app
+    layer: app
+  secondary-app:
+    root: app-secondary
+    layer: app
+contexts:
+  shared-catalog:
+    modules:
+      - addon-core
+      - addon-flowui
+      - primary-core
+    packages:
+      - com.mm3a.addon.**
+      - com.mm3a.primary.**
+rules:
+  forbiddenDependencies:
+    - from: addon-core
+      to: addon-flowui
+      severity: warning
+  contextAccess: publicServicesOnly
