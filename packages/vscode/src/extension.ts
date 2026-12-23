@@ -43,6 +43,8 @@ import {
   mermaidFromModuleMap,
   pickMermaidExportAction,
 } from './modules/module-map-export.js';
+import { registerArchCommands } from './arch/register-arch-commands.js';
+import { JmixDiagnosticsPublisher } from './diagnostics/jmix-diagnostics-publisher.js';
 
 const TREE_VIEW_ID = 'jmixNavigator.projectTree';
 
@@ -370,6 +372,15 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   roleHeatMatrixManager = new RoleHeatMatrixPanelManager(context.extensionUri, scanService);
   const mcpRegistration = new McpAutoRegistration(context);
+  const diagnosticsPublisher = new JmixDiagnosticsPublisher(scanService);
+  disposables.push(diagnosticsPublisher.attach());
+  const archCommands = registerArchCommands({
+    scanService,
+    getWorkspaceRoot: getWorkspaceRootPath,
+    openAtLocation: async (file, line) => openAtLocation({ file, line }),
+    extensionUri: context.extensionUri,
+  });
+  disposables.push(...archCommands.disposables);
   disposables.push(
     treeProvider,
     scanService,
