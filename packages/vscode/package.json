@@ -61,7 +61,11 @@
     "onCommand:jmixNavigator.tasks.generateCursorRule",
     "onCommand:jmixNavigator.openModuleMap",
     "onCommand:jmixNavigator.exportModuleMapMermaid",
-    "onCommand:jmixNavigator.openRoleHeatMatrix"
+    "onCommand:jmixNavigator.openRoleHeatMatrix",
+    "onCommand:jmixNavigator.generateArchConfigDraft",
+    "onCommand:jmixNavigator.exportCursorRulesMap",
+    "onCommand:jmixNavigator.openRestructuringPlan",
+    "onCommand:jmixNavigator.openServiceContext"
   ],
   "main": "./dist/extension.js",
   "capabilities": {
@@ -202,6 +206,22 @@
         "command": "jmixNavigator.openRoleHeatMatrix",
         "title": "Jmix: Open Role Heat Matrix",
         "icon": "$(shield)"
+      },
+      {
+        "command": "jmixNavigator.generateArchConfigDraft",
+        "title": "Jmix: Draft architecture config (jmix-navigator.yml)"
+      },
+      {
+        "command": "jmixNavigator.exportCursorRulesMap",
+        "title": "Jmix: Export .cursor/rules project map"
+      },
+      {
+        "command": "jmixNavigator.openRestructuringPlan",
+        "title": "Jmix: Open restructuring plan"
+      },
+      {
+        "command": "jmixNavigator.openServiceContext",
+        "title": "Jmix: Open service context"
       }
     ],
     "mcpServerDefinitionProviders": [
@@ -293,6 +313,26 @@
           "command": "jmixNavigator.openRoleHeatMatrix",
           "when": "view == jmixNavigator.projectTree",
           "group": "navigation@2"
+        },
+        {
+          "command": "jmixNavigator.generateArchConfigDraft",
+          "when": "view == jmixNavigator.projectTree",
+          "group": "navigation@3"
+        },
+        {
+          "command": "jmixNavigator.exportCursorRulesMap",
+          "when": "view == jmixNavigator.projectTree",
+          "group": "navigation@3"
+        },
+        {
+          "command": "jmixNavigator.openRestructuringPlan",
+          "when": "view == jmixNavigator.projectTree",
+          "group": "navigation@3"
+        },
+        {
+          "command": "jmixNavigator.openServiceContext",
+          "when": "view == jmixNavigator.projectTree",
+          "group": "navigation@3"
         },
         {
           "command": "jmixNavigator.tasks.refresh",
