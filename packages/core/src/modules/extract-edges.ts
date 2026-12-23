@@ -14,18 +14,11 @@ import {
   sliceSource,
 } from '../scanner/java/cst-helpers.js';
 import { dedupeEvidence } from './module-evidence.js';
-import { normalizeWorkspaceRelativePath } from './module-paths.js';
+import { isProductionMainSourcePath, normalizeWorkspaceRelativePath } from './module-paths.js';
 import type { ModuleEvidence, ModuleMapEdge, ModuleEdgeKind } from './types.js';
 
-const PRODUCTION_MAIN_RE = /\/src\/main\//i;
-const TEST_SOURCE_RE = /\/src\/test\//i;
-
 function isProductionSourcePath(repoRelativePath: string): boolean {
-  const posix = repoRelativePath.replace(/\\/g, '/');
-  if (TEST_SOURCE_RE.test(posix)) {
-    return false;
-  }
-  return PRODUCTION_MAIN_RE.test(posix);
+  return isProductionMainSourcePath(repoRelativePath);
 }
 
 function line1Based(provenance: { file: string; line: number }, detail: string): ModuleEvidence {

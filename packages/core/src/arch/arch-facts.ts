@@ -4,7 +4,7 @@ import path from 'node:path';
 import { isPathIgnored, loadCursorIgnoreRules } from '../context/cursorignore.js';
 import type { GradleModuleInfo, ProjectScanResult } from '../model/index.js';
 import { collectAnnotations } from '../scanner/java/annotations.js';
-import { buildCompilationUnitContext } from '../scanner/java/imports.js';
+import { buildCompilationUnitContext, resolveJavaTypeName } from '../scanner/java/imports.js';
 import { parseJavaSource } from '../scanner/java/parse-java-file.js';
 import {
   findNodesByName,
@@ -13,7 +13,11 @@ import {
   sliceSource,
 } from '../scanner/java/cst-helpers.js';
 import { toRepoRelativePath } from '../discovery/paths.js';
-import { normalizeWorkspaceRelativePath, moduleIdForPath } from '../modules/module-paths.js';
+import {
+  isProductionMainSourcePath,
+  normalizeWorkspaceRelativePath,
+  moduleIdForPath,
+} from '../modules/module-paths.js';
 import type { ModuleMapResult } from '../modules/types.js';
 import type {
   ArchitectureFacts,
@@ -27,15 +31,19 @@ import type {
 } from './types.js';
 
 const AUTO_CONFIG_IMPORTS = 'META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports';
-const PRODUCTION_MAIN_RE = /\/src\/main\//i;
-const TEST_SOURCE_RE = /\/src\/test\//i;
+
+const GENERIC_PACKAGE_ROOTS = new Set([
+  'com',
+  'org',
+  'io',
+  'net',
+  'java',
+  'javax',
+  'jakarta',
+]);
 
 function isProductionSourcePath(repoRelativePath: string): boolean {
-  const posix = repoRelativePath.replace(/\\/g, '/');
-  if (TEST_SOURCE_RE.test(posix)) {
-    return false;
-  }
-  return PRODUCTION_MAIN_RE.test(posix);
+  return isProductionMainSourcePath(repoRelativePath);
 }
 
 function readTextSafe(abs: string): string | null {
@@ -104,7 +112,13 @@ function parseJmixModuleAnnotation(
   const simpleClass = path.basename(javaFile, '.java');
   const jmixModuleId = idMatch?.[1] ?? (pkg ? pkg : simpleClass);
 
-  const allModules = /\bAllModules\b/.test(body);
+  const parsed = parseJavaSource(source, javaFile);
+  const ctx = parsed.ok ? buildCompilationUnitContext(parsed.cst) : null;
+  const hasExplicitDependsOn = /dependsOn\s*=/.test(body);
+  let allModules = /\bAllModules\b/.test(body);
+  if (!hasExplicitDependsOn) {
+    allModules = true;
+  }
   const dependsOnBlock = body.match(/dependsOn\s*=\s*\{([^}]*)\}/s)?.[1] ?? '';
   const dependsOnConfigFqns: string[] = [];
   if (!allModules && dependsOnBlock) {
@@ -114,9 +128,14 @@ function parseJmixModuleAnnotation(
         continue;
       }
       const cleaned = ref.replace(/\.class$/, '').trim();
-      if (cleaned && cleaned !== 'AllModules') {
-        dependsOnConfigFqns.push(cleaned);
+      if (!cleaned || cleaned === 'AllModules') {
+        continue;
       }
+      const fqn =
+        ctx && !cleaned.includes('.')
+          ? resolveJavaTypeName(cleaned, ctx)
+          : cleaned;
+      dependsOnConfigFqns.push(fqn || cleaned);
     }
   }
 
@@ -162,10 +181,12 @@ function extractConfigurationAnnotations(
   if (!parsed.ok) {
     return;
   }
-  const typeDecls = findNodesByName(parsed.cst, 'typeDeclaration');
-  for (const typeDecl of typeDecls) {
-    const modifiers = (typeDecl.children.modifier ?? []) as import('java-parser').CstNode[];
-    const anns = collectAnnotations(modifiers, source);
+  const classDecls = findNodesByName(parsed.cst, 'classDeclaration');
+  for (const classDecl of classDecls) {
+    const anns = collectAnnotations(
+      (classDecl.children.classModifier ?? []) as import('java-parser').CstNode[],
+      source,
+    );
     for (const ann of anns) {
       if (ann.simpleName === 'ComponentScan') {
         const basePackages: string[] = [];
@@ -211,7 +232,7 @@ function extractConfigurationAnnotations(
         const prov = provenanceFromNode(ann.node, javaFile);
         starterActivations.push({
           kind: 'auto-configuration',
-          target: classFqnFromTypeDeclaration(typeDecl, source, javaFile),
+          target: classFqnFromClassDeclaration(classDecl, source, javaFile),
           file: normalizeWorkspaceRelativePath(javaFile),
           line: prov.line,
           gradleModuleId,
@@ -243,14 +264,15 @@ function extractConfigurationAnnotations(
   }
 }
 
-function classFqnFromTypeDeclaration(
-  typeDecl: import('java-parser').CstNode,
+function classFqnFromClassDeclaration(
+  classDecl: import('java-parser').CstNode,
   source: string,
   javaFile: string,
 ): string {
   const pkg = packageFromJavaPath(javaFile) ?? '';
-  const classDecl = firstChild(typeDecl, 'classDeclaration') ?? firstChild(typeDecl, 'interfaceDeclaration');
-  const normal = classDecl ? firstChild(classDecl, 'normalClassDeclaration') ?? firstChild(classDecl, 'normalInterfaceDeclaration') : undefined;
+  const normal =
+    firstChild(classDecl, 'normalClassDeclaration') ??
+    firstChild(classDecl, 'normalInterfaceDeclaration');
   const typeId = normal ? firstChild(normal, 'typeIdentifier') : undefined;
   const simple = typeId ? sliceSource(typeId, source).trim() : path.basename(javaFile, '.java');
   return pkg ? `${pkg}.${simple}` : simple;
@@ -311,16 +333,23 @@ function buildPackagePrefixOwners(
 ): { owners: Map<string, string>; prefixes: string[] } {
   const ownerByPrefix = new Map<string, string>();
 
-  const register = (pkg: string, moduleId: string) => {
+  const registerPackageTree = (pkg: string, moduleId: string) => {
     const trimmed = pkg.trim();
     if (!trimmed) {
       return;
     }
-    const existing = ownerByPrefix.get(trimmed);
-    if (existing && existing !== moduleId) {
-      return;
+    const parts = trimmed.split('.');
+    for (let i = 1; i <= parts.length; i += 1) {
+      const prefix = parts.slice(0, i).join('.');
+      if (i === 1 && GENERIC_PACKAGE_ROOTS.has(parts[0]!)) {
+        continue;
+      }
+      const existing = ownerByPrefix.get(prefix);
+      if (existing && existing !== moduleId) {
+        continue;
+      }
+      ownerByPrefix.set(prefix, moduleId);
     }
-    ownerByPrefix.set(trimmed, moduleId);
   };
 
   for (const mod of gradleModules) {
@@ -330,18 +359,14 @@ function buildPackagePrefixOwners(
       }
       const pkg = packageFromJavaPath(file);
       if (pkg) {
-        register(pkg, mod.id);
-        const parts = pkg.split('.');
-        for (let i = 1; i <= parts.length; i += 1) {
-          register(parts.slice(0, i).join('.'), mod.id);
-        }
+        registerPackageTree(pkg, mod.id);
       }
     }
   }
 
   for (const entity of model.entities) {
     if (entity.package) {
-      register(entity.package, entity.moduleId);
+      registerPackageTree(entity.package, entity.moduleId);
     }
   }
 
@@ -372,10 +397,15 @@ const EXTERNAL_PACKAGE_PREFIXES = [
   'kotlin.',
   'org.springframework.',
   'com.sun.',
+  'com.vaadin.',
+  'io.jmix.',
 ];
 
-function isExternalPackage(pkg: string): boolean {
-  return EXTERNAL_PACKAGE_PREFIXES.some((p) => pkg === p.slice(0, -1) || pkg.startsWith(p));
+function isExternalPackage(pkg: string, owners: Map<string, string>, prefixes: string[]): boolean {
+  if (EXTERNAL_PACKAGE_PREFIXES.some((p) => pkg === p.slice(0, -1) || pkg.startsWith(p))) {
+    return !ownerModuleForPackage(pkg, owners, prefixes);
+  }
+  return false;
 }
 
 function buildPackageImportGraph(
@@ -434,7 +464,7 @@ function buildPackageImportGraph(
       for (const [simple, fqn] of ctx.singleImports) {
         void simple;
         const pkg = fqn.includes('.') ? fqn.split('.').slice(0, -1).join('.') : fqn;
-        if (!pkg || isExternalPackage(pkg)) {
+        if (!pkg || isExternalPackage(pkg, owners, prefixes)) {
           continue;
         }
         const owner = ownerModuleForPackage(pkg, owners, prefixes);
@@ -452,7 +482,7 @@ function buildPackageImportGraph(
       }
 
       for (const wildcardPkg of ctx.wildcardPackages) {
-        if (!wildcardPkg || isExternalPackage(wildcardPkg)) {
+        if (!wildcardPkg || isExternalPackage(wildcardPkg, owners, prefixes)) {
           continue;
         }
         const owner = ownerModuleForPackage(wildcardPkg, owners, prefixes);

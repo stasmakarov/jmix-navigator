@@ -10,6 +10,7 @@ export { collectArchitectureFacts, gradleModuleForFile } from './arch-facts.js';
 export {
   runArchitectureDiagnostics,
   isArchitectureDiagnosticsOptedIn,
+  suppressionScopeMatches,
 } from './bp-rules.js';
 export { generateArchConfigDraft } from './auto-draft.js';
 export {

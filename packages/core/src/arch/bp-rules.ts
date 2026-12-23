@@ -3,7 +3,11 @@ import path from 'node:path';
 
 import { isPathIgnored, loadCursorIgnoreRules } from '../context/cursorignore.js';
 import type { GradleModuleInfo, ProjectScanResult } from '../model/index.js';
-import { normalizeWorkspaceRelativePath } from '../modules/module-paths.js';
+import {
+  isProductionMainSourcePath,
+  normalizeWorkspaceRelativePath,
+  TEST_MAIN_SOURCE_RE,
+} from '../modules/module-paths.js';
 import type { ModuleMapModule, ModuleMapResult } from '../modules/types.js';
 import { collectArchitectureFacts } from './arch-facts.js';
 import { buildOwnershipIndex } from './ownership-index.js';
@@ -142,6 +146,19 @@ function detectCycles(graph: ArchitectureGraphEdge[]): string[][] {
   return cycles;
 }
 
+export function suppressionScopeMatches(candidate: string, scope: string): boolean {
+  const normalizedScope = scope.trim();
+  if (!normalizedScope) {
+    return false;
+  }
+  if (candidate === normalizedScope) {
+    return true;
+  }
+  return (
+    candidate.startsWith(`${normalizedScope}/`) || candidate.startsWith(`${normalizedScope}:`)
+  );
+}
+
 function matchesSuppression(
   finding: ArchitectureBpFinding,
   suppression: ArchSuppression,
@@ -153,11 +170,11 @@ function matchesSuppression(
   if (!scope) {
     return false;
   }
-  if (finding.scope && (finding.scope === scope || finding.scope.startsWith(scope))) {
+  if (finding.scope && suppressionScopeMatches(finding.scope, scope)) {
     return true;
   }
   for (const ev of finding.evidence) {
-    if (ev.file === scope || ev.file.startsWith(scope)) {
+    if (suppressionScopeMatches(ev.file, scope)) {
       return true;
     }
   }
@@ -232,7 +249,7 @@ function scanJavaImportsInModule(
   const hits: { file: string; line: number; text: string }[] = [];
   for (const javaFile of gradleMod.discoveredFiles.javaFiles) {
     const posix = javaFile.replace(/\\/g, '/');
-    if (posix.includes('/src/test/')) {
+    if (TEST_MAIN_SOURCE_RE.test(posix) || !isProductionMainSourcePath(posix)) {
       continue;
     }
     if (ignoreRules && isPathIgnored(javaFile, ignoreRules)) {
@@ -451,7 +468,7 @@ function runBp05(
       continue;
     }
     for (const javaFile of gradleMod.discoveredFiles.javaFiles) {
-      if (javaFile.includes('/src/test/')) {
+      if (TEST_MAIN_SOURCE_RE.test(javaFile.replace(/\\/g, '/'))) {
         continue;
       }
       if (ignoreRules && isPathIgnored(javaFile, ignoreRules)) {
@@ -523,7 +540,7 @@ function runBp06(facts: ArchitectureFacts, out: ArchitectureBpFinding[]): void {
 function runBp07(model: ProjectScanResult, _archConfig: ArchConfig | undefined, out: ArchitectureBpFinding[]): void {
   const byKey = new Map<string, typeof model.liquibaseChangesets>();
   for (const cs of model.liquibaseChangesets) {
-    const key = `${cs.author}|${cs.changesetId}|${cs.file}`;
+    const key = `${cs.author}|${cs.changesetId}`;
     const list = byKey.get(key) ?? [];
     list.push(cs);
     byKey.set(key, list);
