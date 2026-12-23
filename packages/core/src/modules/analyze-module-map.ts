@@ -16,6 +16,7 @@ import {
   computeModuleCouplings,
   detectBoundaryFindings,
   detectConflicts,
+  extractMenuToViewEdges,
   mergeEdges,
 } from './analyze-modules.js';
 import type { AnalyzeModuleMapOptions, ModuleMapEdge, ModuleMapResult } from './types.js';
@@ -52,8 +53,9 @@ export async function analyzeModuleMap(
 
   const preliminary = mergeEdges(gradleEdges, sourceEdges);
   const appClosuresSeed = computeAppClosures(meta.modules, preliminary);
+  const menuEdges = extractMenuToViewEdges(scan, meta.gradleModules, appClosuresSeed);
   const overrideEdges = buildOverridesViewEdges(scan, appClosuresSeed, root);
-  const edges = mergeEdges(gradleEdges, sourceEdges, overrideEdges);
+  const edges = mergeEdges(gradleEdges, sourceEdges, menuEdges, overrideEdges);
   const appClosures = computeAppClosures(meta.modules, edges);
 
   const couplings = computeModuleCouplings(edges);

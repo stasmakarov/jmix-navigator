@@ -19,6 +19,7 @@ const MM3A_ROOT = path.join(FIXTURES, 'jmix-multimodule-3a');
 function assertPosixRepoRelative(file: string) {
   expect(file).not.toMatch(/\\/);
   expect(path.isAbsolute(file)).toBe(false);
+  expect(file).not.toMatch(/^\//);
 }
 
 function edgeKinds(map: ModuleMapEdge[], from: string, to: string): Set<ModuleEdgeKind> {
@@ -110,7 +111,7 @@ describe('analyzeModuleMap — jmix-multimodule-3a (ROADMAP 3a / DESIGN §11)', 
     expect(viewConflicts[0]!.appModuleId).toBe(primaryApp);
     expect(viewConflicts[0]!.state).toBe('ambiguous');
     expect(viewConflicts[0]!.candidates.length).toBeGreaterThanOrEqual(3);
-    expect(viewConflicts[0]!.candidates.every((c) => !c.targetId || c.moduleId)).toBe(true);
+    expect(viewConflicts[0]!.candidates.every((c) => c.targetId === undefined)).toBe(true);
 
     const secondaryConflicts = map.conflicts.filter(
       (c) => c.appModuleId === 'module:app-secondary' && c.kind === 'viewId',
@@ -220,6 +221,127 @@ public class IgnoredLeak extends StandardListView { }
     const rules = parseCursorIgnoreContent('**/secret/**\n!important.txt\n');
     expect(isPathIgnored('foo/secret/bar.java', rules)).toBe(true);
     expect(loadCursorIgnoreRules(path.join(FIXTURES, 'non-jmix'))).toBeUndefined();
+  });
+});
+
+describe('module map review regressions (PR #41)', () => {
+  it('scopes menuToView to appClosure (no spurious edges to app-secondary)', async () => {
+    const map = await analyzeModuleMap(MM3A_ROOT);
+    const secondary = 'module:app-secondary';
+    const spurious = map.edges.filter(
+      (e) =>
+        e.kind === 'menuToView' &&
+        e.to === secondary &&
+        (e.from === 'module:mm3-addon-addon-flowui' || e.from === 'module:mm3-app-primary-app'),
+    );
+    expect(spurious).toHaveLength(0);
+  });
+
+  it('records exact Gradle dependency line numbers (> 1) in gradleDependsOn evidence', async () => {
+    const map = await analyzeModuleMap(MM3A_ROOT);
+    const gav = map.edges.find(
+      (e) =>
+        e.kind === 'gradleDependsOn' &&
+        e.from === 'module:mm3-app-primary-app' &&
+        e.to === 'module:mm3-addon-addon-flowui',
+    );
+    expect(gav).toBeDefined();
+    const ev = gav!.evidence.find((e) => e.detail.includes('com.mm3a.addon:mm3-addon-flowui'));
+    expect(ev?.line).toBeGreaterThan(1);
+    expect(ev?.file).toBe('mm3-app-primary/app/build.gradle');
+
+    const proj = map.edges.find(
+      (e) =>
+        e.kind === 'gradleDependsOn' &&
+        e.from === 'module:mm3-app-primary-app' &&
+        e.to === 'module:mm3-app-primary-app-core',
+    );
+    expect(proj?.evidence.some((e) => e.line > 1 && e.detail.includes("project(':app-core')"))).toBe(
+      true,
+    );
+  });
+
+  it('root build uses dir "." and never leading slash on evidence paths', async () => {
+    const map = await analyzeModuleMap(MM3A_ROOT);
+    const rootBuild = map.builds.find((b) => b.dir === '.');
+    expect(rootBuild).toBeDefined();
+    for (const f of map.findings) {
+      for (const ev of f.evidence) {
+        assertPosixRepoRelative(ev.file);
+      }
+    }
+    for (const e of map.edges) {
+      for (const ev of e.evidence) {
+        assertPosixRepoRelative(ev.file);
+      }
+    }
+  });
+
+  it('flags mismatched bomVersion and Jmix plugin version with exact line evidence', async () => {
+    const map = await analyzeModuleMap(MM3A_ROOT);
+    const bom = map.findings.find((f) => f.kind === 'mismatched-bom-version');
+    expect(bom).toBeDefined();
+    const addonBom = bom!.evidence.find((e) => e.file === 'mm3-addon/build.gradle');
+    const primaryBom = bom!.evidence.find((e) => e.file === 'mm3-app-primary/build.gradle');
+    expect(addonBom?.line).toBeGreaterThan(1);
+    expect(primaryBom?.line).toBeGreaterThan(1);
+
+    const plugin = map.findings.find((f) => f.kind === 'mismatched-jmix-plugin-version');
+    expect(plugin).toBeDefined();
+    expect(plugin!.evidence.some((e) => e.file === 'mm3-addon/build.gradle' && e.line === 2)).toBe(
+      true,
+    );
+    expect(
+      plugin!.evidence.some((e) => e.file === 'mm3-app-primary/build.gradle' && e.line === 2),
+    ).toBe(true);
+  });
+
+  it('deduplicates identical evidence lines on the same edge', async () => {
+    const map = await analyzeModuleMap(MM3A_ROOT);
+    const entityExt = map.edges.find(
+      (e) =>
+        e.kind === 'extends' &&
+        e.from === 'module:mm3-app-primary-app-core' &&
+        e.to === 'module:mm3-addon-addon-core',
+    );
+    expect(entityExt).toBeDefined();
+    const keys = entityExt!.evidence.map((e) => `${e.file}:${e.line}:${e.detail}`);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe('detectBoundaryFindings — plugin version', () => {
+  it('reports mismatched-jmix-plugin-version when bomVersion matches but plugin differs', async () => {
+    const { detectBoundaryFindings } = await import('../src/modules/analyze-modules.js');
+    const builds = [
+      {
+        id: 'build:a',
+        dir: 'build-a',
+        bomVersion: '3.0.2',
+        jmixPluginVersion: '3.0.2',
+        buildFile: 'build-a/build.gradle',
+        bomVersionLine: 11,
+        jmixPluginVersionLine: 2,
+        subprojects: [],
+      },
+      {
+        id: 'build:b',
+        dir: 'build-b',
+        bomVersion: '3.0.2',
+        jmixPluginVersion: '3.0.5',
+        buildFile: 'build-b/build.gradle',
+        bomVersionLine: 11,
+        jmixPluginVersionLine: 3,
+        subprojects: [],
+      },
+    ];
+    const findings = detectBoundaryFindings([], builds, []);
+    expect(findings.some((f) => f.kind === 'mismatched-jmix-plugin-version')).toBe(true);
+    expect(findings.some((f) => f.kind === 'mismatched-bom-version')).toBe(false);
+    const pluginFinding = findings.find((f) => f.kind === 'mismatched-jmix-plugin-version');
+    expect(pluginFinding!.evidence.some((e) => e.line === 3 && e.file === 'build-b/build.gradle')).toBe(
+      true,
+    );
   });
 });
 

@@ -13,6 +13,8 @@ import {
   provenanceFromNode,
   sliceSource,
 } from '../scanner/java/cst-helpers.js';
+import { dedupeEvidence } from './module-evidence.js';
+import { normalizeWorkspaceRelativePath } from './module-paths.js';
 import type { ModuleEvidence, ModuleMapEdge, ModuleEdgeKind } from './types.js';
 
 const PRODUCTION_MAIN_RE = /\/src\/main\//i;
@@ -53,12 +55,17 @@ export function extractModuleEdges(input: ExtractModuleEdgesInput): ModuleMapEdg
     if (from === to) {
       return;
     }
+    const normalizedEvidence: ModuleEvidence = {
+      ...evidence,
+      file: normalizeWorkspaceRelativePath(evidence.file),
+    };
     const key = edgeKey(kind, from, to);
     const existing = edgeMap.get(key);
     if (existing) {
-      existing.evidence.push(evidence);
+      existing.evidence.push(normalizedEvidence);
+      existing.evidence = dedupeEvidence(existing.evidence);
     } else {
-      edgeMap.set(key, { from, to, kind, evidence: [evidence] });
+      edgeMap.set(key, { from, to, kind, evidence: [normalizedEvidence] });
     }
   };
 
@@ -112,35 +119,11 @@ export function extractModuleEdges(input: ExtractModuleEdgesInput): ModuleMapEdg
     }
   }
 
-  for (const item of scan.menuItems) {
-    if (!item.viewId && !item.resolvedViewId) {
-      continue;
-    }
-    const menuMod = findMenuModuleId(item.provenance.file, gradleModules);
-    if (!menuMod) {
-      continue;
-    }
-    const viewId = item.resolvedViewId ?? item.viewId;
-    if (!viewId) {
-      continue;
-    }
-    const candidates = scan.views.filter((v) => v.viewId === viewId);
-    for (const targetView of candidates) {
-      if (targetView.moduleId === menuMod) {
-        continue;
-      }
-      addEdge(
-        'menuToView',
-        menuMod,
-        targetView.moduleId,
-        line1Based(item.provenance, `menu item ${item.itemId} → view ${viewId}`),
-      );
-    }
-  }
-
   const edges = [...edgeMap.values()];
   for (const edge of edges) {
-    edge.evidence.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.detail.localeCompare(b.detail));
+    edge.evidence = dedupeEvidence(edge.evidence).sort(
+      (a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.detail.localeCompare(b.detail),
+    );
   }
   edges.sort((a, b) =>
     a.kind.localeCompare(b.kind) || a.from.localeCompare(b.from) || a.to.localeCompare(b.to),
@@ -191,17 +174,6 @@ function packageFromJavaPath(repoRelative: string): string | null {
     return null;
   }
   return m[1].replace(/\//g, '.');
-}
-
-function findMenuModuleId(menuFile: string, modules: GradleModuleInfo[]): string | undefined {
-  const posix = menuFile.replace(/\\/g, '/');
-  for (const mod of modules) {
-    const dir = mod.directory.replace(/\\/g, '/');
-    if (posix === dir || posix.startsWith(`${dir}/`)) {
-      return mod.id;
-    }
-  }
-  return undefined;
 }
 
 function extractReplaceEntityEdges(

@@ -6,6 +6,11 @@ import { parseIncludeProjects } from '../discovery/gradle-parse.js';
 import { toRepoRelativePath } from '../discovery/paths.js';
 import { readTextFileOrNull } from '../discovery/read-text.js';
 import { gradleProjectPathToModuleName, moduleNodeId, type GradleModuleInfo } from '../model/index.js';
+import {
+  buildGradleFileForDir,
+  normalizeBuildDir,
+  normalizeWorkspaceRelativePath,
+} from './module-paths.js';
 import type { BuildMapEntry, ModuleMapModule, ModuleRole, ModuleSizes } from './types.js';
 
 const GRADLE_PROJECT_DEP_RE =
@@ -15,11 +20,21 @@ const GROUP_KOTLIN_RE = /\bgroup\s*=\s*"([^"]+)"/m;
 const VERSION_GROOVY_RE = /\bversion\s*=\s*['"]([^'"]+)['"]/m;
 const VERSION_KOTLIN_RE = /\bversion\s*=\s*"([^"]+)"/m;
 const ARCHIVES_NAME_RE = /(?:^|\s)(?:base\.)?archivesName\s*=\s*['"]([^'"]+)['"]/m;
-const BOM_VERSION_RE = /bomVersion\s*=\s*['"]([^'"]+)['"]/m;
+const BOM_VERSION_RE = /bomVersion\s*=\s*['"]([^'"]+)['"]/gm;
 const JMIX_PLUGIN_VERSION_RE =
-  /id\s+['"]io\.jmix(?:\.gradle)?['"]\s+version\s+['"]([^'"]+)['"]/m;
+  /id\s+['"]io\.jmix(?:\.gradle)?['"]\s+version\s+['"]([^'"]+)['"]/gm;
 const SPRING_BOOT_PLUGIN_RE =
   /\b(?:id|plugin)\s*(?:\(\s*)?['"]org\.springframework\.boot['"]/m;
+
+export interface GradleProjectDependencyRef {
+  projectPath: string;
+  line: number;
+}
+
+export interface GradleCoordinateDependencyRef {
+  coordinate: string;
+  line: number;
+}
 
 export interface ParsedModuleBuildFile {
   group?: string;
@@ -27,28 +42,55 @@ export interface ParsedModuleBuildFile {
   archivesName?: string;
   bomVersion?: string;
   jmixPluginVersion?: string;
+  bomVersionLine?: number;
+  jmixPluginVersionLine?: number;
   hasSpringBootPlugin: boolean;
-  projectDependencies: string[];
-  coordinateDependencies: string[];
+  projectDependencies: GradleProjectDependencyRef[];
+  coordinateDependencies: GradleCoordinateDependencyRef[];
+}
+
+function lineNumberAt(text: string, index: number): number {
+  return text.slice(0, index).split('\n').length;
+}
+
+function firstRegexMatch(
+  content: string,
+  re: RegExp,
+): { value: string; line: number } | undefined {
+  const reCopy = new RegExp(re.source, re.flags);
+  const m = reCopy.exec(content);
+  if (!m?.[1] || m.index === undefined) {
+    return undefined;
+  }
+  return { value: m[1].trim(), line: lineNumberAt(content, m.index) };
 }
 
 const IO_JMIX_COORD_DEP_GROOVY_RE =
   /(?:implementation|api|runtimeOnly|compileOnly|testImplementation)\s*\(?['"]([^'"]+)['"]\)?/gm;
 
 export function parseModuleBuildFile(content: string): ParsedModuleBuildFile {
-  const projectDependencies: string[] = [];
+  const projectDependencies: GradleProjectDependencyRef[] = [];
+  const projectRe = new RegExp(GRADLE_PROJECT_DEP_RE.source, 'g');
   let m: RegExpExecArray | null;
-  while ((m = GRADLE_PROJECT_DEP_RE.exec(content)) !== null) {
+  while ((m = projectRe.exec(content)) !== null) {
     const raw = m[1].trim();
-    projectDependencies.push(raw.startsWith(':') ? raw : `:${raw}`);
+    const projectPath = raw.startsWith(':') ? raw : `:${raw}`;
+    projectDependencies.push({
+      projectPath,
+      line: lineNumberAt(content, m.index),
+    });
   }
 
-  const coordDeps: string[] = [];
+  const coordDeps: GradleCoordinateDependencyRef[] = [];
+  const coordRe = new RegExp(IO_JMIX_COORD_DEP_GROOVY_RE.source, 'gm');
   let depMatch: RegExpExecArray | null;
-  while ((depMatch = IO_JMIX_COORD_DEP_GROOVY_RE.exec(content)) !== null) {
+  while ((depMatch = coordRe.exec(content)) !== null) {
     const coord = depMatch[1]?.trim();
     if (coord && coord.includes(':')) {
-      coordDeps.push(coord);
+      coordDeps.push({
+        coordinate: coord,
+        line: lineNumberAt(content, depMatch.index),
+      });
     }
   }
 
@@ -57,15 +99,17 @@ export function parseModuleBuildFile(content: string): ParsedModuleBuildFile {
   const version =
     content.match(VERSION_GROOVY_RE)?.[1] ?? content.match(VERSION_KOTLIN_RE)?.[1];
   const archivesName = content.match(ARCHIVES_NAME_RE)?.[1];
-  const bomVersion = content.match(BOM_VERSION_RE)?.[1];
-  const jmixPluginVersion = content.match(JMIX_PLUGIN_VERSION_RE)?.[1];
+  const bomHit = firstRegexMatch(content, BOM_VERSION_RE);
+  const pluginHit = firstRegexMatch(content, JMIX_PLUGIN_VERSION_RE);
 
   return {
     group,
     version,
     archivesName,
-    bomVersion,
-    jmixPluginVersion,
+    bomVersion: bomHit?.value,
+    jmixPluginVersion: pluginHit?.value,
+    bomVersionLine: bomHit?.line,
+    jmixPluginVersionLine: pluginHit?.line,
     hasSpringBootPlugin: SPRING_BOOT_PLUGIN_RE.test(content),
     projectDependencies,
     coordinateDependencies: coordDeps,
@@ -73,8 +117,8 @@ export function parseModuleBuildFile(content: string): ParsedModuleBuildFile {
 }
 
 function buildIdFromDir(repoRelativeDir: string): string {
-  const normalized = repoRelativeDir === '.' ? '' : repoRelativeDir.replace(/\/$/, '');
-  return `build:${normalized || 'root'}`;
+  const dir = normalizeBuildDir(repoRelativeDir);
+  return dir === '.' ? 'build:root' : `build:${dir}`;
 }
 
 function inferRoleFromSignals(input: {
@@ -89,7 +133,7 @@ function inferRoleFromSignals(input: {
   }
 
   const deps = [
-    ...input.parsed.coordinateDependencies,
+    ...input.parsed.coordinateDependencies.map((d) => d.coordinate),
     ...input.coordinateDeps,
   ].join('\n');
 
@@ -219,27 +263,35 @@ export async function collectBuildMetadata(workspaceRoot: string): Promise<Colle
   const buildVersions = new Map<string, { bomVersion?: string; jmixPluginVersion?: string; group?: string }>();
 
   for (const mod of gradleModules) {
-    const buildDir = mod.buildRoot;
-    if (!buildsByDir.has(buildDir)) {
-      const buildAbs = path.join(root, buildDir === '.' ? '' : buildDir);
+    const buildRootKey = mod.buildRoot;
+    if (!buildsByDir.has(buildRootKey)) {
+      const buildAbs = path.join(root, buildRootKey === '.' ? '' : buildRootKey);
       const { settingsText, buildRootRel } = await readBuildAndSettings(buildAbs, root);
+      const normalizedBuildDir = normalizeBuildDir(buildRootRel);
       const subprojects = settingsText ? parseIncludeProjects(settingsText) : [mod.projectPath];
+      const ktsText = await readTextFileOrNull(path.join(buildAbs, 'build.gradle.kts'));
+      const rootBuildAbs = path.join(
+        buildAbs,
+        ktsText !== null ? 'build.gradle.kts' : 'build.gradle',
+      );
+      const rootBuildRel = normalizeWorkspaceRelativePath(toRepoRelativePath(rootBuildAbs, root));
       const rootBuildText =
-        (await readTextFileOrNull(path.join(buildAbs, 'build.gradle'))) ??
-        (await readTextFileOrNull(path.join(buildAbs, 'build.gradle.kts'))) ??
-        '';
+        ktsText ?? (await readTextFileOrNull(path.join(buildAbs, 'build.gradle'))) ?? '';
       const rootParsed = rootBuildText ? parseModuleBuildFile(rootBuildText) : undefined;
       const entry: BuildMapEntry = {
-        id: buildIdFromDir(buildRootRel),
-        dir: buildRootRel === '.' ? '.' : buildRootRel,
+        id: buildIdFromDir(normalizedBuildDir),
+        dir: normalizedBuildDir,
         group: rootParsed?.group,
         version: rootParsed?.version,
         bomVersion: rootParsed?.bomVersion,
         jmixPluginVersion: rootParsed?.jmixPluginVersion,
+        buildFile: rootBuildText ? rootBuildRel : buildGradleFileForDir(normalizedBuildDir),
+        bomVersionLine: rootParsed?.bomVersionLine,
+        jmixPluginVersionLine: rootParsed?.jmixPluginVersionLine,
         subprojects:
           subprojects.length > 0 ? [...subprojects].sort() : [':'].sort(),
       };
-      buildsByDir.set(buildDir, entry);
+      buildsByDir.set(buildRootKey, entry);
       buildVersions.set(entry.id, {
         bomVersion: entry.bomVersion,
         jmixPluginVersion: entry.jmixPluginVersion,
@@ -274,6 +326,11 @@ export async function collectBuildMetadata(workspaceRoot: string): Promise<Colle
 
     if (parsed.bomVersion && buildEntry.bomVersion !== parsed.bomVersion) {
       buildEntry.bomVersion = parsed.bomVersion;
+      buildEntry.bomVersionLine = parsed.bomVersionLine ?? buildEntry.bomVersionLine;
+    }
+    if (parsed.jmixPluginVersion && !buildEntry.jmixPluginVersion) {
+      buildEntry.jmixPluginVersion = parsed.jmixPluginVersion;
+      buildEntry.jmixPluginVersionLine = parsed.jmixPluginVersionLine;
     }
 
     const javaTexts = await loadJavaTexts(root, mod.discoveredFiles.javaFiles);
@@ -294,7 +351,7 @@ export async function collectBuildMetadata(workspaceRoot: string): Promise<Colle
       parsed,
       hasSpringBootApplication: hasBootApp,
       viewCount,
-      coordinateDeps: parsed.coordinateDependencies,
+      coordinateDeps: parsed.coordinateDependencies.map((d) => d.coordinate),
     });
 
     const sizes = sizesFromDiscovered(mod.discoveredFiles, javaTexts, entityCount, viewCount);
@@ -304,7 +361,7 @@ export async function collectBuildMetadata(workspaceRoot: string): Promise<Colle
       buildId,
       name: mod.name,
       projectPath: mod.projectPath,
-      directory: mod.directory,
+      directory: normalizeWorkspaceRelativePath(mod.directory),
       group: effectiveGroup,
       archivesName: parsed.archivesName,
       role,
@@ -365,9 +422,11 @@ export function gradleDependsOnEdgesFromMetadata(
     if (!parsed || !mod.buildFile) {
       continue;
     }
-    const buildFile = mod.buildFile;
+    const buildFile = mod.buildFile
+      ? normalizeWorkspaceRelativePath(mod.buildFile)
+      : normalizeWorkspaceRelativePath(mod.directory);
 
-    for (const projectPath of parsed.projectDependencies) {
+    for (const { projectPath, line } of parsed.projectDependencies) {
       const target = resolveProjectDependencyTarget(mod, projectPath, gradleModules);
       if (target && target !== mod.id) {
         edges.push({
@@ -376,7 +435,7 @@ export function gradleDependsOnEdgesFromMetadata(
           evidence: [
             {
               file: buildFile,
-              line: 1,
+              line,
               detail: `project('${projectPath}')`,
             },
           ],
@@ -384,7 +443,7 @@ export function gradleDependsOnEdgesFromMetadata(
       }
     }
 
-    for (const coordinate of parsed.coordinateDependencies) {
+    for (const { coordinate, line } of parsed.coordinateDependencies) {
       const parts = coordinate.split(':');
       if (parts.length < 2) {
         continue;
@@ -398,7 +457,7 @@ export function gradleDependsOnEdgesFromMetadata(
           evidence: [
             {
               file: buildFile,
-              line: 1,
+              line,
               detail: coordinate,
             },
           ],

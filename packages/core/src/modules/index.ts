@@ -13,8 +13,10 @@ export {
   computeModuleCouplings,
   detectBoundaryFindings,
   detectConflicts,
+  extractMenuToViewEdges,
   mergeEdges,
 } from './analyze-modules.js';
+export { dedupeEvidence } from './module-evidence.js';
 export { renderModuleMapMermaid, type RenderModuleMapMermaidInput } from './render-mermaid.js';
 export type {
   AnalyzeModuleMapOptions,

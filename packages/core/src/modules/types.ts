@@ -20,12 +20,18 @@ export type ModuleEdgeKind =
 
 export interface BuildMapEntry {
   id: string;
-  /** Workspace-relative POSIX directory of this Gradle build root. */
+  /** Workspace-relative POSIX directory of this Gradle build root (`'.'` = composite root). */
   dir: string;
   group?: string;
   version?: string;
   bomVersion?: string;
   jmixPluginVersion?: string;
+  /** Primary `build.gradle` / `.kts` for this build (workspace-relative POSIX). */
+  buildFile?: string;
+  /** 1-based line of `bomVersion` in {@link buildFile} when present. */
+  bomVersionLine?: number;
+  /** 1-based line of Jmix plugin version in {@link buildFile} when present. */
+  jmixPluginVersionLine?: number;
   subprojects: string[];
 }
 
@@ -79,7 +85,10 @@ export interface ModuleConflict {
   candidates: ModuleConflictCandidate[];
 }
 
-export type ModuleFindingKind = 'core-imports-flowui' | 'mismatched-bom-version';
+export type ModuleFindingKind =
+  | 'core-imports-flowui'
+  | 'mismatched-bom-version'
+  | 'mismatched-jmix-plugin-version';
 
 export interface ModuleFinding {
   kind: ModuleFindingKind;

@@ -21,6 +21,69 @@ import type {
 } from './types.js';
 import type { GradleModuleInfo } from '../model/index.js';
 import type { ParsedModuleBuildFile } from './build-metadata.js';
+import {
+  buildGradleFileForDir,
+  moduleIdForPath,
+  normalizeWorkspaceRelativePath,
+} from './module-paths.js';
+import { dedupeEvidence } from './module-evidence.js';
+
+export function extractMenuToViewEdges(
+  scan: ProjectScanResult,
+  gradleModules: GradleModuleInfo[],
+  appClosures: Record<string, string[]>,
+): ModuleMapEdge[] {
+  const edgeMap = new Map<string, ModuleMapEdge>();
+
+  for (const closure of Object.values(appClosures)) {
+    const closureSet = new Set(closure);
+    for (const item of scan.menuItems) {
+      const viewId = item.resolvedViewId ?? item.viewId;
+      if (!viewId) {
+        continue;
+      }
+      const menuMod = moduleIdForPath(item.provenance.file, gradleModules);
+      if (!menuMod || !closureSet.has(menuMod)) {
+        continue;
+      }
+      for (const targetView of scan.views) {
+        if (targetView.viewId !== viewId) {
+          continue;
+        }
+        if (!closureSet.has(targetView.moduleId)) {
+          continue;
+        }
+        if (targetView.moduleId === menuMod) {
+          continue;
+        }
+        const key = `menuToView|${menuMod}|${targetView.moduleId}`;
+        const evidence: ModuleEvidence = {
+          file: normalizeWorkspaceRelativePath(item.provenance.file),
+          line: item.provenance.line,
+          detail: `menu item ${item.itemId} → view ${viewId}`,
+        };
+        const existing = edgeMap.get(key);
+        if (existing) {
+          existing.evidence.push(evidence);
+        } else {
+          edgeMap.set(key, {
+            from: menuMod,
+            to: targetView.moduleId,
+            kind: 'menuToView',
+            evidence: [evidence],
+          });
+        }
+      }
+    }
+  }
+
+  const edges = [...edgeMap.values()];
+  for (const e of edges) {
+    e.evidence = dedupeEvidence(e.evidence);
+  }
+  edges.sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+  return edges;
+}
 
 export function computeAppClosures(
   modules: ModuleMapModule[],
@@ -196,7 +259,6 @@ export function detectConflicts(
       views.map((v) => ({
         symbol: v.viewId,
         moduleId: v.moduleId,
-        targetId: v.id,
         evidence: [{ file: v.provenance.file, line: v.provenance.line, detail: v.viewId }],
       })),
     );
@@ -209,7 +271,6 @@ export function detectConflicts(
       routes.map((v) => ({
         symbol: v.route!,
         moduleId: v.moduleId,
-        targetId: v.id,
         evidence: [{ file: v.provenance.file, line: v.provenance.line, detail: v.route! }],
       })),
     );
@@ -252,21 +313,6 @@ export function detectConflicts(
       a.symbol.localeCompare(b.symbol),
   );
   return conflicts;
-}
-
-function moduleIdForPath(file: string, modules: GradleModuleInfo[]): string | undefined {
-  const posix = file.replace(/\\/g, '/');
-  let best: { id: string; len: number } | undefined;
-  for (const mod of modules) {
-    const dir = mod.directory.replace(/\\/g, '/');
-    if (posix === dir || posix.startsWith(`${dir}/`)) {
-      const len = dir.length;
-      if (!best || len > best.len) {
-        best = { id: mod.id, len };
-      }
-    }
-  }
-  return best?.id;
 }
 
 function groupConflicts(
@@ -327,7 +373,9 @@ export function computeModuleCouplings(edges: ModuleMapEdge[]): ModuleCoupling[]
 
   const couplings = [...map.values()];
   for (const c of couplings) {
-    c.evidence.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.detail.localeCompare(b.detail));
+    c.evidence = dedupeEvidence(c.evidence).sort(
+      (a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.detail.localeCompare(b.detail),
+    );
   }
   couplings.sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
   return couplings;
@@ -345,19 +393,42 @@ export function detectBoundaryFindings(
   );
   const distinctBoms = [...new Set(bomByBuild.values())];
   if (distinctBoms.length > 1) {
-    const evidence: ModuleEvidence[] = builds
-      .filter((b) => b.bomVersion)
-      .map((b) => ({
-        file: b.dir === '.' ? 'build.gradle' : `${b.dir}/build.gradle`,
-        line: 1,
-        detail: `bomVersion=${b.bomVersion}`,
-      }))
-      .sort((a, b) => a.file.localeCompare(b.file));
+    const evidence: ModuleEvidence[] = dedupeEvidence(
+      builds
+        .filter((b) => b.bomVersion)
+        .map((b) => ({
+          file: normalizeWorkspaceRelativePath(b.buildFile ?? buildGradleFileForDir(b.dir)),
+          line: b.bomVersionLine ?? 1,
+          detail: `bomVersion=${b.bomVersion}`,
+        })),
+    ).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
     findings.push({
       kind: 'mismatched-bom-version',
       message: `Included builds declare different bomVersion values: ${distinctBoms.join(', ')}`,
       evidence,
       relatedIds: builds.filter((b) => b.bomVersion).map((b) => b.id),
+    });
+  }
+
+  const pluginByBuild = new Map(
+    builds.filter((b) => b.jmixPluginVersion).map((b) => [b.id, b.jmixPluginVersion!]),
+  );
+  const distinctPlugins = [...new Set(pluginByBuild.values())];
+  if (distinctPlugins.length > 1) {
+    const evidence: ModuleEvidence[] = dedupeEvidence(
+      builds
+        .filter((b) => b.jmixPluginVersion)
+        .map((b) => ({
+          file: normalizeWorkspaceRelativePath(b.buildFile ?? buildGradleFileForDir(b.dir)),
+          line: b.jmixPluginVersionLine ?? 1,
+          detail: `io.jmix plugin version=${b.jmixPluginVersion}`,
+        })),
+    ).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+    findings.push({
+      kind: 'mismatched-jmix-plugin-version',
+      message: `Included builds declare different Jmix plugin versions: ${distinctPlugins.join(', ')}`,
+      evidence,
+      relatedIds: builds.filter((b) => b.jmixPluginVersion).map((b) => b.id),
     });
   }
 
@@ -412,7 +483,9 @@ export function mergeEdges(...groups: ModuleMapEdge[][]): ModuleMapEdge[] {
   }
   const merged = [...map.values()];
   for (const e of merged) {
-    e.evidence.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.detail.localeCompare(b.detail));
+    e.evidence = dedupeEvidence(e.evidence).sort(
+      (a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.detail.localeCompare(b.detail),
+    );
   }
   merged.sort(
     (a, b) => a.kind.localeCompare(b.kind) || a.from.localeCompare(b.from) || a.to.localeCompare(b.to),
@@ -436,7 +509,7 @@ export function collectExternalAddons(
 
   for (const [moduleId, parsed] of parsedByModuleId) {
   const buildFile = buildFileByModule.get(moduleId) ?? moduleId;
-    for (const coordinate of parsed.coordinateDependencies) {
+    for (const { coordinate, line } of parsed.coordinateDependencies) {
       if (!coordinate.includes('io.jmix')) {
         continue;
       }
@@ -449,7 +522,11 @@ export function collectExternalAddons(
         continue;
       }
       const hit = externals.get(key);
-      const evidence = { file: buildFile, line: 1, detail: coordinate };
+      const evidence = {
+        file: normalizeWorkspaceRelativePath(buildFile),
+        line,
+        detail: coordinate,
+      };
       if (hit) {
         hit.evidence.push(evidence);
       } else {
