@@ -1,0 +1,15 @@
+export {
+  buildServicesIndex,
+  buildWorkspaceJavaSources,
+  getServiceContext,
+  type BuildServicesIndexOptions,
+  type InjectionKind,
+  type InjectionProvenance,
+  type InjectionResolution,
+  type ServiceConsumerKind,
+  type ServiceConsumerRef,
+  type ServiceContextResult,
+  type ServiceIndexBeanEntry,
+  type ServiceInjectionEdge,
+  type ServicesIndex,
+} from './services-index.js';
