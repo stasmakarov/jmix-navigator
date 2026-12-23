@@ -21,10 +21,14 @@ function gradleToArchModule(
     return undefined;
   }
   const dir = normalizeBuildDir(mod.directory);
+  const matches: string[] = [];
   for (const [archId, entry] of Object.entries(archConfig.modules)) {
     if (normalizeBuildDir(entry.root) === dir) {
-      return archId;
+      matches.push(archId);
     }
+  }
+  if (matches.length === 1) {
+    return matches[0];
   }
   return undefined;
 }

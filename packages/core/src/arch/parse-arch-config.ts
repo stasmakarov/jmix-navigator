@@ -8,7 +8,11 @@ import { toRepoRelativePath } from '../discovery/paths.js';
 import { normalizeBuildDir } from '../modules/module-paths.js';
 import type { ModuleMapResult } from '../modules/types.js';
 import { packageGlobsMayOverlap, isValidJavaPackageGlob } from './package-glob.js';
-import { validateDocsPath, validateWorkspaceRelativePosixPath } from './path-validation.js';
+import {
+  isRealPathInsideWorkspace,
+  validateDocsPath,
+  validateWorkspaceRelativePosixPath,
+} from './path-validation.js';
 import type {
   ArchConfig,
   ArchConfigDiagnostic,
@@ -237,6 +241,7 @@ export function parseArchConfigYaml(
       : undefined;
 
   const modules: Record<string, ArchModuleEntry> = {};
+  const archRootToModuleIds = new Map<string, string[]>();
 
   for (const [moduleId, rawEntry] of Object.entries(modulesRecord)) {
     const entry = asStringRecord(rawEntry);
@@ -344,6 +349,29 @@ export function parseArchConfigYaml(
       archModule.projectId = entry.projectId.trim();
     }
     modules[moduleId] = archModule;
+    const normRoot = archModule.root;
+    const owners = archRootToModuleIds.get(normRoot) ?? [];
+    owners.push(moduleId);
+    archRootToModuleIds.set(normRoot, owners);
+  }
+
+  for (const [normRoot, ids] of archRootToModuleIds) {
+    if (ids.length <= 1) {
+      continue;
+    }
+    for (const moduleId of ids) {
+      diagnostics.push(
+        diagnostic(
+          {
+            code: 'duplicate-module-root',
+            message: `modules.${moduleId}.root duplicates another module entry (${normRoot}: ${ids.join(', ')})`,
+            line: lineForYamlKey(sourceText, moduleId),
+            path: `modules.${moduleId}.root`,
+          },
+          configPath,
+        ),
+      );
+    }
   }
 
   const contexts: Record<string, ArchContextEntry> = {};
@@ -494,8 +522,13 @@ export function parseArchConfigYaml(
     for (let j = i + 1; j < contextIds.length; j++) {
       const aId = contextIds[i]!;
       const bId = contextIds[j]!;
-      const aPkgs = contexts[aId]?.packages ?? [];
-      const bPkgs = contexts[bId]?.packages ?? [];
+      const ctxA = contexts[aId]!;
+      const ctxB = contexts[bId]!;
+      if (!contextModuleScopesOverlap(ctxA, ctxB)) {
+        continue;
+      }
+      const aPkgs = ctxA.packages ?? [];
+      const bPkgs = ctxB.packages ?? [];
       for (const pa of aPkgs) {
         for (const pb of bPkgs) {
           if (packageGlobsMayOverlap(pa, pb)) {
@@ -669,12 +702,38 @@ export function parseArchConfigYaml(
   return { config, diagnostics, configPath, sourceText };
 }
 
+function contextModuleScopesOverlap(a: ArchContextEntry, b: ArchContextEntry): boolean {
+  const aMods = a.modules;
+  const bMods = b.modules;
+  const aScoped = Boolean(aMods?.length);
+  const bScoped = Boolean(bMods?.length);
+  if (aScoped && bScoped) {
+    const setB = new Set(bMods);
+    return aMods!.some((m) => setB.has(m));
+  }
+  return true;
+}
+
 export function readArchConfigFromWorkspace(
   workspaceRoot: string,
   options: Omit<ParseArchConfigOptions, 'workspaceRoot'> = {},
 ): ParsedArchConfig {
   const root = path.resolve(workspaceRoot);
   const abs = path.join(root, ARCH_CONFIG_FILE_NAME);
+  if (!isRealPathInsideWorkspace(abs, root)) {
+    return {
+      diagnostics: [
+        diagnostic(
+          {
+            code: 'config-outside-workspace',
+            message: `${ARCH_CONFIG_FILE_NAME} must resolve inside the workspace root (symlinks escaping the workspace are rejected)`,
+          },
+          ARCH_CONFIG_FILE_NAME,
+        ),
+      ],
+      configPath: ARCH_CONFIG_FILE_NAME,
+    };
+  }
   let sourceText: string;
   try {
     sourceText = fs.readFileSync(abs, 'utf8');

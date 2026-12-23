@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import path from 'node:path';
 
 import { isPathIgnored, type CursorIgnoreRules } from '../context/cursorignore.js';
@@ -18,7 +19,10 @@ export function validateWorkspaceRelativePosixPath(repoRelative: string): PathVa
   if (path.isAbsolute(raw) || /^[a-zA-Z]:[\\/]/.test(raw)) {
     return { ok: false, reason: 'absolute paths are not allowed' };
   }
-  const posix = normalizeWorkspaceRelativePath(raw);
+  let posix = normalizeWorkspaceRelativePath(raw);
+  while (posix.length > 1 && posix.endsWith('/')) {
+    posix = posix.slice(0, -1);
+  }
   const segments = posix.split('/').filter((s) => s.length > 0);
   if (segments.some((s) => s === '..')) {
     return { ok: false, reason: 'path traversal (`..`) is not allowed' };
@@ -41,4 +45,16 @@ export function validateDocsPath(
     return { ok: false, reason: 'path matches `.cursorignore` and cannot be referenced from arch config' };
   }
   return base;
+}
+
+/** True when {@link absolutePath} resolves inside {@link workspaceRoot} (symlink-safe). */
+export function isRealPathInsideWorkspace(absolutePath: string, workspaceRoot: string): boolean {
+  try {
+    const childReal = realpathSync(absolutePath);
+    const parentReal = realpathSync(path.resolve(workspaceRoot));
+    const rel = path.relative(parentReal, childReal);
+    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  } catch {
+    return false;
+  }
 }

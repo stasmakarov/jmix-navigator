@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -112,12 +113,57 @@ rules: {}
     expect(parsed.diagnostics.some((d) => d.code === 'context-package-overlap')).toBe(true);
   });
 
-  it('respects .cursorignore for docs paths', async () => {
-    const ignoreDir = path.join(FIXTURES, 'arch-config-cursorignore');
-    fs.mkdirSync(ignoreDir, { recursive: true });
-    fs.writeFileSync(path.join(ignoreDir, '.cursorignore'), 'secret-docs/\n');
-    fs.mkdirSync(path.join(ignoreDir, 'secret-docs'), { recursive: true });
-    const yaml = `
+  it('does not flag package overlap when context modules lists are disjoint', () => {
+    const parsed = parseArchConfigYaml(
+      `
+schemaVersion: 1
+modules:
+  core-a:
+    root: mm3-addon/addon-core
+    layer: core
+  core-b:
+    root: mm3-app-primary/app-core
+    layer: core
+contexts:
+  a:
+    modules: [core-a]
+    packages: [com.acme.orders.**]
+  b:
+    modules: [core-b]
+    packages: [com.acme.orders.line.**]
+rules: {}
+`,
+      { configPath: 'jmix-navigator.yml' },
+    );
+    expect(parsed.diagnostics.some((d) => d.code === 'context-package-overlap')).toBe(false);
+  });
+
+  it('reports duplicate module roots and normalizes trailing slashes on root', async () => {
+    const moduleMap = await analyzeModuleMap(MM3A_ROOT);
+    const duplicateYaml = `
+schemaVersion: 1
+modules:
+  first:
+    root: app-secondary
+    layer: app
+  second:
+    root: app-secondary/
+    layer: app
+contexts: {}
+rules: {}
+`;
+    const dup = parseArchConfigYaml(duplicateYaml, { moduleMap, workspaceRoot: MM3A_ROOT });
+    expect(dup.diagnostics.filter((d) => d.code === 'duplicate-module-root')).toHaveLength(2);
+    expect(dup.config?.modules.first?.root).toBe('app-secondary');
+    expect(dup.config?.modules.second?.root).toBe('app-secondary');
+  });
+
+  it('respects .cursorignore for docs paths', () => {
+    const ignoreDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jn-arch-cursorignore-'));
+    try {
+      fs.writeFileSync(path.join(ignoreDir, '.cursorignore'), 'secret-docs/\n');
+      fs.mkdirSync(path.join(ignoreDir, 'secret-docs'), { recursive: true });
+      const yaml = `
 schemaVersion: 1
 modules: {}
 contexts:
@@ -125,11 +171,38 @@ contexts:
     docs: [secret-docs/hidden.md]
 rules: {}
 `;
-    const parsed = parseArchConfigYaml(yaml, {
-      workspaceRoot: ignoreDir,
-      respectCursorIgnore: true,
-    });
-    expect(parsed.diagnostics.some((d) => d.code === 'cursorignore-docs-path')).toBe(true);
+      const parsed = parseArchConfigYaml(yaml, {
+        workspaceRoot: ignoreDir,
+        respectCursorIgnore: true,
+      });
+      expect(parsed.diagnostics.some((d) => d.code === 'cursorignore-docs-path')).toBe(true);
+    } finally {
+      fs.rmSync(ignoreDir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects jmix-navigator.yml that symlinks outside the workspace', () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'jn-arch-symlink-'));
+    try {
+      const workspace = path.join(base, 'workspace');
+      const outside = path.join(base, 'outside');
+      fs.mkdirSync(workspace);
+      fs.mkdirSync(outside);
+      fs.writeFileSync(
+        path.join(outside, 'jmix-navigator.yml'),
+        'schemaVersion: 1\nmodules: {}\ncontexts: {}\nrules: {}\n',
+      );
+      fs.symlinkSync(
+        path.join(outside, 'jmix-navigator.yml'),
+        path.join(workspace, 'jmix-navigator.yml'),
+      );
+
+      const parsed = readArchConfigFromWorkspace(workspace);
+      expect(parsed.config).toBeUndefined();
+      expect(parsed.diagnostics.some((d) => d.code === 'config-outside-workspace')).toBe(true);
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
   });
 
   it('resolveContextConfigPrecedence prefers jmix-navigator.yml and emits migration preview', async () => {

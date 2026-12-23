@@ -67,6 +67,8 @@ export type ArchConfigDiagnosticCode =
   | 'invalid-module-root'
   | 'unknown-module-root'
   | 'ambiguous-module-root'
+  | 'duplicate-module-root'
+  | 'config-outside-workspace'
   | 'invalid-package-glob'
   | 'invalid-docs-path'
   | 'cursorignore-docs-path'

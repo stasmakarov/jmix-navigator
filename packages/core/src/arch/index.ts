@@ -13,6 +13,7 @@ export {
   packageGlobsMayOverlap,
 } from './package-glob.js';
 export {
+  isRealPathInsideWorkspace,
   validateDocsPath,
   validateWorkspaceRelativePosixPath,
   type PathValidationResult,
