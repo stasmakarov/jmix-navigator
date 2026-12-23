@@ -54,11 +54,15 @@ function emptyOverlay(sinceDays: number, reason: string): GitOverlayResult {
   };
 }
 
-async function gitOutput(
+type GitExecResult =
+  | { ok: true; stdout: string }
+  | { ok: false; reason: 'git-unavailable' | 'git-failed' };
+
+async function gitExec(
   workspaceRoot: string,
   args: string[],
   timeoutMs: number,
-): Promise<string | null> {
+): Promise<GitExecResult> {
   try {
     const { stdout } = await execFileAsync('git', args, {
       cwd: workspaceRoot,
@@ -66,14 +70,23 @@ async function gitOutput(
       timeout: timeoutMs,
       maxBuffer: 16 * 1024 * 1024,
     });
-    return typeof stdout === 'string' ? stdout : String(stdout);
+    return { ok: true, stdout: typeof stdout === 'string' ? stdout : String(stdout) };
   } catch (err: unknown) {
     const code = (err as NodeJS.ErrnoException)?.code;
     if (code === 'ENOENT') {
-      return null;
+      return { ok: false, reason: 'git-unavailable' };
     }
-    return null;
+    return { ok: false, reason: 'git-failed' };
   }
+}
+
+async function gitOutput(
+  workspaceRoot: string,
+  args: string[],
+  timeoutMs: number,
+): Promise<string | null> {
+  const result = await gitExec(workspaceRoot, args, timeoutMs);
+  return result.ok ? result.stdout : null;
 }
 
 function normalizeGitPath(workspaceRoot: string, rawPath: string): string | null {
@@ -211,11 +224,19 @@ export async function collectGitOverlay(
   const timeoutMs = options.timeoutMs ?? 30_000;
   const root = path.resolve(workspaceRoot);
 
-  const inside = await gitOutput(root, ['rev-parse', '--is-inside-work-tree'], timeoutMs);
-  if (inside === null) {
+  const gitProbe = await gitExec(root, ['--version'], timeoutMs);
+  if (!gitProbe.ok && gitProbe.reason === 'git-unavailable') {
     return emptyOverlay(sinceDays, 'git command not available');
   }
-  if (inside.trim() !== 'true') {
+
+  const inside = await gitExec(root, ['rev-parse', '--is-inside-work-tree'], timeoutMs);
+  if (!inside.ok) {
+    return emptyOverlay(
+      sinceDays,
+      inside.reason === 'git-unavailable' ? 'git command not available' : 'not a git repository',
+    );
+  }
+  if (inside.stdout.trim() !== 'true') {
     return emptyOverlay(sinceDays, 'not a git repository');
   }
 

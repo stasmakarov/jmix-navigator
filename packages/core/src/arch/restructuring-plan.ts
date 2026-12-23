@@ -88,6 +88,40 @@ function moduleFindingPhase(kind: ModuleFinding['kind']): 2 | 3 {
   return kind === 'core-imports-flowui' ? 2 : 3;
 }
 
+function evidenceSignature(evidence: RestructuringEvidence[]): string {
+  return [...evidence]
+    .map((e) => `${e.file}:${e.line}`)
+    .sort()
+    .join('|');
+}
+
+function bpFindingCoversModuleFinding(
+  bp: ArchitectureBpFinding,
+  moduleFinding: ModuleFinding,
+): boolean {
+  const moduleSig = evidenceSignature(evidenceFromModuleFinding(moduleFinding));
+  const bpSig = evidenceSignature(evidenceFromBp(bp));
+
+  if (moduleFinding.kind === 'core-imports-flowui' && bp.ruleId === 'BP-02') {
+    return bpSig === moduleSig || bp.message === moduleFinding.message;
+  }
+  if (
+    (moduleFinding.kind === 'mismatched-bom-version' ||
+      moduleFinding.kind === 'mismatched-jmix-plugin-version') &&
+    bp.ruleId === 'BP-09'
+  ) {
+    return bpSig === moduleSig && bp.message === moduleFinding.message;
+  }
+  return false;
+}
+
+function moduleFindingDuplicatedInBp(
+  moduleFinding: ModuleFinding,
+  bpFindings: ArchitectureBpFinding[],
+): boolean {
+  return bpFindings.some((bp) => bpFindingCoversModuleFinding(bp, moduleFinding));
+}
+
 function ownershipItems(index: OwnershipIndex): RestructuringPlanItem[] {
   const items: RestructuringPlanItem[] = [];
 
@@ -138,25 +172,30 @@ export function buildRestructuringPlan(
   }
 
   for (const finding of archDiagnostics.findings) {
+    const evidence = evidenceFromBp(finding);
     const phaseIdx = bpPhaseForRule(finding.ruleId) - 1;
     phaseBuckets[phaseIdx].push({
-      id: `bp:${finding.ruleId}:${finding.scope ?? finding.message}`,
+      id: `bp:${finding.ruleId}:${evidenceSignature(evidence)}`,
       summary: finding.message,
       suggestedAction: finding.suggestedNextStep,
-      evidence: evidenceFromBp(finding),
+      evidence,
     });
   }
 
   for (const finding of moduleMap.findings) {
+    if (moduleFindingDuplicatedInBp(finding, archDiagnostics.findings)) {
+      continue;
+    }
+    const evidence = evidenceFromModuleFinding(finding);
     const phaseIdx = moduleFindingPhase(finding.kind) - 1;
     phaseBuckets[phaseIdx].push({
-      id: `module:${finding.kind}`,
+      id: `module:${finding.kind}:${evidenceSignature(evidence)}`,
       summary: finding.message,
       suggestedAction:
         finding.kind === 'core-imports-flowui'
           ? 'Move Flow UI dependencies and view classes into a flowui-layer module; keep core free of io.jmix.flowui imports.'
           : 'Align Jmix BOM and Gradle plugin versions across included builds in the composite.',
-      evidence: evidenceFromModuleFinding(finding),
+      evidence,
     });
   }
 

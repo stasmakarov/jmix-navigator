@@ -122,6 +122,9 @@ public class SchedulerConfig {
       expect(result.quartzJobs.some((j) => j.kind === 'implements-job')).toBe(true);
       expect(result.quartzJobs.some((j) => j.kind === 'extends-quartz-job-bean')).toBe(true);
       expect(result.quartzBeanRegistrations.length).toBeGreaterThanOrEqual(2);
+      expect(result.quartzBeanRegistrations.map((b) => b.beanMethod).sort()).toEqual(
+        expect.arrayContaining(['sampleJobDetail', 'sampleTrigger']),
+      );
       expect(result.quartzCronExpressions.some((c) => c.cronExpression.includes('*'))).toBe(true);
 
       expect(result.searchConfigKeys.some((k) => k.key === 'jmix.search.enabled')).toBe(true);
@@ -136,6 +139,46 @@ public class SchedulerConfig {
         assertPosixRelative(file);
       }
       expect(allFiles.some((f) => f.includes('secret/'))).toBe(false);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('parses nested YAML leaf keys without cross-prefix leakage', async () => {
+    const tmp = mkdtempSync(path.join(os.tmpdir(), 'jn-search-quartz-yaml-'));
+    try {
+      writeFileSync(path.join(tmp, 'settings.gradle'), "rootProject.name = 'yaml-test'\n", 'utf8');
+      writeFileSync(path.join(tmp, 'build.gradle'), 'plugins { id \'java\' }\n', 'utf8');
+      const resDir = path.join(tmp, 'src/main/resources');
+      mkdirSync(resDir, { recursive: true });
+      writeFileSync(
+        path.join(resDir, 'application.yml'),
+        `jmix:
+  search:
+    index:
+      refresh: 30s
+  quartz:
+    thread-count: 4
+other:
+  search:
+    enabled: true
+`,
+        'utf8',
+      );
+
+      const result = await scanSearchAndQuartzAddons(tmp);
+
+      const searchKeys = result.searchConfigKeys.map((k) => k.key);
+      const quartzKeys = result.quartzConfigKeys.map((k) => k.key);
+
+      expect(searchKeys).toContain('jmix.search.index.refresh');
+      expect(searchKeys).not.toContain('jmix.search.refresh');
+      expect(searchKeys).not.toContain('jmix.search.thread-count');
+      expect(searchKeys).not.toContain('jmix.search.enabled');
+      expect(quartzKeys).toContain('jmix.quartz.thread-count');
+      expect(quartzKeys).not.toContain('jmix.search.thread-count');
+      expect(searchKeys).not.toContain('other.search.enabled');
+      expect(quartzKeys).not.toContain('other.search.enabled');
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

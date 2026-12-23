@@ -48,7 +48,7 @@ describe('collectGitOverlay', () => {
     try {
       const result = await collectGitOverlay(tmp);
       expect(result.available).toBe(false);
-      expect(result.reason).toBeTruthy();
+      expect(result.reason).toBe('not a git repository');
       expect(result.changedFiles).toEqual([]);
       expect(result.hotspots).toEqual([]);
       expect(result.recentCommits).toEqual([]);

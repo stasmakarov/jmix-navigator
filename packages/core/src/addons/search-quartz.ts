@@ -98,6 +98,88 @@ function refAtLine(file: string, line: number): SearchQuartzSourceRef {
   return { file: normalizeWorkspaceRelativePath(file), line };
 }
 
+interface YamlPathFrame {
+  indent: number;
+  segment: string;
+}
+
+function isYamlMappingOpener(valuePart: string): boolean {
+  const v = valuePart.trim();
+  return v === '' || v === '{}' || v === '[]' || v === '|' || v === '>' || v === '|-' || v === '>-';
+}
+
+function emitJmixConfigLeaf(
+  dottedPath: string,
+  lineNo: number,
+  file: string,
+  gradleModuleId: string | undefined,
+  out: SearchQuartzScanResult,
+): void {
+  if (dottedPath.startsWith('jmix.search.')) {
+    out.searchConfigKeys.push({
+      key: dottedPath,
+      source: refAtLine(file, lineNo),
+      gradleModuleId,
+    });
+    return;
+  }
+  if (dottedPath.startsWith('jmix.quartz.')) {
+    out.quartzConfigKeys.push({
+      key: dottedPath,
+      source: refAtLine(file, lineNo),
+      gradleModuleId,
+    });
+  }
+}
+
+/** Indentation-based YAML walk: emit only scalar leaves under jmix.search.* / jmix.quartz.* */
+function scanYamlJmixConfigKeys(
+  content: string,
+  file: string,
+  gradleModuleId: string | undefined,
+  out: SearchQuartzScanResult,
+): void {
+  const lines = content.split(/\r?\n/);
+  const stack: YamlPathFrame[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? '';
+    const lineNo = i + 1;
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) {
+      continue;
+    }
+
+    const indent = line.length - line.trimStart().length;
+    while (stack.length > 0 && stack[stack.length - 1]!.indent >= indent) {
+      stack.pop();
+    }
+
+    const kv = trimmed.match(/^(['"]?)([A-Za-z0-9][A-Za-z0-9._-]*)\1\s*:\s*(.*)$/);
+    if (!kv) {
+      continue;
+    }
+    const segment = kv[2]!;
+    const valuePart = kv[3] ?? '';
+
+    if (segment.includes('.') && stack.length === 0 && !isYamlMappingOpener(valuePart)) {
+      emitJmixConfigLeaf(segment, lineNo, file, gradleModuleId, out);
+      continue;
+    }
+
+    const pathParts = stack.map((f) => f.segment);
+    pathParts.push(segment);
+    const dottedPath = pathParts.join('.');
+
+    if (isYamlMappingOpener(valuePart)) {
+      stack.push({ indent, segment });
+      continue;
+    }
+
+    emitJmixConfigLeaf(dottedPath, lineNo, file, gradleModuleId, out);
+  }
+}
+
 function scanConfigContent(
   content: string,
   file: string,
@@ -108,70 +190,7 @@ function scanConfigContent(
   const isYaml = lower.endsWith('.yml') || lower.endsWith('.yaml');
 
   if (isYaml) {
-    let inJmix = false;
-    let jmixIndent = 0;
-    let inSearch = false;
-    let inQuartz = false;
-    for (let i = 0; i < content.split('\n').length; i++) {
-      const line = content.split('\n')[i] ?? '';
-      const lineNo = i + 1;
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith('#')) {
-        continue;
-      }
-      const indent = line.length - line.trimStart().length;
-      if (/^jmix:\s*$/.test(trimmed)) {
-        inJmix = true;
-        jmixIndent = indent;
-        inSearch = false;
-        inQuartz = false;
-        continue;
-      }
-      if (inJmix && indent <= jmixIndent && !trimmed.startsWith('jmix:')) {
-        inJmix = false;
-        inSearch = false;
-        inQuartz = false;
-      }
-      if (inJmix && /^search:\s*$/.test(trimmed)) {
-        inSearch = true;
-        continue;
-      }
-      if (inJmix && /^quartz:\s*$/.test(trimmed)) {
-        inQuartz = true;
-        continue;
-      }
-      const flatSearch = trimmed.match(/^(jmix\.search\.[A-Za-z0-9._-]+)\s*[:=]/);
-      if (flatSearch) {
-        out.searchConfigKeys.push({
-          key: flatSearch[1]!,
-          source: refAtLine(file, lineNo),
-          gradleModuleId,
-        });
-      }
-      const flatQuartz = trimmed.match(/^(jmix\.quartz\.[A-Za-z0-9._-]+)\s*[:=]/);
-      if (flatQuartz) {
-        out.quartzConfigKeys.push({
-          key: flatQuartz[1]!,
-          source: refAtLine(file, lineNo),
-          gradleModuleId,
-        });
-      }
-      const kv = trimmed.match(/^([A-Za-z0-9._-]+)\s*:\s*/);
-      if (kv && inSearch && inJmix) {
-        out.searchConfigKeys.push({
-          key: `jmix.search.${kv[1]}`,
-          source: refAtLine(file, lineNo),
-          gradleModuleId,
-        });
-      }
-      if (kv && inQuartz && inJmix) {
-        out.quartzConfigKeys.push({
-          key: `jmix.quartz.${kv[1]}`,
-          source: refAtLine(file, lineNo),
-          gradleModuleId,
-        });
-      }
-    }
+    scanYamlJmixConfigKeys(content, file, gradleModuleId, out);
     return;
   }
 
@@ -412,7 +431,8 @@ function methodReturnTypeText(method: import('java-parser').CstNode, source: str
 }
 
 function methodNameFromDeclaration(method: import('java-parser').CstNode): string {
-  const declarator = firstChild(method, 'methodDeclarator');
+  const header = firstChild(method, 'methodHeader');
+  const declarator = firstChild(header, 'methodDeclarator') ?? firstChild(method, 'methodDeclarator');
   const id = childTokens(declarator, 'Identifier')[0]?.image;
   return id ?? 'unknown';
 }

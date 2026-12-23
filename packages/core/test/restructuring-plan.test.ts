@@ -44,6 +44,17 @@ describe('restructuring plan', () => {
     expect(md).toContain('Phase 2 — Module Boundaries & Cycles');
     expect(md).toContain('Preserved identities');
     expect(md).toMatch(/`[^`]+:\d+`/);
+
+    const itemIds = planA.phases.flatMap((p) => p.items.map((i) => i.id));
+    expect(new Set(itemIds).size).toBe(itemIds.length);
+
+    expect(itemIds.some((id) => id.startsWith('bp:BP-02:'))).toBe(true);
+    expect(itemIds.some((id) => id.startsWith('module:core-imports-flowui:'))).toBe(false);
+    expect(itemIds.some((id) => id.startsWith('bp:BP-09:'))).toBe(true);
+    expect(itemIds.some((id) => id.startsWith('module:mismatched-bom-version:'))).toBe(false);
+    expect(itemIds.some((id) => id.startsWith('module:mismatched-jmix-plugin-version:'))).toBe(
+      false,
+    );
   });
 
   it('produces empty phase items for a clean single-module workspace', async () => {
