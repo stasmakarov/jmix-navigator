@@ -9,6 +9,20 @@ export function normalizeWorkspaceRelativePath(repoRelative: string): string {
   return posix;
 }
 
+/** Matches repo-relative `src/main/...` at workspace root or under a module directory. */
+export const PRODUCTION_MAIN_SOURCE_RE = /(?:^|\/)src\/main\//i;
+
+/** Matches repo-relative `src/test/...` at workspace root or under a module directory. */
+export const TEST_MAIN_SOURCE_RE = /(?:^|\/)src\/test\//i;
+
+export function isProductionMainSourcePath(repoRelative: string): boolean {
+  const posix = normalizeWorkspaceRelativePath(repoRelative);
+  if (TEST_MAIN_SOURCE_RE.test(posix)) {
+    return false;
+  }
+  return PRODUCTION_MAIN_SOURCE_RE.test(posix);
+}
+
 export function normalizeBuildDir(repoRelative: string): string {
   const posix = normalizeWorkspaceRelativePath(repoRelative);
   if (!posix) {
