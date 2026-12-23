@@ -14,6 +14,15 @@ export {
 } from './bp-rules.js';
 export { generateArchConfigDraft } from './auto-draft.js';
 export {
+  buildRestructuringPlan,
+  renderRestructuringPlanMarkdown,
+  type ArchDiagnostics,
+  type RestructuringEvidence,
+  type RestructuringPlan,
+  type RestructuringPlanItem,
+  type RestructuringPlanPhase,
+} from './restructuring-plan.js';
+export {
   isValidJavaPackageGlob,
   packageMatchesGlob,
   packageGlobsMayOverlap,
