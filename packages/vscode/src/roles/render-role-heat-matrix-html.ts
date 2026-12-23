@@ -117,7 +117,10 @@ function renderViewTable(matrix: RoleHeatMatrix): string {
     return '<p class="muted">(no views)</p>';
   }
   const headerRoles = matrix.roles
-    .map((r) => `<th scope="col" class="role-col">${escapeHtml(r.code)}</th>`)
+    .map(
+      (r) =>
+        `<th scope="col" class="role-col" data-role-id="${escapeHtml(r.id)}">${escapeHtml(r.code)}</th>`,
+    )
     .join('');
   const rows = matrix.views
     .map((row) => {
@@ -126,7 +129,7 @@ function renderViewTable(matrix: RoleHeatMatrix): string {
           const cell = row.cells[role.id];
           const state = cell?.viewGrant.state ?? 'none';
           const ev = JSON.stringify({ viewGrant: cell?.viewGrant });
-          return `<td class="heat-cell">${viewChip(state, row.viewId, role.id, ev)}</td>`;
+          return `<td class="heat-cell" data-view-id="${escapeHtml(row.viewId)}" data-role-id="${escapeHtml(role.id)}">${viewChip(state, row.viewId, role.id, ev)}</td>`;
         })
         .join('');
       return `<tr data-view-label="${escapeHtml(row.viewId.toLowerCase())}"><th scope="row" class="row-label">${escapeHtml(row.viewId)}</th>${cells}</tr>`;

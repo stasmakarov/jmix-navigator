@@ -196,4 +196,187 @@ public interface DerivedRole extends BaseRole {
     expect(cell.read.evidence?.viaRoleCode).toBe('inherit-base');
     expect(cell.update.state).toBe('explicit');
   });
+
+  it('inherits row-level JPQL restrictions from extended row-level roles', async () => {
+    const scan = await scanProject(E2E_ROOT);
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'role-heat-row-inherit-'));
+    const sub = path.join(dir, 'security');
+    mkdirSync(sub, { recursive: true });
+    writeFileSync(
+      path.join(sub, 'RowBase.java'),
+      `
+package com.rowinherit.security;
+import com.e2e.common.entity.Ticket;
+import io.jmix.security.role.annotation.JpqlRowLevelPolicy;
+import io.jmix.security.role.annotation.RowLevelRole;
+@RowLevelRole(code = "row-base")
+@JpqlRowLevelPolicy(entityClass = Ticket.class, where = "{E}.status = 'OPEN'")
+public interface RowBase {}
+`,
+    );
+    writeFileSync(
+      path.join(sub, 'RowDerived.java'),
+      `
+package com.rowinherit.security;
+import io.jmix.security.role.annotation.RowLevelRole;
+@RowLevelRole(code = "row-derived")
+public interface RowDerived extends RowBase {}
+`,
+    );
+
+    const baseFacts = extractJavaFileFacts(
+      `
+package com.rowinherit.security;
+import com.e2e.common.entity.Ticket;
+import io.jmix.security.role.annotation.JpqlRowLevelPolicy;
+import io.jmix.security.role.annotation.RowLevelRole;
+@RowLevelRole(code = "row-base")
+@JpqlRowLevelPolicy(entityClass = Ticket.class, where = "{E}.status = 'OPEN'")
+public interface RowBase {}
+`,
+      'security/RowBase.java',
+      'module:test',
+    );
+    const derivedFacts = extractJavaFileFacts(
+      `
+package com.rowinherit.security;
+import io.jmix.security.role.annotation.RowLevelRole;
+@RowLevelRole(code = "row-derived")
+public interface RowDerived extends RowBase {}
+`,
+      'security/RowDerived.java',
+      'module:test',
+    );
+
+    const baseRolePatched = {
+      ...baseFacts.roles[0]!,
+      id: roleNodeId(baseFacts.roles[0]!.fqn),
+      javaFile: 'security/RowBase.java',
+      provenance: { ...baseFacts.roles[0]!.provenance, file: 'security/RowBase.java' },
+    };
+    const derivedRolePatched = {
+      ...derivedFacts.roles[0]!,
+      id: roleNodeId(derivedFacts.roles[0]!.fqn),
+      javaFile: 'security/RowDerived.java',
+      provenance: { ...derivedFacts.roles[0]!.provenance, file: 'security/RowDerived.java' },
+    };
+
+    const merged: ProjectScanResult = {
+      ...scan,
+      workspaceRoot: dir,
+      roles: [...scan.roles, baseRolePatched, derivedRolePatched],
+      roleJpqlPolicies: [
+        ...scan.roleJpqlPolicies,
+        ...baseFacts.roleJpqlPolicies.map((p) => ({ ...p, roleId: baseRolePatched.id })),
+      ],
+    };
+
+    const matrix = buildRoleHeatMatrix(merged);
+    const derived = matrix.roles.find((r) => r.code === 'row-derived');
+    expect(derived?.parents).toEqual(['row-base']);
+
+    const ticketId = ticketEntityId(merged);
+    const cell = matrix.entities.find((e) => e.entityId === ticketId)!.cells[derived!.id];
+    expect(cell.rowLevelRestrictions.length).toBeGreaterThan(0);
+    const inherited = cell.rowLevelRestrictions.find((r) => r.viaRoleCode === 'row-base');
+    expect(inherited).toBeDefined();
+    expect(inherited?.kind).toBe('jpql');
+    expect(inherited?.file).toMatch(/RowBase\.java$/);
+  });
+
+  it('excludes roles and policy evidence from .cursorignore paths when enabled', async () => {
+    const scan = await scanProject(E2E_ROOT);
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'role-heat-ignore-'));
+    writeFileSync(path.join(dir, '.cursorignore'), 'ignored/**\n');
+    mkdirSync(path.join(dir, 'security'), { recursive: true });
+    mkdirSync(path.join(dir, 'ignored'), { recursive: true });
+    writeFileSync(
+      path.join(dir, 'security/VisibleRole.java'),
+      `
+package com.ignore.security;
+import io.jmix.security.role.annotation.ResourceRole;
+@ResourceRole(code = "visible-role")
+public interface VisibleRole {}
+`,
+    );
+    writeFileSync(
+      path.join(dir, 'ignored/SecretRole.java'),
+      `
+package com.ignore.hidden;
+import io.jmix.security.role.annotation.ResourceRole;
+import io.jmix.security.role.annotation.EntityPolicy;
+@ResourceRole(code = "secret-role")
+@EntityPolicy(entityName = "e2e_Ticket", actions = "DELETE")
+public interface SecretRole {}
+`,
+    );
+
+    const visibleFacts = extractJavaFileFacts(
+      `
+package com.ignore.security;
+import io.jmix.security.role.annotation.ResourceRole;
+@ResourceRole(code = "visible-role")
+public interface VisibleRole {}
+`,
+      'security/VisibleRole.java',
+      'module:test',
+    );
+    const secretFacts = extractJavaFileFacts(
+      `
+package com.ignore.hidden;
+import io.jmix.security.role.annotation.ResourceRole;
+import io.jmix.security.role.annotation.EntityPolicy;
+@ResourceRole(code = "secret-role")
+@EntityPolicy(entityName = "e2e_Ticket", actions = "DELETE")
+public interface SecretRole {}
+`,
+      'ignored/SecretRole.java',
+      'module:test',
+    );
+
+    const visibleRole = {
+      ...visibleFacts.roles[0]!,
+      id: roleNodeId(visibleFacts.roles[0]!.fqn),
+      javaFile: 'security/VisibleRole.java',
+      provenance: { ...visibleFacts.roles[0]!.provenance, file: 'security/VisibleRole.java' },
+    };
+    const secretRole = {
+      ...secretFacts.roles[0]!,
+      id: roleNodeId(secretFacts.roles[0]!.fqn),
+      javaFile: 'ignored/SecretRole.java',
+      provenance: { ...secretFacts.roles[0]!.provenance, file: 'ignored/SecretRole.java' },
+    };
+
+    const merged: ProjectScanResult = {
+      ...scan,
+      workspaceRoot: dir,
+      roles: [...scan.roles, visibleRole, secretRole],
+      roleEntityPolicies: [
+        ...scan.roleEntityPolicies,
+        ...secretFacts.roleEntityPolicies.map((p) => ({
+          ...p,
+          roleId: secretRole.id,
+          provenance: { ...p.provenance, file: 'ignored/SecretRole.java' },
+        })),
+      ],
+    };
+
+    const withIgnore = buildRoleHeatMatrix(merged, {
+      workspaceRoot: dir,
+      respectCursorIgnore: true,
+    });
+    expect(withIgnore.roles.some((r) => r.code === 'secret-role')).toBe(false);
+    expect(withIgnore.roles.some((r) => r.code === 'visible-role')).toBe(true);
+
+    const ticketId = ticketEntityId(merged);
+    const ticketRow = withIgnore.entities.find((e) => e.entityId === ticketId)!;
+    for (const cell of Object.values(ticketRow.cells)) {
+      for (const rl of cell.rowLevelRestrictions) {
+        expect(rl.file).not.toMatch(/^ignored\//);
+      }
+    }
+
+    const withoutIgnore = buildRoleHeatMatrix(merged, { workspaceRoot: dir });
+    expect(withoutIgnore.roles.some((r) => r.code === 'secret-role')).toBe(true);
+  });
 });

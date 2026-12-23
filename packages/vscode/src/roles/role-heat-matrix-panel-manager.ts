@@ -81,7 +81,11 @@ export class RoleHeatMatrixPanelManager implements vscode.Disposable {
     }
     this.loading = true;
     try {
-      this.lastMatrix = buildRoleHeatMatrix(result);
+      const root = snap.workspaceRoot ?? result.workspaceRoot;
+      this.lastMatrix = buildRoleHeatMatrix(result, {
+        workspaceRoot: root,
+        respectCursorIgnore: true,
+      });
       this.renderHtml(this.lastMatrix);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

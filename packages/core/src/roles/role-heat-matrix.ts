@@ -34,6 +34,7 @@ export interface RoleHeatRowLevelRestriction {
   kind: 'jpql' | 'predicate';
   file: string;
   line: number;
+  viaRoleCode?: string;
 }
 
 export interface RoleHeatEntityRoleCell {
@@ -82,6 +83,10 @@ export interface RoleHeatMatrix {
 export interface BuildRoleHeatMatrixOptions {
   scope?: RoleHeatScopeFilter;
   includeWildcardRoles?: boolean;
+  /** When true, roles and policy evidence under `.cursorignore` paths are omitted. */
+  respectCursorIgnore?: boolean;
+  /** Defaults to `model.workspaceRoot`; used for `.cursorignore` resolution. */
+  workspaceRoot?: string;
 }
 
 const CRUD_ACTIONS = ['CREATE', 'READ', 'UPDATE', 'DELETE'] as const;
@@ -284,17 +289,32 @@ function extractExtendedInterfaces(cst: CstNode, source: string, ctx: ReturnType
   return fqns;
 }
 
+type PathIgnoreFn = (file: string) => boolean;
+
+function pathIgnoreFn(workspaceRoot: string, respectCursorIgnore: boolean): PathIgnoreFn {
+  if (!respectCursorIgnore) {
+    return () => false;
+  }
+  const cursorRules = loadCursorIgnoreRules(workspaceRoot);
+  return (file: string) => {
+    if (!cursorRules) {
+      return false;
+    }
+    return isPathIgnored(relPath(file), cursorRules);
+  };
+}
+
 function buildRoleParentCodes(
   roles: RoleFact[],
   workspaceRoot: string,
+  isIgnored: PathIgnoreFn,
 ): Map<string, string[]> {
   const roleByFqn = new Map(roles.map((r) => [r.fqn, r]));
   const parentsByRoleId = new Map<string, string[]>();
-  const cursorRules = loadCursorIgnoreRules(workspaceRoot);
 
   for (const role of roles) {
     const fileRel = relPath(role.javaFile);
-    if (cursorRules && isPathIgnored(fileRel, cursorRules)) {
+    if (isIgnored(fileRel)) {
       parentsByRoleId.set(role.id, []);
       continue;
     }
@@ -316,7 +336,11 @@ function buildRoleParentCodes(
     const parentCodes: string[] = [];
     for (const parentFqn of parentFqns) {
       const parentRole = roleByFqn.get(parentFqn);
-      if (!parentRole || parentRole.roleKind !== role.roleKind) {
+      if (
+        !parentRole ||
+        parentRole.roleKind !== role.roleKind ||
+        isIgnored(parentRole.javaFile)
+      ) {
         continue;
       }
       const code = roleCodeOf(parentRole);
@@ -396,10 +420,17 @@ export function buildRoleHeatMatrix(
 ): RoleHeatMatrix {
   const includeWildcard = options?.includeWildcardRoles !== false;
   const scopeFilter = options?.scope;
+  const workspaceRoot = options?.workspaceRoot ?? model.workspaceRoot;
+  const respectCursorIgnore = options?.respectCursorIgnore === true;
+  const isIgnored = pathIgnoreFn(workspaceRoot, respectCursorIgnore);
 
-  const parentsByRoleId = buildRoleParentCodes(model.roles, model.workspaceRoot);
+  const visibleRoles = model.roles.filter(
+    (r) => !isIgnored(r.javaFile) && !isIgnored(r.provenance.file),
+  );
 
-  const matrixRoles: RoleHeatMatrixRole[] = model.roles
+  const parentsByRoleId = buildRoleParentCodes(visibleRoles, workspaceRoot, isIgnored);
+
+  const matrixRoles: RoleHeatMatrixRole[] = visibleRoles
     .filter((r) => rolePassesScopeFilter(r, scopeFilter))
     .sort((a, b) => roleCodeOf(a).localeCompare(roleCodeOf(b)))
     .map((role) => ({
@@ -423,7 +454,7 @@ export function buildRoleHeatMatrix(
     const cells: Record<string, RoleHeatEntityRoleCell> = {};
     for (const roleId of roleIds) {
       const cell = emptyEntityCell();
-      const role = model.roles.find((r) => r.id === roleId)!;
+      const role = visibleRoles.find((r) => r.id === roleId)!;
 
       const applyEntityPolicies = (
         ownerRoleId: string,
@@ -431,6 +462,9 @@ export function buildRoleHeatMatrix(
         viaCode?: string,
       ) => {
         for (const p of model.roleEntityPolicies.filter((x) => x.roleId === ownerRoleId)) {
+          if (isIgnored(p.provenance.file)) {
+            continue;
+          }
           const target = entityPolicyTarget(p, entity);
           if (target === 'no') {
             continue;
@@ -456,19 +490,25 @@ export function buildRoleHeatMatrix(
 
       if (role.roleKind === 'resource') {
         applyEntityPolicies(roleId, 'explicit');
-        for (const anc of ancestorRoleIds(roleId, model.roles, parentsByRoleId)) {
+        for (const anc of ancestorRoleIds(roleId, visibleRoles, parentsByRoleId)) {
           applyEntityPolicies(anc.roleId, 'inherited', anc.viaCode);
         }
       }
 
       for (const p of model.roleEntityAttributePolicies.filter((x) => x.roleId === roleId)) {
+        if (isIgnored(p.provenance.file)) {
+          continue;
+        }
         const target = entityPolicyTarget(p, entity);
         if (target === 'match' || target === 'wildcard' || target === 'unknown') {
           cell.attributePoliciesCount += 1;
         }
       }
-      for (const anc of ancestorRoleIds(roleId, model.roles, parentsByRoleId)) {
+      for (const anc of ancestorRoleIds(roleId, visibleRoles, parentsByRoleId)) {
         for (const p of model.roleEntityAttributePolicies.filter((x) => x.roleId === anc.roleId)) {
+          if (isIgnored(p.provenance.file)) {
+            continue;
+          }
           const target = entityPolicyTarget(p, entity);
           if (target === 'match' || target === 'wildcard' || target === 'unknown') {
             cell.attributePoliciesCount += 1;
@@ -476,8 +516,11 @@ export function buildRoleHeatMatrix(
         }
       }
 
-      const collectRowLevel = (ownerRoleId: string, ownerCode: string) => {
+      const collectRowLevel = (ownerRoleId: string, ownerCode: string, viaRoleCode?: string) => {
         for (const p of model.roleJpqlPolicies.filter((x) => x.roleId === ownerRoleId)) {
+          if (isIgnored(p.provenance.file)) {
+            continue;
+          }
           const target = entityPolicyTarget(p, entity);
           if (target === 'no') {
             continue;
@@ -487,9 +530,13 @@ export function buildRoleHeatMatrix(
             kind: 'jpql',
             file: relPath(p.provenance.file),
             line: p.provenance.line,
+            viaRoleCode,
           });
         }
         for (const p of model.rolePredicatePolicies.filter((x) => x.roleId === ownerRoleId)) {
+          if (isIgnored(p.provenance.file)) {
+            continue;
+          }
           const target = entityPolicyTarget(p, entity);
           if (target === 'no') {
             continue;
@@ -499,11 +546,19 @@ export function buildRoleHeatMatrix(
             kind: 'predicate',
             file: relPath(p.provenance.file),
             line: p.provenance.line,
+            viaRoleCode,
           });
         }
       };
 
       collectRowLevel(roleId, roleCodeOf(role));
+      for (const anc of ancestorRoleIds(roleId, visibleRoles, parentsByRoleId)) {
+        const parentRole = visibleRoles.find((r) => r.id === anc.roleId);
+        if (!parentRole) {
+          continue;
+        }
+        collectRowLevel(anc.roleId, roleCodeOf(parentRole), anc.viaCode);
+      }
 
       cell.rowLevelRestrictions.sort(
         (a, b) => a.file.localeCompare(b.file) || a.line - b.line,
@@ -534,6 +589,9 @@ export function buildRoleHeatMatrix(
         viaCode?: string,
       ) => {
         for (const p of model.roleViewPolicies.filter((x) => x.roleId === ownerRoleId)) {
+          if (isIgnored(p.provenance.file)) {
+            continue;
+          }
           const target = viewPolicyTargetsView(p, viewId);
           if (target === 'no') {
             continue;
@@ -561,7 +619,7 @@ export function buildRoleHeatMatrix(
       };
 
       applyViewPolicies(roleId, 'explicit');
-      for (const anc of ancestorRoleIds(roleId, model.roles, parentsByRoleId)) {
+      for (const anc of ancestorRoleIds(roleId, visibleRoles, parentsByRoleId)) {
         applyViewPolicies(anc.roleId, 'inherited', anc.viaCode);
       }
 

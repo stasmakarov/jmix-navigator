@@ -39,6 +39,16 @@ describe('renderRoleHeatMatrixHtml', () => {
     const escaped = renderRoleHeatMatrixHtml(poison, { nonce });
     expect(escaped).toContain('&lt;script&gt;');
     expect(escaped).not.toContain(evil);
+
+    expect(html).toContain('id="view-table"');
+    const uiRole = matrix.roles.find((r) => r.code === 'ticket-reader');
+    expect(uiRole).toBeDefined();
+    expect(html).toContain(`id="view-table"`);
+    expect(html).toMatch(
+      new RegExp(
+        `id="view-table"[\\s\\S]*data-role-id="${uiRole!.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`,
+      ),
+    );
   });
 });
 
