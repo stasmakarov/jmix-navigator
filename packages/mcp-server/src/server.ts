@@ -24,6 +24,7 @@ import { runLoadSkill } from './tools/load-skill.js';
 import { runListTasks } from './tools/list-tasks.js';
 import { runGetTask } from './tools/get-task.js';
 import { runListTaskTails } from './tools/list-task-tails.js';
+import { runGetModuleMap } from './tools/get-module-map.js';
 
 const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true as const,
@@ -465,6 +466,30 @@ export function createJmixNavigatorMcpServer(
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async (args) => withSnapshot((view) => runListTasks(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'get_module_map',
+    {
+      description:
+        'Gradle module coupling map: builds, modules, typed edges, app closures, ambiguous conflicts, and boundary findings (same model as `jmix-navigator map modules --json`). Optional deterministic Mermaid projection. Honors `.cursorignore`; paths are workspace-relative POSIX only.',
+      inputSchema: {
+        collapseStarters: z
+          .boolean()
+          .optional()
+          .describe('Omit starter-role modules as standalone Mermaid nodes (default false)'),
+        includeMermaid: z
+          .boolean()
+          .optional()
+          .describe('Include Mermaid diagram string in data (default true)'),
+        includeEvidence: z
+          .boolean()
+          .optional()
+          .describe('Include file/line evidence on edges, couplings, conflicts, and findings (default true)'),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runGetModuleMap(view, args, workspaceRoot)),
   );
 
   server.registerTool(

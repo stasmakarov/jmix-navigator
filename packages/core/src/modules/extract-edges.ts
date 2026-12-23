@@ -70,6 +70,12 @@ export function extractModuleEdges(input: ExtractModuleEdgesInput): ModuleMapEdg
   };
 
   for (const entity of scan.entities) {
+    if (
+      ignoreRules &&
+      isPathIgnored(normalizeWorkspaceRelativePath(entity.provenance.file), ignoreRules)
+    ) {
+      continue;
+    }
     if (entity.superclassFqn) {
       const targetModule = fqnToModuleId.get(entity.superclassFqn);
       if (targetModule && targetModule !== entity.moduleId) {

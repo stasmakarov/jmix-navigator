@@ -19,6 +19,7 @@ import {
   extractMenuToViewEdges,
   mergeEdges,
 } from './analyze-modules.js';
+import { applyCursorIgnoreToModuleMap } from './filter-cursorignore.js';
 import type { AnalyzeModuleMapOptions, ModuleMapEdge, ModuleMapResult } from './types.js';
 
 const FLOW_UI_IMPORT_RE = /import\s+io\.jmix\.flowui[\w.]*/;
@@ -103,7 +104,7 @@ export async function analyzeModuleMap(
     meta.coordinateToModuleId,
   );
 
-  return {
+  let result: ModuleMapResult = {
     schemaVersion: SCHEMA_VERSION,
     builds: meta.builds,
     modules: meta.modules,
@@ -114,4 +115,10 @@ export async function analyzeModuleMap(
     findings,
     externalAddons,
   };
+
+  if (ignoreRules) {
+    result = applyCursorIgnoreToModuleMap(result, ignoreRules);
+  }
+
+  return result;
 }
