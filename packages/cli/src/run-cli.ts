@@ -1,11 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+import { runArchCommand } from './commands/arch.js';
 import { runCheckCommand } from './commands/check.js';
 import { runContextCommand } from './commands/context.js';
 import { runFindCommand } from './commands/find.js';
 import { runMapCommand } from './commands/map.js';
 import { runScanCommand } from './commands/scan.js';
+import { runServicesCommand } from './commands/services.js';
 import { runSummaryCommand } from './commands/summary.js';
 import { runTasksCommand } from './commands/tasks.js';
 import { defaultIo, type CliIo } from './io.js';
@@ -153,6 +155,38 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
     }
     case 'tasks': {
       const result = await runTasksCommand(
+        {
+          workspaceRoot: root,
+          format: parsed.format,
+          maxChars: parsed.maxChars,
+          commandArgs: parsed.commandArgs,
+        },
+        io,
+      );
+      if (result.exitCode === 2 && result.usageMessage) {
+        io.stderr(`Error: ${result.usageMessage}\n`);
+        printUsage(io);
+      }
+      return result.exitCode;
+    }
+    case 'arch': {
+      const result = await runArchCommand(
+        {
+          workspaceRoot: root,
+          format: parsed.format,
+          maxChars: parsed.maxChars,
+          commandArgs: parsed.commandArgs,
+        },
+        io,
+      );
+      if (result.exitCode === 2 && result.usageMessage) {
+        io.stderr(`Error: ${result.usageMessage}\n`);
+        printUsage(io);
+      }
+      return result.exitCode;
+    }
+    case 'services': {
+      const result = await runServicesCommand(
         {
           workspaceRoot: root,
           format: parsed.format,

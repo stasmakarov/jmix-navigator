@@ -1,10 +1,15 @@
 import {
+  analyzeModuleMap,
   DIAGNOSTIC_RULE_IDS,
+  readArchConfigFromWorkspace,
+  runArchitectureDiagnostics,
+  runRoleMenuChecks,
   SCHEMA_VERSION,
   buildCheckConsistency,
   parseDiagnosticRuleFilter,
 } from '@jmix-navigator/core';
 
+import { buildArchCheckData, type ArchCheckData } from '../arch-check-data.js';
 import { buildMcpEnvelope } from '../envelope.js';
 import { paginateArray } from '../pagination.js';
 import { mcpToolError, mcpToolSuccess } from '../tool-result.js';
@@ -15,6 +20,8 @@ export interface CheckConsistencyInput {
   module?: string;
   file?: string;
   includeScanIssues?: boolean;
+  /** When true, attach BP-01…BP-10 + role/menu diagnostics (same model as `arch check`). */
+  includeArchitecture?: boolean;
   limit?: number;
   cursor?: string;
 }
@@ -29,9 +36,11 @@ export interface CheckConsistencyData {
   };
   total: number;
   nextCursor: string | null;
+  /** Present only when `includeArchitecture` is true. */
+  architecture?: ArchCheckData;
 }
 
-export function runCheckConsistency(
+export async function runCheckConsistency(
   snapshotView: SnapshotView,
   input: CheckConsistencyInput,
   workspaceRoot: string,
@@ -97,6 +106,23 @@ export function runCheckConsistency(
     total: paged.page.total,
     nextCursor: paged.page.nextCursor,
   };
+
+  if (input.includeArchitecture === true) {
+    const moduleMap = await analyzeModuleMap(workspaceRoot, { respectCursorIgnore: true });
+    const archConfig = readArchConfigFromWorkspace(workspaceRoot, { moduleMap });
+    const architecture = runArchitectureDiagnostics(
+      workspaceRoot,
+      snapshotView.scan,
+      moduleMap,
+      archConfig,
+      { respectCursorIgnore: true },
+    );
+    const roleMenu = runRoleMenuChecks(snapshotView.scan, {
+      workspaceRoot,
+      respectCursorIgnore: true,
+    });
+    data.architecture = buildArchCheckData(architecture, roleMenu);
+  }
 
   const envelope = buildMcpEnvelope({
     coreSchemaVersion: SCHEMA_VERSION,
