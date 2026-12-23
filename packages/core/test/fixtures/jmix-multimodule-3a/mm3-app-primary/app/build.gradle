@@ -1,0 +1,7 @@
+archivesName = 'mm3-primary-app'
+
+dependencies {
+    implementation project(':app-core')
+    implementation 'com.mm3a.addon:mm3-addon-flowui'
+    implementation 'io.jmix.flowui:jmix-flowui-starter'
+}

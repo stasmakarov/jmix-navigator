@@ -1,0 +1,6 @@
+archivesName = 'mm3-addon-flowui'
+
+dependencies {
+    implementation project(':addon-core')
+    implementation 'io.jmix.flowui:jmix-flowui-starter'
+}

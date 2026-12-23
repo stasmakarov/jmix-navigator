@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<view xmlns="http://jmix.io/schema/flowui/view"
+      extends="com/mm3a/addon/view/shared-catalog-list-view.xml"
+      title="Catalog (addon flowui)">
+    <layout/>
+</view>
