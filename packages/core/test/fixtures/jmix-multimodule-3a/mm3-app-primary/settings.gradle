@@ -1,0 +1,3 @@
+rootProject.name = 'mm3-app-primary'
+
+include 'app-core', 'app'

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="mm3a-item-rename" author="mm3a">
+        <createTable tableName="MM3A_LEGACY_ITEM">
+            <column name="ID" type="UUID"/>
+        </createTable>
+        <renameTable oldTableName="MM3A_LEGACY_ITEM" newTableName="MM3A_ITEM"/>
+        <addColumn tableName="MM3A_PARTY">
+            <column name="EXT_NOTE" type="VARCHAR(255)"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

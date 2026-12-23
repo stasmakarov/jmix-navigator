@@ -1,0 +1,3 @@
+rootProject.name = 'mm3-addon'
+
+include 'addon-core', 'addon-flowui'

@@ -1,0 +1,18 @@
+plugins {
+    id 'io.jmix' version '3.0.2'
+    id 'java'
+    id 'org.springframework.boot'
+}
+
+group = 'com.mm3a.secondary'
+version = '1.0.0-SNAPSHOT'
+archivesName = 'mm3-secondary-app'
+
+jmix {
+    bomVersion = '3.0.2'
+}
+
+dependencies {
+    implementation 'io.jmix.core:jmix-core-starter'
+    implementation 'io.jmix.flowui:jmix-flowui-starter'
+}
