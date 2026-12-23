@@ -1,0 +1,5 @@
+rootProject.name = 'jmix-multimodule-3a'
+
+includeBuild 'mm3-addon'
+includeBuild 'mm3-app-primary'
+include 'app-secondary'

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<menu-config xmlns="http://jmix.io/schema/ui/menu">
+    <menu id="mm3a-catalog" title="msg://com.mm3a.primary.app/menu.mm3a-catalog">
+        <item id="primary-catalog-item" view="mm3a.Catalog.list" title="Catalog"/>
+    </menu>
+</menu-config>

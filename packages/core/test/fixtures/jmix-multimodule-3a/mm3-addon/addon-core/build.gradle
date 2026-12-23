@@ -1,0 +1,5 @@
+archivesName = 'mm3-addon-core'
+
+dependencies {
+    implementation 'io.jmix.core:jmix-core-starter'
+}

@@ -1,0 +1,5 @@
+plugins {
+    id 'io.jmix' version '3.0.2'
+}
+
+ext.jmixCompositeProjectRoot = true

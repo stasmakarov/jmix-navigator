@@ -1,0 +1,15 @@
+plugins {
+    id 'io.jmix' version '3.0.3' apply false
+}
+
+subprojects {
+    apply plugin: 'java'
+    apply plugin: 'io.jmix'
+
+    group = 'com.mm3a.primary'
+    version = '1.0.0-SNAPSHOT'
+
+    jmix {
+        bomVersion = '3.0.3'
+    }
+}
