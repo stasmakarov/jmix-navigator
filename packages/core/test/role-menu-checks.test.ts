@@ -467,6 +467,85 @@ public class CursorMenuOrphanListView extends StandardListView<Object> {}
     rmSync(dir, { recursive: true, force: true });
   });
 
+  it('narrows @DialogMode menu checks to list views and excludes lookup and dialog-only StandardView', async () => {
+    const scan = withoutWildcardRoles(await scanProject(E2E_ROOT));
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'role-menu-dialog-mode-'));
+
+    const dialogListSource = `
+package com.check.view;
+import com.vaadin.flow.router.Route;
+import io.jmix.flowui.view.DialogMode;
+import io.jmix.flowui.view.StandardListView;
+import io.jmix.flowui.view.ViewController;
+@Route("dialog-list-narrow")
+@ViewController("DialogModeList.list")
+@DialogMode(width = "48em")
+public class DialogModeListView extends StandardListView<Object> {}
+`;
+    const dialogOnlySource = `
+package com.check.view;
+import com.vaadin.flow.router.Route;
+import io.jmix.flowui.view.DialogMode;
+import io.jmix.flowui.view.StandardView;
+import io.jmix.flowui.view.ViewController;
+@Route("import-modal")
+@ViewController("Import.dialog")
+@DialogMode(width = "32em")
+public class ImportDialogView extends StandardView {}
+`;
+    const lookupSource = `
+package com.check.view;
+import com.vaadin.flow.router.Route;
+import io.jmix.flowui.view.LookupComponent;
+import io.jmix.flowui.view.StandardListView;
+import io.jmix.flowui.view.ViewController;
+@Route("pick-item")
+@ViewController("Item.lookup")
+@LookupComponent("itemsTable")
+public class ItemLookupView extends StandardListView<Object> {}
+`;
+
+    const dialogListPath = 'src/main/java/com/check/view/DialogModeListView.java';
+    const dialogOnlyPath = 'src/main/java/com/check/view/ImportDialogView.java';
+    const lookupPath = 'src/main/java/com/check/view/ItemLookupView.java';
+
+    for (const [rel, body] of [
+      [dialogListPath, dialogListSource],
+      [dialogOnlyPath, dialogOnlySource],
+      [lookupPath, lookupSource],
+    ] as const) {
+      mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true });
+      writeFileSync(path.join(dir, rel), body);
+    }
+
+    const dialogListFacts = extractJavaFileFacts(dialogListSource, dialogListPath, 'module:check');
+    const dialogOnlyFacts = extractJavaFileFacts(dialogOnlySource, dialogOnlyPath, 'module:check');
+    const lookupFacts = extractJavaFileFacts(lookupSource, lookupPath, 'module:check');
+
+    const merged: ProjectScanResult = {
+      ...scan,
+      workspaceRoot: dir,
+      views: [...scan.views, ...dialogListFacts.views, ...dialogOnlyFacts.views, ...lookupFacts.views],
+      menuItems: scan.menuItems.filter(
+        (item) => item.itemId !== 'broken-menu-view' && (item.resolvedViewId ?? !item.viewId),
+      ),
+    };
+
+    const findings = runRoleMenuChecks(merged, { workspaceRoot: dir });
+    expect(
+      findings.find((f) => f.kind === 'view-missing-menu-item' && f.viewId === 'DialogModeList.list')
+        ?.status,
+    ).toBe('violation');
+    expect(
+      findings.some((f) => f.kind === 'view-missing-menu-item' && f.viewId === 'Import.dialog'),
+    ).toBe(false);
+    expect(
+      findings.some((f) => f.kind === 'view-missing-menu-item' && f.viewId === 'Item.lookup'),
+    ).toBe(false);
+
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   it('treats wildcard ViewPolicy as granting access', async () => {
     const scan = await scanProject(E2E_ROOT);
     const findings = runRoleMenuChecks(scan);

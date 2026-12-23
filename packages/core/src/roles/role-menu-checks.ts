@@ -295,6 +295,29 @@ function isDetailView(view: ViewFact, workspaceRoot: string): boolean {
   return ann.editedEntityContainer;
 }
 
+function isLookupView(view: ViewFact): boolean {
+  const className = view.controllerClassName ?? '';
+  if (className.endsWith('LookupView')) {
+    return true;
+  }
+  return view.viewId.toLowerCase().endsWith('.lookup');
+}
+
+/** Routed list screens expected in main navigation (not lookup pickers). */
+function isListViewForMenuCheck(view: ViewFact): boolean {
+  if (isLookupView(view)) {
+    return false;
+  }
+  if (view.standardViewKind === 'list') {
+    return true;
+  }
+  const className = view.controllerClassName ?? '';
+  if (className.endsWith('ListView')) {
+    return true;
+  }
+  return view.viewId.toLowerCase().endsWith('.list');
+}
+
 function isExcludedFromMenuCheck(view: ViewFact, workspaceRoot: string): boolean {
   if (isSystemShellView(view)) {
     return true;
@@ -306,8 +329,14 @@ function isExcludedFromMenuCheck(view: ViewFact, workspaceRoot: string): boolean
   if (isDetailView(view, workspaceRoot)) {
     return true;
   }
+  if (isLookupView(view)) {
+    return true;
+  }
   const ann = loadViewControllerAnnotations(view, workspaceRoot);
   if (ann.anonymousAllowed) {
+    return true;
+  }
+  if (ann.dialogMode && !isListViewForMenuCheck(view)) {
     return true;
   }
   if (view.standardViewKind === 'read') {
