@@ -126,7 +126,7 @@ export interface FocusGraphEdge {
   id: string;
   source: string;
   target: string;
-  directed: true;
+  directed: boolean;
   relation: string;
   metadata?: FocusGraphEdgeMetadata;
 }

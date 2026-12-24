@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { isPathIgnored, loadCursorIgnoreRules } from '../context/cursorignore.js';
 import { beanNodeId } from '../model/ids.js';
 import type { EntityFact, Provenance, ProjectScanResult } from '../model/index.js';
 import { extractModuleEdges } from '../modules/extract-edges.js';
@@ -52,16 +53,27 @@ function readJava(workspaceRoot: string, repoRel: string): string | undefined {
   }
 }
 
+export interface CollectSpiNeighborsOptions {
+  respectCursorIgnore?: boolean;
+  workspaceRoot?: string;
+}
+
 export function collectSpiNeighbors(
   scan: ProjectScanResult,
   entity: EntityFact,
+  options: CollectSpiNeighborsOptions = {},
 ): EntitySliceItem[] {
-  const root = scan.workspaceRoot;
+  const root = options.workspaceRoot ?? scan.workspaceRoot;
+  const respectCursorIgnore = options.respectCursorIgnore ?? true;
+  const ignoreRules = respectCursorIgnore ? loadCursorIgnoreRules(root) : undefined;
   const items: EntitySliceItem[] = [];
   const seen = new Set<string>();
   const entityModuleId = entity.moduleId;
 
   const pushItem = (id: string, label: string, prov: { file: string; line: number }) => {
+    if (ignoreRules && isPathIgnored(prov.file, ignoreRules)) {
+      return;
+    }
     if (seen.has(id)) {
       return;
     }
@@ -78,7 +90,7 @@ export function collectSpiNeighbors(
     workspaceRoot: root,
     gradleModules: scan.modules,
     scan,
-    respectCursorIgnore: false,
+    respectCursorIgnore,
   });
   for (const edge of moduleEdges) {
     if (edge.kind !== 'implements' && edge.kind !== 'listensTo') {

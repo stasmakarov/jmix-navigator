@@ -1,3 +1,5 @@
+import { cpSync, mkdtempSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -7,8 +9,10 @@ import {
   buildFocusGraph,
   buildGroupedEntityGraph,
   entityNodeId,
+  mermaidErAttributeType,
   renderEntityErMermaid,
   renderEntitySliceMermaid,
+  sanitizeMermaidId,
   scanProject,
 } from '../src/index.js';
 
@@ -61,6 +65,14 @@ describe('visualizations — entity slice and grouped graph', () => {
     expect(full.edges.length).toBeGreaterThanOrEqual(cross.edges.length);
     expect(cross.edges.every((e) => e.crossModule)).toBe(true);
     expect(full.moduleGroups.length).toBeGreaterThan(0);
+    expect(cross.stats.nodeCount).toBeLessThanOrEqual(full.stats.nodeCount);
+    if (full.stats.nodeCount > cross.stats.nodeCount) {
+      const crossIds = new Set(cross.moduleGroups.flatMap((g) => g.nodes.map((n) => n.id)));
+      for (const e of cross.edges) {
+        expect(crossIds.has(e.from)).toBe(true);
+        expect(crossIds.has(e.to)).toBe(true);
+      }
+    }
   });
 
   it('buildGroupedEntityGraph respects node and edge caps and AbortSignal', async () => {
@@ -82,6 +94,30 @@ describe('visualizations — entity slice and grouped graph', () => {
     expect(mmd).toMatch(/^erDiagram/);
     expect(mmd).toContain('Ticket');
   });
+
+  it('renderEntityErMermaid sanitizes generic Java types for Mermaid 11', async () => {
+    expect(mermaidErAttributeType('java.util.List<BlueprintSlot>')).toBe('List_BlueprintSlot');
+    expect(mermaidErAttributeType('List<TicketLine>')).toBe('List_TicketLine');
+    const scan = await scanProject(E2E);
+    const ticketId = entityNodeId('com.e2e.common.entity.Ticket');
+    const mmd = renderEntityErMermaid(scan, { entityIds: [ticketId] });
+    const attrLines = mmd
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('erDiagram') && !l.startsWith('Ticket {') && l !== '}');
+    for (const line of attrLines) {
+      expect(line).not.toMatch(/[<>]/);
+    }
+    expect(mmd).toContain('List_TicketLine');
+  });
+
+  it('sanitizeMermaidId is collision-free for dots vs dashes', () => {
+    const dot = sanitizeMermaidId('entity:a.b');
+    const dash = sanitizeMermaidId('entity:a-b');
+    expect(dot).not.toBe(dash);
+    expect(dot).toContain('_x');
+    expect(dash).toContain('_x');
+  });
 });
 
 describe('visualizations — focus graph', () => {
@@ -97,7 +133,8 @@ describe('visualizations — focus graph', () => {
     expect(graph.centerId).toBe(ticketId);
     expect(graph.nodes.some((n) => n.kind === 'view')).toBe(true);
     expect(graph.edges.length).toBeGreaterThan(0);
-    expect(graph.edges.every((e) => e.directed === true)).toBe(true);
+    expect(graph.edges.some((e) => e.directed)).toBe(true);
+    expect(graph.edges.some((e) => !e.directed)).toBe(true);
   });
 
   it('buildFocusGraph hides wildcard roles by default', async () => {
@@ -131,6 +168,23 @@ describe('visualizations — focus graph', () => {
     if (deep.status === 'ok') {
       expect(deep.graph.stats.depth).toBe(3);
     }
+  });
+
+  it('buildFocusGraph returns empty graph when center is excluded by .cursorignore', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'jn-viz-cursorignore-'));
+    cpSync(E2E, dir, { recursive: true });
+    const ticketRel = 'app-common/src/main/java/com/e2e/common/entity/Ticket.java';
+    writeFileSync(path.join(dir, '.cursorignore'), `${ticketRel}\n`, 'utf8');
+    const scan = await scanProject(dir);
+    const ticketId = entityNodeId('com.e2e.common.entity.Ticket');
+    const result = buildFocusGraph(scan, ticketId, { depth: 2, workspaceRoot: dir });
+    expect(result.status).toBe('ok');
+    if (result.status !== 'ok') {
+      return;
+    }
+    expect(result.graph.nodes).toEqual([]);
+    expect(result.graph.edges).toEqual([]);
+    expect(result.graph.centerId).toBe(ticketId);
   });
 
   it('deterministic JSON across repeated focus graph builds', async () => {

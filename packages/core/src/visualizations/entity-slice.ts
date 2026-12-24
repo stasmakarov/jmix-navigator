@@ -8,6 +8,12 @@ import { moduleNameForId } from '../queries/module-for-path.js';
 import { buildProjectGraph } from '../graph/build-project-graph.js';
 
 import { clampDepth, clampPositive, throwIfAborted, type GraphLimitOptions } from './limits.js';
+import {
+  assignErEntityMermaidIds,
+  mermaidErAttributeType,
+  mermaidEscapeLabel,
+  sanitizeMermaidId,
+} from './mermaid-id.js';
 import { visualizationProvenance } from './provenance.js';
 import { findReplaceEntityLinks } from './replace-entity.js';
 import { beanSliceItem, collectSpiNeighbors } from './spi-neighbors.js';
@@ -284,7 +290,10 @@ export function buildEntitySliceByModule(
     addItem(moduleId, 'table', opItem);
   }
 
-  for (const spiItem of collectSpiNeighbors(model, entity)) {
+  for (const spiItem of collectSpiNeighbors(model, entity, {
+    respectCursorIgnore: respectIgnore,
+    workspaceRoot: root,
+  })) {
     const bean = model.beans.find((b) => b.id === spiItem.id);
     const moduleId = bean?.moduleId ?? entity.moduleId;
     addItem(moduleId, 'spi', spiItem);
@@ -301,6 +310,24 @@ export function buildEntitySliceByModule(
       edges,
     },
   };
+}
+
+function exportableEntityIds(
+  model: ProjectScanResult,
+  options: BuildGroupedEntityGraphOptions,
+): string[] {
+  const root = options.workspaceRoot ?? model.workspaceRoot;
+  const respect = options.respectCursorIgnore ?? true;
+  const rules = respect ? loadCursorIgnoreRules(root) : undefined;
+  return model.entities
+    .filter((e) => {
+      if (!rules || !e.javaFile) {
+        return true;
+      }
+      return !isPathIgnored(e.javaFile, rules);
+    })
+    .map((e) => e.id)
+    .sort((a, b) => a.localeCompare(b));
 }
 
 function entityRelationEdges(model: ProjectScanResult): GroupedEntityGraphEdge[] {
@@ -342,8 +369,11 @@ export function buildGroupedEntityGraph(
   const maxNodes = clampPositive(options.maxNodes, 120);
   const maxEdges = clampPositive(options.maxEdges, 250);
   const interModuleOnly = options.interModuleOnly ?? false;
+  const exportable = new Set(exportableEntityIds(model, options));
 
-  let allEdges = entityRelationEdges(model);
+  let allEdges = entityRelationEdges(model).filter(
+    (e) => exportable.has(e.from) && exportable.has(e.to),
+  );
   if (interModuleOnly) {
     allEdges = allEdges.filter((e) => e.crossModule);
   }
@@ -358,14 +388,40 @@ export function buildGroupedEntityGraph(
     adjacency.set(e.to, inc);
   }
 
-  const allEntityIds = model.entities.map((e) => e.id).sort((a, b) => a.localeCompare(b));
+  const crossModuleParticipants = new Set<string>();
+  for (const e of allEdges) {
+    if (e.crossModule) {
+      crossModuleParticipants.add(e.from);
+      crossModuleParticipants.add(e.to);
+    }
+  }
+
+  let seedEntityIds: string[];
+  if (interModuleOnly) {
+    seedEntityIds = [...crossModuleParticipants].filter((id) => exportable.has(id)).sort((a, b) =>
+      a.localeCompare(b),
+    );
+  } else {
+    seedEntityIds = [...exportable].sort((a, b) => a.localeCompare(b));
+  }
+
   const included = new Set<string>();
   let truncated = false;
 
   throwIfAborted(options.signal);
 
   if (depth <= 1 && !interModuleOnly) {
-    for (const id of allEntityIds) {
+    for (const id of seedEntityIds) {
+      options.signal?.throwIfAborted();
+      if (included.size >= maxNodes) {
+        truncated = true;
+        break;
+      }
+      included.add(id);
+    }
+  } else if (depth <= 1 && interModuleOnly) {
+    for (const id of seedEntityIds) {
+      options.signal?.throwIfAborted();
       if (included.size >= maxNodes) {
         truncated = true;
         break;
@@ -373,7 +429,8 @@ export function buildGroupedEntityGraph(
       included.add(id);
     }
   } else {
-    for (const seed of allEntityIds) {
+    for (const seed of seedEntityIds) {
+      options.signal?.throwIfAborted();
       if (included.size >= maxNodes) {
         truncated = true;
         break;
@@ -381,7 +438,7 @@ export function buildGroupedEntityGraph(
       const queue: Array<{ id: string; hop: number }> = [{ id: seed, hop: 0 }];
       const localVisited = new Set<string>([seed]);
       while (queue.length > 0) {
-        throwIfAborted(options.signal);
+        options.signal?.throwIfAborted();
         const { id, hop } = queue.shift()!;
         if (included.size < maxNodes) {
           included.add(id);
@@ -414,6 +471,7 @@ export function buildGroupedEntityGraph(
 
   const moduleGroups = new Map<string, GroupedEntityGraphNode[]>();
   for (const id of nodeIds) {
+    options.signal?.throwIfAborted();
     const ent = model.entities.find((e) => e.id === id);
     if (!ent) {
       continue;
@@ -450,26 +508,18 @@ export function buildGroupedEntityGraph(
   };
 }
 
-function sanitizeMermaidId(raw: string): string {
-  return raw.replace(/[^a-zA-Z0-9_]/g, '_');
-}
-
-function mermaidEscape(text: string): string {
-  return text.replace(/"/g, "'").replace(/[<[\]#]/g, '');
-}
-
 export function renderEntitySliceMermaid(slice: EntitySliceByModule): string {
   const lines: string[] = ['flowchart TB'];
   const centerId = sanitizeMermaidId(slice.entityId);
-  lines.push(`  ${centerId}(["${mermaidEscape(slice.entityLabel)}"])`);
+  lines.push(`  ${centerId}(["${mermaidEscapeLabel(slice.entityLabel)}"])`);
 
   for (const group of slice.groups) {
     const gid = sanitizeMermaidId(`${group.moduleId}_${group.role}`);
-    const title = `${mermaidEscape(group.moduleName)} · ${group.role}`;
+    const title = `${mermaidEscapeLabel(group.moduleName)} · ${group.role}`;
     lines.push(`  subgraph ${gid}["${title}"]`);
     for (const item of group.items) {
       const nid = sanitizeMermaidId(item.id);
-      lines.push(`    ${nid}["${mermaidEscape(item.label)}"]`);
+      lines.push(`    ${nid}["${mermaidEscapeLabel(item.label)}"]`);
       lines.push(`    ${centerId} --> ${nid}`);
     }
     lines.push('  end');
@@ -499,16 +549,17 @@ export function renderEntityErMermaid(
   const idSet = new Set(entityIds);
   const lines: string[] = ['erDiagram'];
 
-  for (const id of [...idSet].sort()) {
-    const entity = indexes.entityById.get(id);
-    if (!entity) {
-      continue;
-    }
-    const entName = sanitizeMermaidId(entity.entityName || entity.fqn.split('.').pop() || 'Entity');
-    const attrs = indexes.attributesByEntityId.get(id) ?? [];
+  const selectedEntities = [...idSet]
+    .map((id) => indexes.entityById.get(id))
+    .filter((e): e is NonNullable<typeof e> => Boolean(e));
+  const erIds = assignErEntityMermaidIds(selectedEntities);
+
+  for (const entity of selectedEntities.sort((a, b) => a.fqn.localeCompare(b.fqn))) {
+    const entName = erIds.get(entity.id)!;
+    const attrs = indexes.attributesByEntityId.get(entity.id) ?? [];
     lines.push(`  ${entName} {`);
     for (const attr of attrs.slice(0, 12)) {
-      const type = mermaidEscape(attr.javaType.split('.').pop() ?? attr.javaType);
+      const type = mermaidErAttributeType(attr.javaType);
       const pk = attr.isId ? ' PK' : '';
       lines.push(`    ${type} ${attr.name}${pk}`);
     }
@@ -527,8 +578,8 @@ export function renderEntityErMermaid(
       continue;
     }
     const from = indexes.entityById.get(rel.entityId)!;
-    const fromName = sanitizeMermaidId(from.entityName || from.fqn.split('.').pop() || 'Entity');
-    const toName = sanitizeMermaidId(target.entityName || target.fqn.split('.').pop() || 'Entity');
+    const fromName = erIds.get(from.id)!;
+    const toName = erIds.get(target.id)!;
     const card =
       rel.kind === 'MANY_TO_ONE'
         ? '}o--||'
@@ -537,7 +588,7 @@ export function renderEntityErMermaid(
           : rel.kind === 'MANY_TO_MANY'
             ? '}o--o{'
             : '||--||';
-    lines.push(`  ${fromName} ${card} ${toName} : "${mermaidEscape(rel.kind)}"`);
+    lines.push(`  ${fromName} ${card} ${toName} : "${mermaidEscapeLabel(rel.kind)}"`);
   }
 
   return `${lines.join('\n')}\n`;

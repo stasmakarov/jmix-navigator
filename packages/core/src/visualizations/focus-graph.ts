@@ -61,7 +61,7 @@ function toFocusEdge(edge: AdjacencyEdge): FocusGraphEdge {
     id: edge.id,
     source: edge.from,
     target: edge.to,
-    directed: true,
+    directed: edge.directed,
     relation: edge.relation,
     metadata:
       edge.file || edge.confidence
@@ -156,9 +156,24 @@ export function buildFocusGraph(
   let truncated = false;
 
   const centerNode = toFocusNode(resolvedCenter, model);
-  if (!nodeMatchesIgnore(centerNode, respectIgnore, root)) {
-    nodeMap.set(center, centerNode);
+  if (nodeMatchesIgnore(centerNode, respectIgnore, root)) {
+    return {
+      status: 'ok',
+      graph: {
+        centerId: center,
+        nodes: [],
+        edges: [],
+        truncated: false,
+        stats: {
+          nodeCount: 0,
+          edgeCount: 0,
+          depth,
+          truncated: false,
+        },
+      },
+    };
   }
+  nodeMap.set(center, centerNode);
 
   let frontier = [center];
   const visited = new Set<string>([center]);

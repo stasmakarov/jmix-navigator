@@ -11,3 +11,9 @@ export {
 } from './entity-slice.js';
 export { buildFocusGraph, type BuildFocusGraphOptions, type BuildFocusGraphResult } from './focus-graph.js';
 export { findReplaceEntityLinks, type ReplaceEntityLink } from './replace-entity.js';
+export {
+  assignErEntityMermaidIds,
+  mermaidErAttributeType,
+  mermaidEscapeLabel,
+  sanitizeMermaidId,
+} from './mermaid-id.js';
