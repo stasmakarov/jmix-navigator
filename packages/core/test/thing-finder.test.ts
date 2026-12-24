@@ -56,6 +56,19 @@ describe('searchBusinessTerms', () => {
     expect(scoped.totalHits).toBeGreaterThan(0);
   });
 
+  it('requires all tokens on multi-word queries (AND semantics)', async () => {
+    const scan = await scanProject(E2E_ROOT);
+    const both = searchBusinessTerms(scan, 'e2e Ticket');
+    expect(both.totalHits).toBeGreaterThan(0);
+
+    const missingToken = searchBusinessTerms(scan, 'Ticket zzznotfound');
+    expect(missingToken.totalHits).toBe(0);
+
+    const singleTokenNoise = searchBusinessTerms(scan, 'e2e', { limit: 500 });
+    const twoTokens = searchBusinessTerms(scan, 'e2e Ticket', { limit: 500 });
+    expect(twoTokens.totalHits).toBeLessThanOrEqual(singleTokenNoise.totalHits);
+  });
+
   it('returns nothing for empty query', async () => {
     const scan = await scanProject(E2E_ROOT);
     const empty = searchBusinessTerms(scan, '   ');

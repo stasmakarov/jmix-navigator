@@ -50,3 +50,10 @@ export {
   type ThingFinderMatchedIn,
   type ThingFinderSearchResult,
 } from './thing-finder.js';
+export {
+  buildPathIgnoreFn,
+  countSourceLines,
+  readSourceText,
+  resolvePathUnderProjectRoot,
+  type PathIgnoreFn,
+} from './metrics-paths.js';

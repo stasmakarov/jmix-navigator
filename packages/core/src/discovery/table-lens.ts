@@ -3,6 +3,10 @@ import { buildFeatureBindings } from '../linking/feature-linking.js';
 import { buildProjectIndexes } from '../indexes/project-indexes.js';
 import { collectViewRelatedPaths } from '../context/view-issues.js';
 import { resolveViewPrimaryEntityId } from '../linking/entity-view-relation.js';
+import {
+  isLogicalNavigationView,
+  viewMenuEntryExpectation,
+} from '../roles/role-menu-checks.js';
 import { normalizeWorkspaceRelativePath } from '../modules/module-paths.js';
 
 import {
@@ -315,40 +319,57 @@ function detectEntityAnomalies(
   return anomalies;
 }
 
+function shouldFlagUnreferencedView(
+  view: ViewFact,
+  model: ProjectScanResult,
+  workspaceRoot: string,
+  isIgnored: PathIgnoreFn,
+  menuReferenced: boolean,
+): boolean {
+  if (menuReferenced || !isLogicalNavigationView(view)) {
+    return false;
+  }
+  return viewMenuEntryExpectation(view, model, workspaceRoot, isIgnored) === 'required';
+}
+
 function detectViewAnomalies(
+  view: ViewFact,
   row: Omit<TableLensViewRow, 'anomalies'>,
   thresholds: TableLensThresholds,
+  model: ProjectScanResult,
+  workspaceRoot: string,
+  isIgnored: PathIgnoreFn,
   menuReferenced: boolean,
 ): TableLensAnomaly[] {
   const anomalies: TableLensAnomaly[] = [];
-  if (
-    row.loc >= thresholds.largeViewLoc ||
-    row.dataContainerCount >= thresholds.largeViewDataContainerCount ||
-    row.actionCount >= thresholds.largeViewActionCount
-  ) {
-    const observed = Math.max(row.loc, row.dataContainerCount, row.actionCount);
-    const threshold = Math.min(
-      row.loc >= thresholds.largeViewLoc
-        ? thresholds.largeViewLoc
-        : Number.MAX_SAFE_INTEGER,
-      row.dataContainerCount >= thresholds.largeViewDataContainerCount
-        ? thresholds.largeViewDataContainerCount
-        : Number.MAX_SAFE_INTEGER,
-      row.actionCount >= thresholds.largeViewActionCount
-        ? thresholds.largeViewActionCount
-        : Number.MAX_SAFE_INTEGER,
-    );
+  if (row.loc >= thresholds.largeViewLoc) {
     anomalies.push({
       code: 'large-view',
-      detail: `loc=${row.loc}, dataContainerCount=${row.dataContainerCount}, actionCount=${row.actionCount}`,
-      observed,
-      threshold,
+      detail: `loc ${row.loc} >= ${thresholds.largeViewLoc}`,
+      observed: row.loc,
+      threshold: thresholds.largeViewLoc,
     });
   }
-  if (!menuReferenced) {
+  if (row.dataContainerCount >= thresholds.largeViewDataContainerCount) {
+    anomalies.push({
+      code: 'large-view',
+      detail: `dataContainerCount ${row.dataContainerCount} >= ${thresholds.largeViewDataContainerCount}`,
+      observed: row.dataContainerCount,
+      threshold: thresholds.largeViewDataContainerCount,
+    });
+  }
+  if (row.actionCount >= thresholds.largeViewActionCount) {
+    anomalies.push({
+      code: 'large-view',
+      detail: `actionCount ${row.actionCount} >= ${thresholds.largeViewActionCount}`,
+      observed: row.actionCount,
+      threshold: thresholds.largeViewActionCount,
+    });
+  }
+  if (shouldFlagUnreferencedView(view, model, workspaceRoot, isIgnored, menuReferenced)) {
     anomalies.push({
       code: 'unreferenced-view',
-      detail: 'not referenced from any menu item',
+      detail: 'routed list view with no menu.xml item (same rules as view-missing-menu-item)',
       observed: 0,
       threshold: 1,
     });
@@ -461,7 +482,15 @@ export function buildTableLensMetrics(
 
     const row: TableLensViewRow = {
       ...partial,
-      anomalies: detectViewAnomalies(partial, thresholds, menuViews.has(view.viewId)),
+      anomalies: detectViewAnomalies(
+        view,
+        partial,
+        thresholds,
+        model,
+        workspaceRoot,
+        isIgnored,
+        menuViews.has(view.viewId),
+      ),
     };
     viewRows.push(row);
 

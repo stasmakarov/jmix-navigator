@@ -46,10 +46,9 @@ describe('buildTableLensMetrics', () => {
       true,
     );
 
-    const orphanViews = metrics.views.filter((v) =>
-      v.anomalies.some((a) => a.code === 'unreferenced-view'),
-    );
-    expect(orphanViews.length).toBeGreaterThan(0);
+    const detail = metrics.views.find((v) => v.viewId === 'Ticket.detail');
+    expect(detail?.anomalies.some((a) => a.code === 'unreferenced-view')).toBe(false);
+    expect(ticketList!.anomalies.some((a) => a.code === 'unreferenced-view')).toBe(false);
 
     const wildcardOn = metrics.entities.find((e) => e.name === 'e2e_Ticket')!;
     const withWildcard = buildTableLensMetrics(E2E_ROOT, scan, { includeWildcardRoles: true });
@@ -64,6 +63,26 @@ describe('buildTableLensMetrics', () => {
     for (const row of withoutWildcard.entities) {
       expect(row.roleCount).toBeLessThan(scan.roles.length);
     }
+  });
+
+  it('does not read source outside projectRoot (path traversal)', async () => {
+    const scan = await scanProject(E2E_ROOT);
+    const ticket = scan.entities.find((e) => e.entityName === 'e2e_Ticket')!;
+    const escaped = {
+      ...scan,
+      entities: [
+        ...scan.entities,
+        {
+          ...ticket,
+          id: 'entity:outside-root',
+          entityName: 'outside_Entity',
+          javaFile: '../outside-root/Escape.java',
+        },
+      ],
+    };
+    const metrics = buildTableLensMetrics(E2E_ROOT, escaped);
+    const row = metrics.entities.find((e) => e.id === 'entity:outside-root');
+    expect(row?.loc).toBe(0);
   });
 
   it('returns loc 0 for paths covered by .cursorignore', async () => {

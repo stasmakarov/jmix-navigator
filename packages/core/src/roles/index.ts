@@ -1,5 +1,7 @@
 export {
   runRoleMenuChecks,
+  isLogicalNavigationView,
+  viewMenuEntryExpectation,
   type RoleMenuCheckFinding,
   type RoleMenuCheckKind,
   type RoleMenuCheckStatus,

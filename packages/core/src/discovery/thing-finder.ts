@@ -74,28 +74,86 @@ function queryTokens(query: string): string[] {
     .map((t) => foldCase(t));
 }
 
-function scoreMatch(field: string, query: string, tokens: string[]): { score: number; matched: boolean } {
-  if (!field) {
-    return { score: Number.MAX_SAFE_INTEGER, matched: false };
+function scoreFields(
+  fields: { text: string; matchedIn: ThingFinderMatchedIn }[],
+  query: string,
+  tokens: string[],
+): { score: number; matchedText: string; matchedIn: ThingFinderMatchedIn[] } | null {
+  const usable = fields.filter((f) => f.text.trim().length > 0);
+  if (usable.length === 0) {
+    return null;
   }
-  const fieldFold = foldCase(field);
   const queryFold = foldCase(query);
-  if (fieldFold === queryFold) {
-    return { score: 0, matched: true };
+  const combinedFold = foldCase(usable.map((f) => f.text).join('\n'));
+
+  if (tokens.length > 1 && !tokens.every((tok) => combinedFold.includes(tok))) {
+    return null;
   }
-  if (fieldFold.startsWith(queryFold)) {
-    return { score: 1, matched: true };
+
+  const matchedIn: ThingFinderMatchedIn[] = [];
+  let bestScore = Number.MAX_SAFE_INTEGER;
+  let matchedText = '';
+
+  const noteField = (field: { text: string; matchedIn: ThingFinderMatchedIn }, score: number) => {
+    if (score < bestScore) {
+      bestScore = score;
+      matchedText = field.text;
+    }
+    if (!matchedIn.includes(field.matchedIn)) {
+      matchedIn.push(field.matchedIn);
+    }
+  };
+
+  for (const field of usable) {
+    const fieldFold = foldCase(field.text);
+    if (fieldFold === queryFold) {
+      noteField(field, 0);
+    } else if (fieldFold.startsWith(queryFold)) {
+      noteField(field, 1);
+    } else if (fieldFold.includes(queryFold)) {
+      noteField(field, 2);
+    }
   }
-  if (fieldFold.includes(queryFold)) {
-    return { score: 2, matched: true };
+
+  if (tokens.length > 1) {
+    if (bestScore > 2) {
+      for (const field of usable) {
+        const fieldFold = foldCase(field.text);
+        if (tokens.every((tok) => fieldFold.includes(tok))) {
+          noteField(field, 3);
+          break;
+        }
+      }
+    }
+    if (bestScore > 3) {
+      bestScore = 4;
+      matchedText = usable.map((f) => f.text).join(' · ');
+      matchedIn.length = 0;
+      for (const field of usable) {
+        const fieldFold = foldCase(field.text);
+        if (tokens.some((tok) => fieldFold.includes(tok))) {
+          if (!matchedIn.includes(field.matchedIn)) {
+            matchedIn.push(field.matchedIn);
+          }
+        }
+      }
+    }
+  } else {
+    const tok = tokens[0]!;
+    if (bestScore > 2) {
+      for (const field of usable) {
+        const fieldFold = foldCase(field.text);
+        if (fieldFold.includes(tok)) {
+          noteField(field, 3);
+        }
+      }
+    }
   }
-  if (tokens.length > 1 && tokens.every((tok) => fieldFold.includes(tok))) {
-    return { score: 3, matched: true };
+
+  if (bestScore === Number.MAX_SAFE_INTEGER || matchedIn.length === 0) {
+    return null;
   }
-  if (tokens.length > 1 && tokens.some((tok) => fieldFold.includes(tok))) {
-    return { score: 4, matched: true };
-  }
-  return { score: Number.MAX_SAFE_INTEGER, matched: false };
+  return { score: bestScore, matchedText, matchedIn };
 }
 
 interface Candidate {
@@ -131,30 +189,15 @@ function considerFields(
   query: string,
   tokens: string[],
 ): void {
-  let bestScore = Number.MAX_SAFE_INTEGER;
-  let matchedText = '';
-  const matchedIn: ThingFinderMatchedIn[] = [];
-  for (const field of fields) {
-    const { score, matched } = scoreMatch(field.text, query, tokens);
-    if (!matched) {
-      continue;
-    }
-    if (score < bestScore) {
-      bestScore = score;
-      matchedText = field.text;
-    }
-    if (!matchedIn.includes(field.matchedIn)) {
-      matchedIn.push(field.matchedIn);
-    }
-  }
-  if (bestScore === Number.MAX_SAFE_INTEGER || matchedIn.length === 0) {
+  const scored = scoreFields(fields, query, tokens);
+  if (!scored) {
     return;
   }
   pushCandidate(list, seen, {
     ...base,
-    matchedIn,
-    matchedText,
-    score: bestScore,
+    matchedIn: scored.matchedIn,
+    matchedText: scored.matchedText,
+    score: scored.score,
   });
 }
 
