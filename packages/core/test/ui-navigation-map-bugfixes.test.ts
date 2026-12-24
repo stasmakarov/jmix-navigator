@@ -33,6 +33,16 @@ describe('UI navigation map — PR #51 review fixes', () => {
     expect(map.unreachableViewCandidates.map((c) => c.viewId)).not.toContain('Answer.detail');
   });
 
+  it('entity_lookup on entityPicker property resolves referenced entity lookup view', async () => {
+    const model = await scanProject(NAV_ROOT);
+    const map = buildUiNavigationMap(NAV_ROOT, model);
+    const lookup = edge(map, 'TeaserBot.detail', 'TeaserCampaign.lookup', 'opensDialog');
+    expect(lookup).toBeTruthy();
+    expect(lookup!.targetEntityFqn).toBe('com.fixture.entity.TeaserCampaign');
+    expect(map.unreachableViewCandidates.map((c) => c.viewId)).not.toContain('TeaserCampaign.lookup');
+    expect(edge(map, 'TeaserBot.detail', 'TeaserBot.list', 'opensDialog')).toBeFalsy();
+  });
+
   it('list_read targets read/detail view; entity_lookup prefers lookup view', async () => {
     const model = await scanProject(NAV_ROOT);
     const map = buildUiNavigationMap(NAV_ROOT, model);

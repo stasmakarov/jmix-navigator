@@ -159,6 +159,31 @@ export class ViewIndex {
     return undefined;
   }
 
+  /** Entity targeted by an entityPicker/entityComboBox (`property` on `dataContainer`, else container entity, else metaClass). */
+  entityForPickerBinding(
+    viewId: string,
+    dataContainer?: string,
+    property?: string,
+    metaClass?: string,
+  ): string | undefined {
+    if (dataContainer?.trim()) {
+      const host = this.entityForDataContainer(viewId, dataContainer.trim());
+      if (host && property?.trim()) {
+        const viaProperty = this.entityFqnForProperty(host, property.trim());
+        if (viaProperty) {
+          return viaProperty;
+        }
+      }
+      if (host) {
+        return host;
+      }
+    }
+    if (metaClass?.trim()) {
+      return metaClass.trim();
+    }
+    return undefined;
+  }
+
   entityForDataContainer(viewId: string, containerId?: string): string | undefined {
     if (!containerId) {
       return this.rootEntityFqnForView(viewId);

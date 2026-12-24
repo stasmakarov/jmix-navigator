@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<view xmlns="http://jmix.io/schema/flowui/view" title="Teaser bot">
+    <data>
+        <instance id="teaserBotDc" class="com.fixture.entity.TeaserBot"/>
+    </data>
+    <layout>
+        <entityPicker id="campaignField" dataContainer="teaserBotDc" property="campaign">
+            <actions>
+                <action id="entityLookup" type="entity_lookup"/>
+            </actions>
+        </entityPicker>
+    </layout>
+</view>

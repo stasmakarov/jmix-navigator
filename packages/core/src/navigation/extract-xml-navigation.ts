@@ -9,8 +9,17 @@ const ENTITY_ACTION_TYPES = new Set([
   'list_edit',
   'list_read',
   'entity_open',
+  'entity_openComposition',
   'entity_lookup',
 ]);
+
+const ENTITY_PICKER_ACTION_TYPES = new Set([
+  'entity_open',
+  'entity_openComposition',
+  'entity_lookup',
+]);
+
+const ENTITY_FIELD_TAGS = new Set(['entityPicker', 'entityComboBox', 'multiValuePicker']);
 
 const DETAIL_RENDERER_TYPES = new Set(['detailLinkRenderer', 'detailButtonRenderer']);
 
@@ -60,19 +69,29 @@ export function extractXmlNavigationEdges(opts: XmlNavigationExtractOptions): Ui
   let actionProps: Record<string, string> = {};
   let inActionProperties = false;
   let dataGridContainerId: string | undefined;
-  let entityPickerMetaClass: string | undefined;
+  const pickerStack: { dataContainer?: string; property?: string; metaClass?: string }[] = [];
   let currentActionType: string | undefined;
   let currentActionLine = 1;
 
-  const resolveContextEntity = (containerId?: string): string | undefined => {
-    const fromContainer = index.entityForDataContainer(fromViewId, containerId);
-    if (fromContainer) {
-      return fromContainer;
+  const resolveContextEntity = (containerId?: string): string | undefined =>
+    index.entityForDataContainer(fromViewId, containerId);
+
+  const resolveActionEntity = (actionType: string): string | undefined => {
+    if (ENTITY_PICKER_ACTION_TYPES.has(actionType)) {
+      const picker = pickerStack[pickerStack.length - 1];
+      if (picker) {
+        const bound = index.entityForPickerBinding(
+          fromViewId,
+          picker.dataContainer,
+          picker.property,
+          picker.metaClass,
+        );
+        if (bound) {
+          return bound;
+        }
+      }
     }
-  if (entityPickerMetaClass?.trim()) {
-      return entityPickerMetaClass.trim();
-    }
-    return undefined;
+    return resolveContextEntity(dataGridContainerId);
   };
 
   const push = (draft: Omit<UiNavigationEdge, 'id'>) => {
@@ -93,7 +112,7 @@ export function extractXmlNavigationEdges(opts: XmlNavigationExtractOptions): Ui
     props: Record<string, string>,
     snippetLine: number,
   ) => {
-    const entity = resolveContextEntity(dataGridContainerId);
+    const entity = resolveActionEntity(type);
     const explicitViewId = props.viewId ?? props.view ?? props.detailViewId;
     const explicitClass = props.viewClass;
 
@@ -131,7 +150,7 @@ export function extractXmlNavigationEdges(opts: XmlNavigationExtractOptions): Ui
 
     if (entity) {
       const detail = index.detailViewForEntity(entity);
-      if (type === 'list_create' || type === 'list_edit' || type === 'entity_open') {
+      if (type === 'list_create' || type === 'list_edit') {
         push({
           kind,
           fromViewId,
@@ -169,6 +188,18 @@ export function extractXmlNavigationEdges(opts: XmlNavigationExtractOptions): Ui
         });
         return;
       }
+      if (type === 'entity_open' || type === 'entity_openComposition') {
+        push({
+          kind,
+          fromViewId,
+          toViewId: detail?.viewId,
+          targetEntityFqn: entity,
+          confidence: detail ? 'derived' : 'derived',
+          sourceKind: 'xml-action',
+          evidence: [{ file, line: snippetLine, snippet: lineSnippet(source, snippetLine) }],
+        });
+        return;
+      }
     }
 
     push({
@@ -193,8 +224,12 @@ export function extractXmlNavigationEdges(opts: XmlNavigationExtractOptions): Ui
       dataGridContainerId = attrs.dataContainer;
     }
 
-    if (local === 'entityPicker' || local === 'entityComboBox') {
-      entityPickerMetaClass = attrs.metaClass ?? attrs.class;
+    if (ENTITY_FIELD_TAGS.has(local)) {
+      pickerStack.push({
+        dataContainer: attrs.dataContainer,
+        property: attrs.property,
+        metaClass: attrs.metaClass ?? attrs.class,
+      });
     }
 
     if (local === 'action') {
@@ -280,8 +315,8 @@ export function extractXmlNavigationEdges(opts: XmlNavigationExtractOptions): Ui
     if (local === 'dataGrid' || local === 'treeDataGrid') {
       dataGridContainerId = undefined;
     }
-    if (local === 'entityPicker' || local === 'entityComboBox') {
-      entityPickerMetaClass = undefined;
+    if (ENTITY_FIELD_TAGS.has(local)) {
+      pickerStack.pop();
     }
     stack.pop();
   });
