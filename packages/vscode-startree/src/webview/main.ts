@@ -2,6 +2,7 @@ import { PoincareViewer } from '@digitilius/poincare';
 
 import type { PoincareGraphPayload } from '../adapt-focus-graph.js';
 import { FOCUS_KIND_BUCKETS, bucketLabel, type FocusKindBucket } from '../kinds.js';
+import { buildInspectorState, firstSelectedNodeId } from './inspector.js';
 import type { ExtensionToWebviewMessage, StarTreeTheme } from './messages.js';
 
 declare const acquireVsCodeApi: () => {
@@ -13,6 +14,10 @@ const vscode = acquireVsCodeApi();
 let viewer: PoincareViewer | undefined;
 let selectedNodeId: string | undefined;
 let lastNodes = new Map<string, { label: string; metadata?: Record<string, unknown> }>();
+let extCanBack = false;
+let extCanForward = false;
+let viewerCanBack = false;
+let viewerCanForward = false;
 
 const elBack = document.getElementById('btn-back') as HTMLButtonElement;
 const elForward = document.getElementById('btn-forward') as HTMLButtonElement;
@@ -37,9 +42,9 @@ function setBreadcrumb(text: string): void {
   elBreadcrumb.textContent = text;
 }
 
-function updateHistoryButtons(canBack: boolean, canForward: boolean): void {
-  elBack.disabled = !canBack;
-  elForward.disabled = !canForward;
+function syncNavButtons(): void {
+  elBack.disabled = !(viewerCanBack || extCanBack);
+  elForward.disabled = !(viewerCanForward || extCanForward);
 }
 
 function ensureKindPills(filter: Record<FocusKindBucket, boolean>): void {
@@ -70,15 +75,27 @@ function ensureKindPills(filter: Record<FocusKindBucket, boolean>): void {
 function destroyViewer(): void {
   viewer?.destroy();
   viewer = undefined;
-  elHost.innerHTML = '';
+  viewerCanBack = false;
+  viewerCanForward = false;
 }
 
-async function mountGraph(payload: PoincareGraphPayload, theme: StarTreeTheme): Promise<void> {
+function showEmptyCanvas(message: string): void {
   destroyViewer();
+  elHost.innerHTML = `<p class="empty-state">${escapeText(message)}</p>`;
+  setBreadcrumb('(no graph)');
+  syncNavButtons();
+}
+
+async function mountGraph(
+  payload: PoincareGraphPayload,
+  theme: StarTreeTheme,
+  emptyMessage?: string,
+): Promise<void> {
+  destroyViewer();
+  elHost.innerHTML = '';
   lastNodes = new Map(payload.nodes.map((n) => [n.id, { label: n.label, metadata: n.metadata }]));
   if (payload.nodes.length === 0) {
-    setBreadcrumb('(empty graph)');
-    updateHistoryButtons(false, false);
+    showEmptyCanvas(emptyMessage ?? 'No nodes to display for this focus.');
     return;
   }
   viewer = new PoincareViewer({
@@ -90,21 +107,25 @@ async function mountGraph(payload: PoincareGraphPayload, theme: StarTreeTheme): 
   });
   await viewer.ready;
   viewer.on('historyChanged', ({ canBack, canForward }) => {
-    updateHistoryButtons(canBack, canForward);
+    viewerCanBack = canBack;
+    viewerCanForward = canForward;
+    syncNavButtons();
   });
   viewer.on('focusChanged', ({ focusId }) => {
     const label = lastNodes.get(focusId)?.label ?? focusId;
     setBreadcrumb(label);
     clearSelection();
   });
-  viewer.on('selectionChange', ({ ids }) => {
-    const id = ids[0];
+  viewer.on('selectionChange', (payload) => {
+    const id = firstSelectedNodeId(payload);
     if (id) {
       selectNode(id);
     }
   });
   const hist = viewer.getHistory();
-  updateHistoryButtons(hist.canBack, hist.canForward);
+  viewerCanBack = hist.canBack;
+  viewerCanForward = hist.canForward;
+  syncNavButtons();
   const focusLabel = lastNodes.get(payload.initialFocus)?.label ?? payload.initialFocus;
   setBreadcrumb(focusLabel);
 }
@@ -115,38 +136,14 @@ function clearSelection(): void {
 }
 
 function selectNode(nodeId: string): void {
-  selectedNodeId = nodeId;
-  const node = lastNodes.get(nodeId);
-  const md = node?.metadata ?? {};
-  const kind = String(md.kind ?? '—');
-  const rows: Array<[string, string]> = [
-    ['Label', node?.label ?? nodeId],
-    ['Kind', kind],
-  ];
-  if (md.module) {
-    rows.push(['Module', String(md.module)]);
-  }
-  if (md.subtitle) {
-    rows.push(['Subtitle', String(md.subtitle)]);
-  }
-  if (md.badge) {
-    rows.push(['Badge', String(md.badge)]);
-  }
-  if (md.confidence) {
-    rows.push(['Confidence', String(md.confidence)]);
-  }
-  if (md.file) {
-    rows.push(['File', String(md.file)]);
-  }
-  elMeta.innerHTML = rows
-    .map(
-      ([k, v]) =>
-        `<dt>${escapeText(k)}</dt><dd>${escapeText(v)}</dd>`,
-    )
+  const state = buildInspectorState(nodeId, lastNodes.get(nodeId));
+  selectedNodeId = state.nodeId;
+  elMeta.innerHTML = state.rows
+    .map(([k, v]) => `<dt>${escapeText(k)}</dt><dd>${escapeText(v)}</dd>`)
     .join('');
-  elInspector.classList.remove('hidden');
-  btnOpenUiNav.classList.toggle('hidden', kind !== 'view' && kind !== 'menu-item');
-  btnOpenSlice.classList.toggle('hidden', kind !== 'entity' && kind !== 'enum');
+  elInspector.classList.toggle('hidden', !state.visible);
+  btnOpenUiNav.classList.toggle('hidden', !state.showUiNav);
+  btnOpenSlice.classList.toggle('hidden', !state.showEntitySlice);
 }
 
 function escapeText(s: string): string {
@@ -163,19 +160,23 @@ function applyExtensionMessage(msg: ExtensionToWebviewMessage): void {
       break;
     case 'setHistory':
       setBreadcrumb(msg.breadcrumb);
-      updateHistoryButtons(msg.canBack, msg.canForward);
+      extCanBack = msg.canBack;
+      extCanForward = msg.canForward;
+      syncNavButtons();
       break;
     case 'setGraph':
       elDepth.value = String(msg.depth);
       elMaxNodes.value = String(msg.maxNodes);
       ensureKindPills(msg.kindFilter);
+      extCanBack = msg.canBack;
+      extCanForward = msg.canForward;
       if (msg.notice) {
         elNotice.hidden = false;
         elNotice.textContent = msg.notice;
       } else {
         elNotice.hidden = true;
       }
-      void mountGraph(msg.graph, msg.theme);
+      void mountGraph(msg.graph, msg.theme, msg.emptyMessage);
       break;
     default:
       break;
@@ -183,25 +184,27 @@ function applyExtensionMessage(msg: ExtensionToWebviewMessage): void {
 }
 
 elBack.addEventListener('click', () => {
-  void viewer?.back().then((r) => {
-    if (r) {
-      updateHistoryButtons(
-        viewer?.getHistory().canBack ?? false,
-        viewer?.getHistory().canForward ?? false,
-      );
+  void (async () => {
+    if (viewer) {
+      const r = await viewer.back();
+      if (r) {
+        return;
+      }
     }
-  });
+    post({ type: 'navigate', target: 'back' });
+  })();
 });
 
 elForward.addEventListener('click', () => {
-  void viewer?.forward().then((r) => {
-    if (r) {
-      updateHistoryButtons(
-        viewer?.getHistory().canBack ?? false,
-        viewer?.getHistory().canForward ?? false,
-      );
+  void (async () => {
+    if (viewer) {
+      const r = await viewer.forward();
+      if (r) {
+        return;
+      }
     }
-  });
+    post({ type: 'navigate', target: 'forward' });
+  })();
 });
 
 elDepth.addEventListener('change', () => {

@@ -16,6 +16,7 @@ export type ExtensionToWebviewMessage =
       kindFilter: Record<FocusKindBucket, boolean>;
       theme: StarTreeTheme;
       notice?: string;
+      emptyMessage?: string;
     }
   | { type: 'setTheme'; theme: StarTreeTheme }
   | { type: 'setHistory'; breadcrumb: string; canBack: boolean; canForward: boolean };

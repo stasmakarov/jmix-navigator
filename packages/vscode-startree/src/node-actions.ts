@@ -18,12 +18,14 @@ export function viewIdFromNodeId(nodeId: string): string | undefined {
   return id.length > 0 ? id : undefined;
 }
 
-export function isViewKind(kind: string): boolean {
-  return kind === 'view' || kind === 'menu-item';
+/** True only for focus-graph view nodes (`view:…`), not menu items. */
+export function isViewNodeId(nodeId: string): boolean {
+  return nodeId.startsWith('view:');
 }
 
-export function isEntityKind(kind: string): boolean {
-  return kind === 'entity' || kind === 'enum';
+/** True only for entity nodes (`entity:…`), not enums. */
+export function isEntityNodeId(nodeId: string): boolean {
+  return nodeId.startsWith('entity:');
 }
 
 export function kindFromMetadata(metadata: Record<string, unknown> | undefined): FocusGraphNodeKind | string {

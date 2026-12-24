@@ -3,13 +3,14 @@ import crypto from 'node:crypto';
 import * as vscode from 'vscode';
 
 import { adaptFocusGraphToPoincare } from './adapt-focus-graph.js';
+import { FocusCenterHistory } from './focus-center-history.js';
+import { focusGraphEmptyMessage } from './focus-empty-message.js';
 import { DEFAULT_KIND_FILTER, type FocusKindBucket } from './kinds.js';
 import {
   entityNameFromNodeId,
-  isEntityKind,
-  isViewKind,
-  kindFromMetadata,
   viewIdFromNodeId,
+  isEntityNodeId,
+  isViewNodeId,
 } from './node-actions.js';
 import { vscodeThemeToStarTree } from './theme.js';
 import type { ExtensionToWebviewMessage } from './webview/messages.js';
@@ -27,6 +28,7 @@ export class FocusViewPanelManager implements vscode.Disposable {
   private lastGraphNodeById = new Map<string, { kind: string; label: string; metadata: Record<string, unknown> }>();
   private webviewReady = false;
   private pendingPost: ExtensionToWebviewMessage | undefined;
+  private readonly centerHistory = new FocusCenterHistory();
   private readonly disposables: vscode.Disposable[] = [];
 
   constructor(
@@ -75,11 +77,14 @@ export class FocusViewPanelManager implements vscode.Disposable {
     }
     this.panel.reveal(vscode.ViewColumn.Beside);
     if (this.centerId) {
-      await this.reload(this.centerId);
+      await this.reload(this.centerId, { recordHistory: true });
     }
   }
 
-  async reload(centerId?: string): Promise<void> {
+  async reload(
+    centerId?: string,
+    options: { recordHistory?: boolean } = {},
+  ): Promise<void> {
     const api = await this.getApi();
     if (!api || !this.panel) {
       return;
@@ -90,6 +95,9 @@ export class FocusViewPanelManager implements vscode.Disposable {
       return;
     }
     this.centerId = focusId;
+    if (options.recordHistory) {
+      this.centerHistory.push(focusId);
+    }
     const graph = await api.getFocusGraph(focusId, {
       depth: this.depth,
       maxNodes: this.maxNodes,
@@ -103,11 +111,13 @@ export class FocusViewPanelManager implements vscode.Disposable {
       });
     }
     const adapted = adaptFocusGraphToPoincare(graph, { kindFilter: this.kindFilter });
+    const emptyMessage =
+      graph === undefined ? focusGraphEmptyMessage(focusId) : undefined;
     const label =
       this.lastGraphNodeById.get(focusId)?.label ??
       graph?.nodes.find((n) => n.id === focusId)?.label ??
       focusId;
-    await this.postGraph(graph, undefined, adapted, label);
+    await this.postGraph(graph, undefined, adapted, label, emptyMessage);
   }
 
   subscribeToModelRefresh(api: JmixNavigatorApi): vscode.Disposable {
@@ -116,6 +126,20 @@ export class FocusViewPanelManager implements vscode.Disposable {
         void this.reload(this.centerId);
       }
     });
+  }
+
+  private navigateCenterHistory(delta: -1 | 1): void {
+    const target = this.centerHistory.navigate(delta);
+    if (target) {
+      void this.reload(target, { recordHistory: false });
+    }
+  }
+
+  private centerHistoryNavFlags(): { canBack: boolean; canForward: boolean } {
+    return {
+      canBack: this.centerHistory.canBack,
+      canForward: this.centerHistory.canForward,
+    };
   }
 
   private setHtml(): void {
@@ -148,22 +172,29 @@ export class FocusViewPanelManager implements vscode.Disposable {
     notice?: string,
     adapted = adaptFocusGraphToPoincare(graph, { kindFilter: this.kindFilter }),
     breadcrumb?: string,
+    emptyMessage?: string,
   ): Promise<void> {
     const theme = vscodeThemeToStarTree(vscode.window.activeColorTheme.kind);
     const crumb =
       breadcrumb ??
       (graph?.nodes.find((n) => n.id === graph.centerId)?.label ?? graph?.centerId ?? '');
+    const hist = this.centerHistoryNavFlags();
     const msg: ExtensionToWebviewMessage = {
       type: 'setGraph',
       graph: adapted,
       breadcrumb: crumb,
-      canBack: false,
-      canForward: false,
+      canBack: hist.canBack,
+      canForward: hist.canForward,
       depth: this.depth,
       maxNodes: this.maxNodes,
       kindFilter: { ...this.kindFilter },
       theme,
       notice,
+      emptyMessage:
+        emptyMessage ??
+        (adapted.nodes.length === 0 && graph !== undefined
+          ? 'All nodes were filtered out. Adjust kind pills or hops.'
+          : undefined),
     };
     await this.postMessage(msg);
   }
@@ -201,7 +232,11 @@ export class FocusViewPanelManager implements vscode.Disposable {
         }
         break;
       case 'navigate':
-        // Back/forward is handled inside the webview via PoincareViewer history.
+        if (msg.target === 'back') {
+          this.navigateCenterHistory(-1);
+        } else {
+          this.navigateCenterHistory(1);
+        }
         break;
       case 'setDepth':
         this.depth = msg.depth;
@@ -223,7 +258,7 @@ export class FocusViewPanelManager implements vscode.Disposable {
         break;
       case 'focusHere':
         this.centerId = msg.nodeId;
-        await this.reload(msg.nodeId);
+        await this.reload(msg.nodeId, { recordHistory: true });
         break;
       case 'nodeSelected':
         break;
@@ -239,10 +274,8 @@ export class FocusViewPanelManager implements vscode.Disposable {
         break;
       }
       case 'openUiNav': {
-        const node = this.lastGraphNodeById.get(msg.nodeId);
-        const kind = node?.kind ?? kindFromMetadata(node?.metadata);
         const viewId = viewIdFromNodeId(msg.nodeId);
-        if (!isViewKind(String(kind)) || !viewId) {
+        if (!isViewNodeId(msg.nodeId) || !viewId) {
           void vscode.window.showWarningMessage('UI navigation map is available for view nodes only.');
           return;
         }
@@ -251,9 +284,7 @@ export class FocusViewPanelManager implements vscode.Disposable {
       }
       case 'openEntitySlice': {
         const entity = entityNameFromNodeId(msg.nodeId);
-        const node = this.lastGraphNodeById.get(msg.nodeId);
-        const kind = node?.kind ?? kindFromMetadata(node?.metadata);
-        if (!entity || !isEntityKind(String(kind))) {
+        if (!entity || !isEntityNodeId(msg.nodeId)) {
           void vscode.window.showWarningMessage('Entity slice is available for entity nodes only.');
           return;
         }
