@@ -29,3 +29,24 @@ export {
   parseGradleDependencies,
   type RawGradleDependency,
 } from './group-add-ons.js';
+export {
+  buildTableLensMetrics,
+  DEFAULT_TABLE_LENS_THRESHOLDS,
+  type BuildTableLensMetricsOptions,
+  type TableLensAnomaly,
+  type TableLensAnomalyCode,
+  type TableLensEntityRow,
+  type TableLensMetrics,
+  type TableLensSummary,
+  type TableLensThresholds,
+  type TableLensViewRow,
+} from './table-lens.js';
+export {
+  searchBusinessTerms,
+  type SearchBusinessTermsOptions,
+  type ThingFinderFacets,
+  type ThingFinderHit,
+  type ThingFinderKind,
+  type ThingFinderMatchedIn,
+  type ThingFinderSearchResult,
+} from './thing-finder.js';
