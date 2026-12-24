@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<view xmlns="http://jmix.io/schema/flowui/view" title="Question">
+    <data>
+        <instance id="questionDc" class="com.fixture.entity.Question">
+            <collection id="answersDc" property="answers"/>
+        </instance>
+    </data>
+    <layout>
+        <dataGrid id="answersTable" dataContainer="answersDc" width="100%">
+            <actions>
+                <action id="createAnswer" type="list_create"/>
+            </actions>
+        </dataGrid>
+    </layout>
+</view>

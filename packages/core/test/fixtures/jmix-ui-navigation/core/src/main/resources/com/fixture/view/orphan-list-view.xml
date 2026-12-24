@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<view xmlns="http://jmix.io/schema/flowui/view" title="Orphan">
+    <data>
+        <collection id="orphanDc" class="com.fixture.entity.Order"/>
+    </data>
+    <layout/>
+</view>

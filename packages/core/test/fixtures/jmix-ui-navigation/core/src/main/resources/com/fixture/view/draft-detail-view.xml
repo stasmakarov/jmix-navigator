@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<view xmlns="http://jmix.io/schema/flowui/view"
+      title="Draft detail">
+    <data>
+        <instance id="draftDc" class="com.fixture.entity.Draft">
+            <fetchPlan extends="_instance_name"/>
+            <loader id="draftDl"/>
+        </instance>
+        <collection id="usersDc" class="com.fixture.entity.User">
+            <fetchPlan extends="_base"/>
+            <loader id="usersDl"/>
+        </collection>
+    </data>
+    <layout/>
+</view>
