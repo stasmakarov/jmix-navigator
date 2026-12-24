@@ -1,0 +1,9 @@
+Jmix Navigator StarTree (stasmakarov/jmix-navigator-startree) — Copyright 2025-2026 Stas Makarov.
+
+This companion extension is licensed under the PolyForm Small Business License 1.0.0 (`LICENSE`).
+
+Required Notice: Copyright 2025-2026 Digitilius — `@digitilius/poincare` 0.2.0 at commit `3def1f78e963716a985ea6b2f512c3878630ebfe` (vendored tarball under `vendor/` at build time; not shipped in the VSIX).
+
+Required Notice: Copyright 2018-2026 Michael Glatzhofer (https://github.com/glouwa/d3-hypertree) — upstream `d3-hypertree` vendored inside `@digitilius/poincare` at commit `b0fd56441df9d8aa2b4dab170c35d52bc7b32daf`.
+
+See `THIRD_PARTY_LICENSES` for additional third-party attribution carried from the Poincaré package.

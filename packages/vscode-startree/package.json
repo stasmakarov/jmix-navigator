@@ -1,0 +1,89 @@
+{
+  "name": "jmix-navigator-startree",
+  "displayName": "Jmix Navigator StarTree",
+  "description": "Hyperbolic focus-graph explorer for Jmix Navigator (companion extension)",
+  "version": "0.1.0",
+  "publisher": "stasmakarov",
+  "license": "PolyForm-Small-Business-1.0.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/stasmakarov/jmix-navigator.git",
+    "directory": "packages/vscode-startree"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "jmix",
+    "navigator",
+    "graph",
+    "poincare",
+    "hyperbolic"
+  ],
+  "extensionDependencies": [
+    "stasmakarov.jmix-navigator"
+  ],
+  "activationEvents": [
+    "onCommand:jmixNavigatorStartree.openFocusView",
+    "onCommand:jmixNavigatorStartree.focusNode"
+  ],
+  "main": "./dist/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "jmixNavigatorStartree.openFocusView",
+        "title": "Jmix Navigator StarTree: Open Focus View",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "jmixNavigatorStartree.focusNode",
+        "title": "Jmix Navigator StarTree: Focus Object"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "jmixNavigatorStartree.openFocusView",
+          "when": "view == jmixNavigator.projectTree",
+          "group": "navigation@4"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "jmixNavigatorStartree.openFocusView"
+        },
+        {
+          "command": "jmixNavigatorStartree.focusNode"
+        }
+      ]
+    }
+  },
+  "dependencies": {
+    "@digitilius/poincare": "file:vendor/digitilius-poincare-0.2.0-3def1f7.tgz"
+  },
+  "scripts": {
+    "build": "node ./scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "package": "node ./scripts/package.mjs",
+    "vscode:prepublish": "node ./scripts/build.mjs --production"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.1",
+    "esbuild": "^0.24.0",
+    "jmix-navigator": "*",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

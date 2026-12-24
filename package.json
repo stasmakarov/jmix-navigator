@@ -13,10 +13,11 @@
   ],
   "scripts": {
     "typecheck": "npm run build -w @jmix-navigator/core && npm run typecheck --workspaces --if-present",
-    "test": "npm run build -w @jmix-navigator/core && npm run test -w @jmix-navigator/core && npm run build -w @jmix-navigator/cli && npm run test -w @jmix-navigator/cli && npm run build -w @jmix-navigator/mcp-server && npm run test -w @jmix-navigator/mcp-server && npm run test -w jmix-navigator",
-    "build": "npm run build -w @jmix-navigator/core && npm run build -w @jmix-navigator/cli && npm run build -w @jmix-navigator/mcp-server && npm run build -w jmix-navigator",
+    "test": "npm run build -w @jmix-navigator/core && npm run test -w @jmix-navigator/core && npm run build -w @jmix-navigator/cli && npm run test -w @jmix-navigator/cli && npm run build -w @jmix-navigator/mcp-server && npm run test -w @jmix-navigator/mcp-server && npm run build -w jmix-navigator && npm run test -w jmix-navigator && npm run build -w jmix-navigator-startree && npm run test -w jmix-navigator-startree",
+    "build": "npm run build -w @jmix-navigator/core && npm run build -w @jmix-navigator/cli && npm run build -w @jmix-navigator/mcp-server && npm run build -w jmix-navigator && npm run build -w jmix-navigator-startree",
     "package": "npm run build -w @jmix-navigator/core && npm run build -w @jmix-navigator/cli && npm run package -w jmix-navigator",
-    "lint": "eslint packages/core packages/cli packages/mcp-server packages/vscode",
+    "package:startree": "npm run package -w jmix-navigator-startree",
+    "lint": "eslint packages/core packages/cli packages/mcp-server packages/vscode packages/vscode-startree",
     "scan": "node packages/cli/dist/cli.js scan"
   },
   "devDependencies": {
