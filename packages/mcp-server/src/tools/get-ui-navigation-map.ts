@@ -6,7 +6,7 @@ import {
 } from '@jmix-navigator/core';
 
 import { buildMcpEnvelope } from '../envelope.js';
-import { mcpToolSuccess } from '../tool-result.js';
+import { mcpToolError, mcpToolSuccess } from '../tool-result.js';
 import type { SnapshotView } from '../snapshot-cache.js';
 import { filterUiNavigationMapByViewId } from './projection-helpers.js';
 
@@ -19,6 +19,14 @@ export interface GetUiNavigationMapInput {
 
 export type GetUiNavigationMapData = UiNavigationMap & { mermaid?: string };
 
+function projectViewIds(snapshotView: SnapshotView): Set<string> {
+  const ids = new Set<string>();
+  for (const view of snapshotView.scan.views) {
+    ids.add(view.viewId);
+  }
+  return ids;
+}
+
 export function runGetUiNavigationMap(
   snapshotView: SnapshotView,
   input: GetUiNavigationMapInput,
@@ -27,8 +35,19 @@ export function runGetUiNavigationMap(
   const format = input.format ?? 'json';
   let map = buildUiNavigationMap(workspaceRoot, snapshotView.scan, { respectCursorIgnore: true });
 
-  if (input.viewId?.trim()) {
-    map = filterUiNavigationMapByViewId(map, input.viewId.trim());
+  const viewIdFilter = input.viewId?.trim();
+  if (viewIdFilter) {
+    if (!projectViewIds(snapshotView).has(viewIdFilter)) {
+      const envelope = buildMcpEnvelope({
+        coreSchemaVersion: SCHEMA_VERSION,
+        modelRevision: snapshotView.modelRevision,
+        truncated: false,
+        stale: snapshotView.stale,
+        data: { viewId: viewIdFilter },
+      });
+      return mcpToolError(envelope, `Unknown view: "${viewIdFilter}"`, workspaceRoot);
+    }
+    map = filterUiNavigationMapByViewId(map, viewIdFilter);
   }
 
   const data: GetUiNavigationMapData = { ...map };

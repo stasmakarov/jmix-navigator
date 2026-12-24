@@ -107,6 +107,14 @@ describe('Phase 4 projection MCP tools', () => {
     const mermaidData = envelopeFromTool(mermaidResult).data as { mermaid: string };
     expect(mermaidData.mermaid).toMatch(/flowchart|graph/i);
 
+    const unknownView = await client.callTool({
+      name: 'get_ui_navigation_map',
+      arguments: { viewId: 'NoSuchView_xyz_999' },
+    });
+    expect(unknownView.isError).toBe(true);
+    expect(String(unknownView.content?.[0]?.text ?? '')).toMatch(/Unknown view/);
+    expect(containsWorkspaceRoot(JSON.stringify(unknownView), NAV_ROOT)).toBe(false);
+
     expect(containsWorkspaceRoot(JSON.stringify(jsonResult), NAV_ROOT)).toBe(false);
     await client.close();
   });
@@ -235,19 +243,40 @@ describe('Phase 4 projection MCP tools', () => {
     await client.close();
   });
 
-  it('get_schema_chronology returns tables on e2e fixture', async () => {
+  it('get_schema_chronology returns tables on e2e fixture with default cap', async () => {
     const client = await connectInMemory(E2E_ROOT);
     const result = await client.callTool({
       name: 'get_schema_chronology',
-      arguments: { limit: 20 },
+      arguments: {},
     });
     expect(result.isError).toBeFalsy();
-    const data = envelopeFromTool(result).data as {
+    const env = envelopeFromTool(result);
+    const data = env.data as {
       tables: unknown[];
       orderedChangesets: unknown[];
     };
     expect(data.tables.length).toBeGreaterThan(0);
-    expect(data.orderedChangesets.length).toBeLessThanOrEqual(20);
+    expect(data.orderedChangesets.length).toBeLessThanOrEqual(100);
+
+    const fullData = env.data as {
+      tables: { tableName: string; changesets: unknown[] }[];
+      orderedChangesets: unknown[];
+    };
+    const sampleTable = fullData.tables[0]!.tableName;
+    const filteredResult = await client.callTool({
+      name: 'get_schema_chronology',
+      arguments: { table: sampleTable, limit: 50 },
+    });
+    const filteredData = envelopeFromTool(filteredResult).data as {
+      tables: { tableName: string; changesets: unknown[] }[];
+      orderedChangesets: unknown[];
+    };
+    expect(filteredData.tables.length).toBeGreaterThan(0);
+    expect(filteredData.orderedChangesets.length).toBeGreaterThan(0);
+    expect(filteredData.orderedChangesets.length).toBeLessThanOrEqual(50);
+    expect(filteredData.orderedChangesets.length).toBeLessThanOrEqual(
+      fullData.orderedChangesets.length,
+    );
     await client.close();
   });
 

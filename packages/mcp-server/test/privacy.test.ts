@@ -35,6 +35,14 @@ describe('workspace path redaction', () => {
     expect(redactWorkspacePaths(`root ${tmpWs}`, tmpWs)).toBe('root .');
   });
 
+  it('redacts bare workspace root before closing quotes in error messages', () => {
+    const quoted = `Unknown entity: "${tmpWs}"`;
+    const singleQuoted = `Unknown entity: '${tmpWs}'`;
+    expect(redactWorkspacePaths(quoted, tmpWs)).toBe('Unknown entity: "."');
+    expect(redactWorkspacePaths(singleQuoted, tmpWs)).toBe("Unknown entity: '.'");
+    expect(containsWorkspaceRoot(redactWorkspacePaths(quoted, tmpWs), tmpWs)).toBe(false);
+  });
+
   it('strips slash and backslash root variants (prefix + one separator)', () => {
     const prefixes = workspaceRootPrefixes(root);
     const forward = root.replace(/\\/g, '/');

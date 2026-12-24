@@ -781,7 +781,7 @@ export function createJmixNavigatorMcpServer(
           .min(1)
           .max(500)
           .optional()
-          .describe('Cap changesets per table and global ordered list'),
+          .describe('Cap tables, changesets per table, and ordered list (default 100)'),
       },
       annotations: READ_ONLY_ANNOTATIONS,
     },

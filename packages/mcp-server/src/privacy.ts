@@ -39,12 +39,15 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** Characters that may follow a bare workspace root (not a path continuation). */
+const BARE_ROOT_BOUNDARY_RE = /[\s"'(),.;:!?\]\\}:`\n]/;
+
 /** True when `ch` ends a bare-root match (root not followed by a path segment). */
 function isBareRootBoundaryChar(ch: string | undefined): boolean {
   if (ch === undefined) {
     return true;
   }
-  return /[\s'"(),;:`\n,]/.test(ch);
+  return BARE_ROOT_BOUNDARY_RE.test(ch);
 }
 
 function redactForBaseRoot(text: string, baseRoot: string): string {
@@ -59,7 +62,10 @@ function redactForBaseRoot(text: string, baseRoot: string): string {
   let out = text.replace(withSep, '');
 
   // Bare prefix at boundary: replace with "."
-  const bare = new RegExp(`${escaped}(?=($|[\\s'(),;:\`\\n,]))`, 'g');
+  const bare = new RegExp(
+    `${escaped}(?=($|[\\s"'(),.;:!?\\]\\}:\\u0060\\n]))`,
+    'g',
+  );
   out = out.replace(bare, '.');
 
   return out;
