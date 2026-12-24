@@ -18,7 +18,7 @@ export class TableLensPanelManager implements vscode.Disposable {
   private panel: vscode.WebviewPanel | undefined;
   private shellLoaded = false;
   private webviewReady = false;
-  private pendingPost: TableLensExtensionToWebviewMessage | undefined;
+  private pendingData: Extract<TableLensExtensionToWebviewMessage, { type: 'setData' }> | undefined;
   private readonly disposables: vscode.Disposable[] = [];
   private panelDisposables: vscode.Disposable[] = [];
 
@@ -60,7 +60,7 @@ export class TableLensPanelManager implements vscode.Disposable {
         this.panel = undefined;
         this.shellLoaded = false;
         this.webviewReady = false;
-        this.pendingPost = undefined;
+        this.pendingData = undefined;
         this.clearPanelDisposables();
       });
       this.panel.webview.onDidReceiveMessage((msg) => {
@@ -99,9 +99,9 @@ export class TableLensPanelManager implements vscode.Disposable {
     switch (parsed.type) {
       case 'ready':
         this.webviewReady = true;
-        if (this.pendingPost) {
-          const pending = this.pendingPost;
-          this.pendingPost = undefined;
+        if (this.pendingData) {
+          const pending = this.pendingData;
+          this.pendingData = undefined;
           await this.panel?.webview.postMessage(pending);
         } else {
           await this.pushData();
@@ -158,7 +158,7 @@ export class TableLensPanelManager implements vscode.Disposable {
     });
     this.shellLoaded = false;
     this.webviewReady = false;
-    this.pendingPost = undefined;
+    this.pendingData = undefined;
     this.clearPanelDisposables();
   }
 
@@ -167,15 +167,20 @@ export class TableLensPanelManager implements vscode.Disposable {
   }
 
   private async postTheme(): Promise<void> {
-    await this.postMessage({ type: 'setTheme', theme: this.currentTheme() });
+    if (!this.panel || !this.webviewReady) {
+      return;
+    }
+    await this.panel.webview.postMessage({ type: 'setTheme', theme: this.currentTheme() });
   }
 
-  private async postMessage(msg: TableLensExtensionToWebviewMessage): Promise<void> {
+  private async postSetData(
+    msg: Extract<TableLensExtensionToWebviewMessage, { type: 'setData' }>,
+  ): Promise<void> {
     if (!this.panel) {
       return;
     }
     if (!this.webviewReady) {
-      this.pendingPost = msg;
+      this.pendingData = msg;
       return;
     }
     await this.panel.webview.postMessage(msg);
@@ -211,6 +216,6 @@ export class TableLensPanelManager implements vscode.Disposable {
       summary,
       theme: this.currentTheme(),
     };
-    await this.postMessage(msg);
+    await this.postSetData(msg);
   }
 }

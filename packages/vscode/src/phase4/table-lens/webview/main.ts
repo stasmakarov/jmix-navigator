@@ -1,6 +1,6 @@
-import type { TableLensSummary } from '@jmix-navigator/core';
 import { TableLensViewer, type TableLensRow, type TableLensThemeName } from '@digitilius/tablelens';
 
+import { tableLensHeaderCountsFromHeaderRows } from '../table-lens-header-counts.js';
 import type { TableLensExtensionToWebviewMessage } from './messages.js';
 
 declare const acquireVsCodeApi: () => {
@@ -34,15 +34,14 @@ function escapeText(s: string): string {
     .replace(/>/g, '&gt;');
 }
 
-function renderSummary(summary: TableLensSummary): void {
-  const totals = summary.totals;
-  const anomalyTotal = Object.values(summary.anomalyCounts).reduce((a, b) => a + b, 0);
+function renderSummaryFromDatasetRows(rows: TableLensRow[]): void {
+  const counts = tableLensHeaderCountsFromHeaderRows(rows);
   elSummary.innerHTML = [
-    ['Entities', totals.entities],
-    ['Views', totals.views],
-    ['Roles', totals.roles],
-    ['Modules', totals.modules],
-    ['Anomalies', anomalyTotal],
+    ['Entities', counts.entities],
+    ['Views', counts.views],
+    ['Roles', counts.roles],
+    ['Modules', counts.modules],
+    ['Anomalies', counts.anomalies],
   ]
     .map(([label, value]) => `<dt>${escapeText(String(label))}</dt><dd>${value}</dd>`)
     .join('');
@@ -120,7 +119,7 @@ function applyMessage(msg: TableLensExtensionToWebviewMessage): void {
       viewer?.setTheme(msg.theme);
       break;
     case 'setData': {
-      renderSummary(msg.summary);
+      renderSummaryFromDatasetRows(msg.dataset.rows);
       const v = ensureViewer(msg.theme);
       v.setTheme(msg.theme);
       v.setData(msg.dataset);

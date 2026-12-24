@@ -117,7 +117,8 @@ body {
   display: none;
 }
 
-.tl-root {
+.tl-root,
+.tl-root[data-tl-theme] {
   --tl-bg: var(--vscode-editor-background);
   --tl-fg: var(--vscode-foreground);
   --tl-border: var(--vscode-panel-border);
