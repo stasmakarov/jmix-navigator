@@ -33,7 +33,7 @@ describe('UI navigation map — PR #51 review fixes', () => {
     expect(map.unreachableViewCandidates.map((c) => c.viewId)).not.toContain('Answer.detail');
   });
 
-  it('entity_lookup on entityPicker property resolves referenced entity lookup view', async () => {
+  it('entity_lookup inherits formLayout dataContainer when entityPicker omits dataContainer', async () => {
     const model = await scanProject(NAV_ROOT);
     const map = buildUiNavigationMap(NAV_ROOT, model);
     const lookup = edge(map, 'TeaserBot.detail', 'TeaserCampaign.lookup', 'opensDialog');

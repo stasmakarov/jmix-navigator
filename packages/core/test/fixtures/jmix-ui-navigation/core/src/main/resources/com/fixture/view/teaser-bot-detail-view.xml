@@ -4,10 +4,12 @@
         <instance id="teaserBotDc" class="com.fixture.entity.TeaserBot"/>
     </data>
     <layout>
-        <entityPicker id="campaignField" dataContainer="teaserBotDc" property="campaign">
-            <actions>
-                <action id="entityLookup" type="entity_lookup"/>
-            </actions>
-        </entityPicker>
+        <formLayout dataContainer="teaserBotDc">
+            <entityPicker id="campaignField" property="campaign">
+                <actions>
+                    <action id="entityLookup" type="entity_lookup"/>
+                </actions>
+            </entityPicker>
+        </formLayout>
     </layout>
 </view>

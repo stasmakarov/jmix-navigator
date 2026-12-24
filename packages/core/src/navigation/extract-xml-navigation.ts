@@ -69,6 +69,8 @@ export function extractXmlNavigationEdges(opts: XmlNavigationExtractOptions): Ui
   let actionProps: Record<string, string> = {};
   let inActionProperties = false;
   let dataGridContainerId: string | undefined;
+  /** Nearest `dataContainer` inherited from ancestor layout elements (`formLayout`, `vbox`, …). */
+  const inheritedDataContainerStack: (string | undefined)[] = [];
   const pickerStack: { dataContainer?: string; property?: string; metaClass?: string }[] = [];
   let currentActionType: string | undefined;
   let currentActionLine = 1;
@@ -220,13 +222,17 @@ export function extractXmlNavigationEdges(opts: XmlNavigationExtractOptions): Ui
     const line = parser.line;
     stack.push({ local, attrs, line });
 
+    const parentDataContainer = inheritedDataContainerStack[inheritedDataContainerStack.length - 1];
+    const effectiveDataContainer = attrs.dataContainer?.trim() || parentDataContainer;
+    inheritedDataContainerStack.push(effectiveDataContainer);
+
     if (local === 'dataGrid' || local === 'treeDataGrid') {
       dataGridContainerId = attrs.dataContainer;
     }
 
     if (ENTITY_FIELD_TAGS.has(local)) {
       pickerStack.push({
-        dataContainer: attrs.dataContainer,
+        dataContainer: effectiveDataContainer,
         property: attrs.property,
         metaClass: attrs.metaClass ?? attrs.class,
       });
@@ -318,6 +324,7 @@ export function extractXmlNavigationEdges(opts: XmlNavigationExtractOptions): Ui
     if (ENTITY_FIELD_TAGS.has(local)) {
       pickerStack.pop();
     }
+    inheritedDataContainerStack.pop();
     stack.pop();
   });
 
