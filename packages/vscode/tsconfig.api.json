@@ -5,6 +5,7 @@
     "outDir": "types/api",
     "declaration": true,
     "declarationMap": true,
+    "emitDeclarationOnly": true,
     "noEmit": false,
     "types": ["node", "vscode"]
   },

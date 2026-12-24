@@ -1,1 +1,0 @@
-{"version":3,"file":"workspace-root.js","sourceRoot":"","sources":["workspace-root.ts"],"names":[],"mappings":";;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;AAEA,8DAEC;AAED,oDAEC;AARD,+CAAiC;AAEjC,SAAgB,yBAAyB;IACvC,OAAO,MAAM,CAAC,SAAS,CAAC,gBAAgB,EAAE,CAAC,CAAC,CAAC,CAAC;AAChD,CAAC;AAED,SAAgB,oBAAoB;IAClC,OAAO,yBAAyB,EAAE,EAAE,GAAG,CAAC,MAAM,CAAC;AACjD,CAAC"}

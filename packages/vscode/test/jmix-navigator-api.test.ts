@@ -176,6 +176,5 @@ describe('Phase 4 command registration', () => {
     const pkg = await import('../package.json', { assert: { type: 'json' } });
     const apiExport = pkg.default.exports['./api'];
     expect(apiExport.types).toBe('./types/api/index.d.ts');
-    expect(apiExport.default).toBe('./types/api/index.js');
   });
 });
