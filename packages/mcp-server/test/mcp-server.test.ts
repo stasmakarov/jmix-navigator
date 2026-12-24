@@ -67,9 +67,17 @@ describe('jmix-navigator MCP server', () => {
       'get_architecture_diagnostics',
       'get_effective_config',
       'get_entity_context',
+      'get_entity_er_diagram',
+      'get_entity_slice',
+      'get_focus_graph',
+      'get_grouped_entity_graph',
       'get_module_map',
+      'get_schema_chronology',
+      'get_semantic_diff',
       'get_service_context',
+      'get_table_lens_metrics',
       'get_task',
+      'get_ui_navigation_map',
       'get_view_context',
       'list_missing_translations',
       'list_skills',
@@ -81,6 +89,7 @@ describe('jmix-navigator MCP server', () => {
       'paths_between',
       'roles_for_entity',
       'roles_for_view',
+      'search_business_terms',
       'views_for_entity',
     ]);
 
@@ -244,7 +253,7 @@ describe('jmix-navigator MCP server', () => {
     const client = new Client({ name: 'spawn-test', version: '1.0.0' });
     await client.connect(transport);
     const tools = await client.listTools();
-    expect(tools.tools.length).toBe(20);
+    expect(tools.tools.length).toBe(29);
     await client.close();
   });
 
