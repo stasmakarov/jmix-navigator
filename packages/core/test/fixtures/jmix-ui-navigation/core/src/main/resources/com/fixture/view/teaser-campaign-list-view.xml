@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<view xmlns="http://jmix.io/schema/flowui/view" title="Teaser campaigns">
+    <data>
+        <collection id="campaignsDc" class="com.fixture.entity.TeaserCampaign"/>
+    </data>
+    <layout>
+        <dataGrid id="campaignsTable" dataContainer="campaignsDc"/>
+    </layout>
+</view>

@@ -20,6 +20,18 @@ function isLookupView(view: ViewFact): boolean {
   return /\.lookup$/i.test(view.viewId) || view.viewId.toLowerCase().includes('.lookup.');
 }
 
+function isDedicatedLookupViewId(viewId: string): boolean {
+  return viewId.endsWith('.lookup');
+}
+
+function preferredLookupView(current: ViewFact | undefined, candidate: ViewFact): ViewFact {
+  if (!current) {
+    return candidate;
+  }
+  const rank = (v: ViewFact): number => (isDedicatedLookupViewId(v.viewId) ? 2 : 1);
+  return rank(candidate) > rank(current) ? candidate : current;
+}
+
 export class ViewIndex {
   readonly viewsById = new Map<string, ViewFact[]>();
   readonly viewsByControllerFqn = new Map<string, ViewFact>();
@@ -90,9 +102,7 @@ export class ViewIndex {
     }
     if (view.standardViewKind === 'list') {
       if (lookup) {
-        if (!this.lookupByEntityFqn.has(hint)) {
-          this.lookupByEntityFqn.set(hint, view);
-        }
+        this.lookupByEntityFqn.set(hint, preferredLookupView(this.lookupByEntityFqn.get(hint), view));
       } else if (!this.primaryListByEntityFqn.has(hint)) {
         this.primaryListByEntityFqn.set(hint, view);
       }
@@ -105,8 +115,8 @@ export class ViewIndex {
         continue;
       }
       const entity = this.rootEntityFqnForView(view.viewId);
-      if (entity && !this.lookupByEntityFqn.has(entity)) {
-        this.lookupByEntityFqn.set(entity, view);
+      if (entity) {
+        this.lookupByEntityFqn.set(entity, preferredLookupView(this.lookupByEntityFqn.get(entity), view));
       }
     }
   }
@@ -256,10 +266,7 @@ export class ViewIndex {
   }
 
   lookupViewForEntity(entityFqn: string): ViewFact | undefined {
-    const direct = this.lookupByEntityFqn.get(entityFqn);
-    if (direct) {
-      return direct;
-    }
+    let best = this.lookupByEntityFqn.get(entityFqn);
     for (const views of this.viewsById.values()) {
       for (const v of views) {
         if (!v.lookupComponentId) {
@@ -267,9 +274,12 @@ export class ViewIndex {
         }
         const entity = this.rootEntityFqnForView(v.viewId);
         if (entity === entityFqn) {
-          return v;
+          best = preferredLookupView(best, v);
         }
       }
+    }
+    if (best) {
+      return best;
     }
     const entity = this.entityByFqn.get(entityFqn);
     if (entity) {
@@ -278,13 +288,13 @@ export class ViewIndex {
         for (const v of views) {
           if (v.viewId === suffix || v.viewId.endsWith('.lookup')) {
             if (v.entityHintFqn === entityFqn) {
-              return v;
+              best = preferredLookupView(best, v);
             }
           }
         }
       }
     }
-    return undefined;
+    return best;
   }
 }
 
