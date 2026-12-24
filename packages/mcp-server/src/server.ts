@@ -27,6 +27,15 @@ import { runListTaskTails } from './tools/list-task-tails.js';
 import { runGetModuleMap } from './tools/get-module-map.js';
 import { runGetArchitectureDiagnostics } from './tools/get-architecture-diagnostics.js';
 import { runGetServiceContext } from './tools/get-service-context.js';
+import { runGetUiNavigationMap } from './tools/get-ui-navigation-map.js';
+import { runGetEntitySlice } from './tools/get-entity-slice.js';
+import { runGetEntityErDiagram } from './tools/get-entity-er-diagram.js';
+import { runGetGroupedEntityGraph } from './tools/get-grouped-entity-graph.js';
+import { runGetFocusGraph } from './tools/get-focus-graph.js';
+import { runGetTableLensMetrics } from './tools/get-table-lens-metrics.js';
+import { runSearchBusinessTerms } from './tools/search-business-terms.js';
+import { runGetSchemaChronology } from './tools/get-schema-chronology.js';
+import { runGetSemanticDiff } from './tools/get-semantic-diff.js';
 
 const READ_ONLY_ANNOTATIONS = {
   readOnlyHint: true as const,
@@ -597,6 +606,210 @@ export function createJmixNavigatorMcpServer(
       withSnapshot((view) =>
         runGetEntityContext(view, args, workspaceRoot),
       ),
+  );
+
+  const projectionFormatSchema = z.enum(['json', 'mermaid']);
+
+  server.registerTool(
+    'get_ui_navigation_map',
+    {
+      description:
+        'UI navigation projection: menu → view, view navigations, dialogs, and unreachable view candidates (same model as core buildUiNavigationMap). Honors `.cursorignore`.',
+      inputSchema: {
+        format: projectionFormatSchema
+          .optional()
+          .describe('Response shape: json map (default) or include Mermaid diagram'),
+        viewId: z
+          .string()
+          .optional()
+          .describe('Keep only edges reachable from this view id (subgraph filter)'),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runGetUiNavigationMap(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'get_entity_slice',
+    {
+      description:
+        'Entity neighbor slice grouped by Gradle module and role (views, menu, roles, beans, Liquibase, SPI). Same model as buildEntitySliceByModule.',
+      inputSchema: {
+        target: z
+          .string()
+          .min(1)
+          .describe('Entity node id, FQN, Jmix entity name, or simple class name'),
+        format: projectionFormatSchema
+          .optional()
+          .describe('json slice (default) or include Mermaid module-group diagram'),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runGetEntitySlice(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'get_entity_er_diagram',
+    {
+      description:
+        'Mermaid ER diagram for an entity and related entities within hop depth (renderEntityErMermaid). Read-only.',
+      inputSchema: {
+        entityName: z
+          .string()
+          .min(1)
+          .describe('Entity node id, FQN, Jmix entity name, or simple class name'),
+        depth: z
+          .number()
+          .int()
+          .min(1)
+          .max(3)
+          .optional()
+          .describe('Relation hop depth from center entity (default 1, max 3)'),
+        interModuleOnly: z
+          .boolean()
+          .optional()
+          .describe('Only include cross-module relations in the diagram'),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runGetEntityErDiagram(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'get_grouped_entity_graph',
+    {
+      description:
+        'Module-grouped entity relation graph with optional inter-module-only filter and size caps (buildGroupedEntityGraph).',
+      inputSchema: {
+        interModuleOnly: z.boolean().optional().describe('Only cross-module entity edges'),
+        maxDepth: z.number().int().min(1).max(3).optional().describe('Traversal depth cap'),
+        maxNodes: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe('Max graph nodes (default core cap)'),
+        maxEdges: z
+          .number()
+          .int()
+          .min(1)
+          .max(1000)
+          .optional()
+          .describe('Max graph edges (default core cap)'),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runGetGroupedEntityGraph(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'get_focus_graph',
+    {
+      description:
+        'Focus neighbourhood around a graph node (entity, view, role, etc.) with wildcard roles hidden by default.',
+      inputSchema: {
+        centerId: z.string().min(1).describe('Center node id or symbol'),
+        hops: z.union([z.literal(1), z.literal(2)]).optional().describe('Hop depth (default 1)'),
+        maxNodes: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe('Max nodes in the focus graph'),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runGetFocusGraph(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'get_table_lens_metrics',
+    {
+      description:
+        'Table lens metrics over entities and views (size, coupling, anomalies) from buildTableLensMetrics.',
+      inputSchema: {
+        kind: z.enum(['entity', 'view']).optional().describe('Return only entity or view rows'),
+        sortBy: z
+          .string()
+          .optional()
+          .describe('Sort key for rows (e.g. loc, viewCount, findingCount)'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe('Cap returned rows (may set truncated)'),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runGetTableLensMetrics(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'search_business_terms',
+    {
+      description:
+        'Search messages, entities, views, menus, roles, beans, and tables by business-facing text (searchBusinessTerms).',
+      inputSchema: {
+        query: z.string().min(1).describe('Search query'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe('Max hits (default core limit)'),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runSearchBusinessTerms(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'get_schema_chronology',
+    {
+      description:
+        'Liquibase schema chronology: tables, ordered changesets, and entity column gaps (buildSchemaChronology).',
+      inputSchema: {
+        table: z.string().optional().describe('Case-insensitive table name filter'),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe('Cap changesets per table and global ordered list'),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runGetSchemaChronology(view, args, workspaceRoot)),
+  );
+
+  server.registerTool(
+    'get_semantic_diff',
+    {
+      description:
+        'Semantic diff between git refs (entities, views, roles, menu, Liquibase, services). Markdown default; uses workspace scan for HEAD when headRef omitted.',
+      inputSchema: {
+        baseRef: z.string().min(1).describe('Base git ref (commit, branch, tag)'),
+        headRef: z.string().optional().describe('Head git ref (default: working tree / HEAD)'),
+        format: z
+          .enum(['markdown', 'json'])
+          .optional()
+          .describe('Markdown report (default) or structured JSON diff'),
+        maxChars: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe('Cap Markdown body length in the response'),
+      },
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => withSnapshot((view) => runGetSemanticDiff(view, args, workspaceRoot)),
   );
 
   return server;
