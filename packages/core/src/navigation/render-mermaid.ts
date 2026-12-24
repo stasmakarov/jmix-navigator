@@ -4,8 +4,18 @@ import type {
   UiNavigationMap,
 } from './types.js';
 
-function sanitizeId(raw: string): string {
-  return `v_${raw.replace(/[^a-zA-Z0-9_]/g, '_')}`;
+/** Lossless Mermaid node id: distinct view ids never collapse to the same token. */
+export function mermaidNodeId(raw: string): string {
+  let out = 'v';
+  for (const ch of raw) {
+    if (/[a-zA-Z0-9_]/.test(ch)) {
+      out += ch;
+    } else {
+      const hex = ch.codePointAt(0)!.toString(16).toUpperCase();
+      out += `_x${hex}_`;
+    }
+  }
+  return out;
 }
 
 function labelForView(viewId: string): string {
@@ -32,11 +42,7 @@ export function renderUiNavigationMermaid(
   const nodeIds = new Set<string>();
 
   for (const edge of map.edges) {
-    if (edge.fromViewId.startsWith('menu:')) {
-      nodeIds.add(edge.fromViewId);
-    } else {
-      nodeIds.add(edge.fromViewId);
-    }
+    nodeIds.add(edge.fromViewId);
     if (edge.toViewId) {
       if (options.hideUnreachable && unreachableIds.has(edge.toViewId)) {
         continue;
@@ -50,7 +56,7 @@ export function renderUiNavigationMermaid(
   const lines: string[] = ['flowchart LR'];
 
   for (const id of nodes) {
-    const mid = sanitizeId(id);
+    const mid = mermaidNodeId(id);
     const text = labelForView(id.startsWith('menu:') ? id.slice(5) : id);
     const suffix = unreachableIds.has(id) ? ' ?' : '';
     lines.push(`  ${mid}["${text}${suffix}"]`);
@@ -67,8 +73,8 @@ export function renderUiNavigationMermaid(
     if (!edge.toViewId || !visible.has(edge.fromViewId) || !visible.has(edge.toViewId)) {
       continue;
     }
-    const from = sanitizeId(edge.fromViewId);
-    const to = sanitizeId(edge.toViewId);
+    const from = mermaidNodeId(edge.fromViewId);
+    const to = mermaidNodeId(edge.toViewId);
     const arrow = edgeStyle(edge.kind);
     const conf = edge.confidence;
     lines.push(`  ${from} ${arrow}|${edge.kind} (${conf})| ${to}`);

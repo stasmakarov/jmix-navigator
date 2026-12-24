@@ -35,7 +35,7 @@ export function computeUnreachableViewCandidates(
     }
   }
 
-  const candidates: UnreachableViewCandidate[] = [];
+  const byViewId = new Map<string, UnreachableViewCandidate>();
   for (const view of views) {
     if (isEntryOrSystemView(view)) {
       continue;
@@ -43,7 +43,10 @@ export function computeUnreachableViewCandidates(
     if (incoming.has(view.viewId)) {
       continue;
     }
-    candidates.push({
+    if (byViewId.has(view.viewId)) {
+      continue;
+    }
+    byViewId.set(view.viewId, {
       viewId: view.viewId,
       viewNodeId: view.id,
       reason:
@@ -51,6 +54,5 @@ export function computeUnreachableViewCandidates(
     });
   }
 
-  candidates.sort((a, b) => a.viewId.localeCompare(b.viewId));
-  return candidates;
+  return [...byViewId.values()].sort((a, b) => a.viewId.localeCompare(b.viewId));
 }

@@ -10,18 +10,74 @@ export function lineNumberAt(source: string, index: number): number {
   return source.slice(0, index).split('\n').length;
 }
 
-/** Slice from `startIdx` through balanced parentheses if the next non-ws char is `(`. */
-export function extractBalancedCall(source: string, startIdx: number, maxLen = 4000): string {
-  let i = startIdx;
-  const limit = Math.min(source.length, startIdx + maxLen);
-  while (i < limit && source[i] !== '(') {
-    i++;
+function extendFluentChain(source: string, end: number, limit: number): number {
+  let pos = end;
+  for (;;) {
+    while (pos < limit && /\s/.test(source[pos]!)) {
+      pos++;
+    }
+    if (pos >= limit || source[pos] !== '.') {
+      break;
+    }
+    pos++;
+    while (pos < limit && /[\w]/.test(source[pos]!)) {
+      pos++;
+    }
+    while (pos < limit && /\s/.test(source[pos]!)) {
+      pos++;
+    }
+    if (pos < limit && source[pos] === '(') {
+      let depth = 0;
+      for (; pos < limit; pos++) {
+        const ch = source[pos]!;
+        if (ch === '(') {
+          depth++;
+        } else if (ch === ')') {
+          depth--;
+          if (depth === 0) {
+            pos++;
+            break;
+          }
+        }
+      }
+      continue;
+    }
+    while (pos < limit && /[\s.\w]/.test(source[pos]!)) {
+      pos++;
+    }
+    break;
   }
-  if (i >= limit || source[i] !== '(') {
+  return pos;
+}
+
+/**
+ * Extract a fluent call chain starting at `startIdx` (e.g. `viewNavigators` / `UI`).
+ * When `matchLength` is set, the balanced segment starts at the `(` ending the regex match (e.g. `navigate(`).
+ */
+export function extractBalancedCall(
+  source: string,
+  startIdx: number,
+  matchLength?: number,
+  maxLen = 4000,
+): string {
+  const limit = Math.min(source.length, startIdx + maxLen);
+  let parenIdx = startIdx;
+  if (matchLength !== undefined && matchLength > 0) {
+    parenIdx = startIdx + matchLength - 1;
+    while (parenIdx > startIdx && source[parenIdx] !== '(') {
+      parenIdx--;
+    }
+  } else {
+    while (parenIdx < limit && source[parenIdx] !== '(') {
+      parenIdx++;
+    }
+  }
+  if (parenIdx >= limit || source[parenIdx] !== '(') {
     return source.slice(startIdx, Math.min(source.length, startIdx + 400));
   }
+
   let depth = 0;
-  const begin = startIdx;
+  let i = parenIdx;
   for (; i < limit; i++) {
     const ch = source[i];
     if (ch === '(') {
@@ -34,9 +90,6 @@ export function extractBalancedCall(source: string, startIdx: number, maxLen = 4
       }
     }
   }
-  let end = i;
-  while (end < limit && /[.\w]/.test(source[end]!)) {
-    end++;
-  }
-  return source.slice(begin, end);
+  const end = extendFluentChain(source, i, limit);
+  return source.slice(startIdx, end);
 }

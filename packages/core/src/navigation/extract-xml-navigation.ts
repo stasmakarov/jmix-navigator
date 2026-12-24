@@ -60,16 +60,19 @@ export function extractXmlNavigationEdges(opts: XmlNavigationExtractOptions): Ui
   let actionProps: Record<string, string> = {};
   let inActionProperties = false;
   let dataGridContainerId: string | undefined;
+  let entityPickerMetaClass: string | undefined;
   let currentActionType: string | undefined;
   let currentActionLine = 1;
 
-  const containerEntity = (containerId?: string): string | undefined => {
-    if (!containerId) {
-      return index.entityForView(fromViewId);
+  const resolveContextEntity = (containerId?: string): string | undefined => {
+    const fromContainer = index.entityForDataContainer(fromViewId, containerId);
+    if (fromContainer) {
+      return fromContainer;
     }
-    const containers = index.containersByViewId.get(fromViewId) ?? [];
-    const match = containers.find((c) => c.containerId === containerId);
-    return match?.entityFqn ?? match?.entityClassFqn ?? index.entityForView(fromViewId);
+  if (entityPickerMetaClass?.trim()) {
+      return entityPickerMetaClass.trim();
+    }
+    return undefined;
   };
 
   const push = (draft: Omit<UiNavigationEdge, 'id'>) => {
@@ -90,7 +93,7 @@ export function extractXmlNavigationEdges(opts: XmlNavigationExtractOptions): Ui
     props: Record<string, string>,
     snippetLine: number,
   ) => {
-    const entity = containerEntity(dataGridContainerId);
+    const entity = resolveContextEntity(dataGridContainerId);
     const explicitViewId = props.viewId ?? props.view ?? props.detailViewId;
     const explicitClass = props.viewClass;
 
@@ -140,14 +143,27 @@ export function extractXmlNavigationEdges(opts: XmlNavigationExtractOptions): Ui
         });
         return;
       }
-      if (type === 'entity_lookup' || type === 'list_read') {
-        const list = index.listViewForEntity(entity);
+      if (type === 'list_read') {
+        const read = index.readViewForEntity(entity);
         push({
           kind,
           fromViewId,
-          toViewId: list?.viewId,
+          toViewId: read?.viewId,
           targetEntityFqn: entity,
-          confidence: list ? 'derived' : 'derived',
+          confidence: read ? 'derived' : 'derived',
+          sourceKind: 'xml-action',
+          evidence: [{ file, line: snippetLine, snippet: lineSnippet(source, snippetLine) }],
+        });
+        return;
+      }
+      if (type === 'entity_lookup') {
+        const lookup = index.lookupViewForEntity(entity) ?? index.listViewForEntity(entity);
+        push({
+          kind,
+          fromViewId,
+          toViewId: lookup?.viewId,
+          targetEntityFqn: entity,
+          confidence: lookup ? 'derived' : 'derived',
           sourceKind: 'xml-action',
           evidence: [{ file, line: snippetLine, snippet: lineSnippet(source, snippetLine) }],
         });
@@ -175,6 +191,10 @@ export function extractXmlNavigationEdges(opts: XmlNavigationExtractOptions): Ui
 
     if (local === 'dataGrid' || local === 'treeDataGrid') {
       dataGridContainerId = attrs.dataContainer;
+    }
+
+    if (local === 'entityPicker' || local === 'entityComboBox') {
+      entityPickerMetaClass = attrs.metaClass ?? attrs.class;
     }
 
     if (local === 'action') {
@@ -229,7 +249,7 @@ export function extractXmlNavigationEdges(opts: XmlNavigationExtractOptions): Ui
           evidence: [{ file, line, snippet: lineSnippet(source, line) }],
         });
       } else {
-        const entity = containerEntity(dataGridContainerId);
+        const entity = resolveContextEntity(dataGridContainerId);
         const detail = entity ? index.detailViewForEntity(entity) : undefined;
         push({
           kind,
@@ -259,6 +279,9 @@ export function extractXmlNavigationEdges(opts: XmlNavigationExtractOptions): Ui
     }
     if (local === 'dataGrid' || local === 'treeDataGrid') {
       dataGridContainerId = undefined;
+    }
+    if (local === 'entityPicker' || local === 'entityComboBox') {
+      entityPickerMetaClass = undefined;
     }
     stack.pop();
   });

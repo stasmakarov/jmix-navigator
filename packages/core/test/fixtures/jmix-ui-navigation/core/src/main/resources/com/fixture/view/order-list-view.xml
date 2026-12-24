@@ -13,6 +13,7 @@
             <actions>
                 <action id="create" type="list_create"/>
                 <action id="edit" type="list_edit"/>
+                <action id="read" type="list_read"/>
                 <action id="createDialog" type="list_create">
                     <properties>
                         <property name="openMode" value="DIALOG"/>

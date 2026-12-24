@@ -113,7 +113,7 @@ describe('buildUiNavigationMap — jmix-ui-navigation fixture', () => {
     const unreachableIds = map.unreachableViewCandidates.map((c) => c.viewId);
 
     expect(unreachableIds).toContain('NavJava.hub');
-    expect(unreachableIds).toContain('user.picker');
+    expect(unreachableIds).not.toContain('user.picker');
     expect(unreachableIds).not.toContain('fixture.MainView');
     expect(unreachableIds).not.toContain('LoginView');
     expect(unreachableIds).not.toContain('Order.list');

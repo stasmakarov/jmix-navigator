@@ -2,6 +2,7 @@ import type { JavaCompilationUnitContext } from '../scanner/java/imports.js';
 import { buildCompilationUnitContext } from '../scanner/java/imports.js';
 import { parseJavaSource } from '../scanner/java/parse-java-file.js';
 import { resolveJavaTypeName } from '../scanner/java/imports.js';
+import { maskJavaSourceForNavigationScan } from './mask-java-source.js';
 import type { UiNavigationEdge, UiNavigationEvidence } from './types.js';
 import { extractBalancedCall, lineNumberAt, lineSnippet } from './snippet.js';
 import type { ViewIndex } from './view-index.js';
@@ -10,8 +11,15 @@ const VIEW_NAVIGATORS_RE =
   /\bviewNavigators\s*\.\s*(view|listView|detailView)\s*\(/g;
 const DIALOG_WINDOWS_RE =
   /\bdialogWindows\s*\.\s*(view|detail|lookup)\s*\(/g;
-const DIALOGS_RE = /\bDialogs\s*\.\s*\w+\s*\(/g;
+const DIALOGS_RE = /\bDialogs\s*\.\s*(\w+)\s*\(/g;
 const UI_NAVIGATE_RE = /\bUI\s*\.\s*getCurrent\s*\(\s*\)\s*\.\s*navigate\s*\(/g;
+
+const NON_VIEW_DIALOGS_METHODS = new Set([
+  'createMessageDialog',
+  'createOptionDialog',
+  'createInputDialog',
+  'createBackgroundTaskDialog',
+]);
 
 export interface JavaNavigationExtractOptions {
   source: string;
@@ -24,7 +32,12 @@ function edgeId(parts: string[]): string {
   return parts.join('|');
 }
 
-function makeEvidence(file: string, source: string, index: number, snippetText?: string): UiNavigationEvidence {
+function makeEvidence(
+  file: string,
+  source: string,
+  index: number,
+  snippetText?: string,
+): UiNavigationEvidence {
   const line = lineNumberAt(source, index);
   return {
     file,
@@ -42,12 +55,12 @@ function parseClassArg(expr: string, ctx: JavaCompilationUnitContext): string | 
 }
 
 function parseViewIdArg(chain: string): string | undefined {
-  const m = chain.match(/\.withViewId\s*\(\s*"([^"]+)"/);
+  const m = chain.match(/\.withViewId\s*\(\s*"([^"]+)"\s*\)/s);
   return m?.[1];
 }
 
 function parseViewClassArg(chain: string, ctx: JavaCompilationUnitContext): string | undefined {
-  const m = chain.match(/\.withViewClass\s*\(\s*([A-Za-z_][\w.]*)\s*\.class\s*\)/);
+  const m = chain.match(/\.withViewClass\s*\(\s*([A-Za-z_][\w.]*)\s*\.class\s*\)/s);
   if (!m?.[1]) {
     return undefined;
   }
@@ -95,6 +108,18 @@ function resolveTarget(
       return { toViewId: view.viewId, targetClassFqn: classInFirst, confidence: 'explicit' };
     }
     return { targetClassFqn: classInFirst, confidence: 'explicit' };
+  }
+
+  if (classInFirst && navMethod === 'lookup') {
+    const lookup = index.lookupViewForEntity(classInFirst);
+    if (lookup) {
+      return { toViewId: lookup.viewId, targetEntityFqn: classInFirst, confidence: 'derived' };
+    }
+    const list = index.listViewForEntity(classInFirst);
+    if (list) {
+      return { toViewId: list.viewId, targetEntityFqn: classInFirst, confidence: 'derived' };
+    }
+    return { targetEntityFqn: classInFirst, confidence: 'derived' };
   }
 
   if (classInFirst && (navMethod === 'listView' || navMethod === 'detailView')) {
@@ -161,6 +186,7 @@ export function extractJavaNavigationEdges(opts: JavaNavigationExtractOptions): 
   const ctx = buildCompilationUnitContext(parse.cst);
   const packageName = ctx.packageName;
   const edges: UiNavigationEdge[] = [];
+  const masked = maskJavaSourceForNavigationScan(source);
 
   const scanRe = (
     re: RegExp,
@@ -168,8 +194,8 @@ export function extractJavaNavigationEdges(opts: JavaNavigationExtractOptions): 
   ) => {
     re.lastIndex = 0;
     let m: RegExpExecArray | null;
-    while ((m = re.exec(source)) !== null) {
-      const chain = extractBalancedCall(source, m.index);
+    while ((m = re.exec(masked)) !== null) {
+      const chain = extractBalancedCall(source, m.index, m[0].length);
       handler(m, chain);
     }
   };
@@ -189,7 +215,7 @@ export function extractJavaNavigationEdges(opts: JavaNavigationExtractOptions): 
   scanRe(DIALOG_WINDOWS_RE, (m, chain) => {
     const method = m[1]!;
     const resolverMethod =
-      method === 'view' ? 'view' : method === 'lookup' ? 'listView' : 'detailView';
+      method === 'view' ? 'view' : method === 'lookup' ? 'lookup' : 'detailView';
     const target = resolveTarget(chain, resolverMethod, ctx, index, packageName);
     pushEdge(edges, {
       kind: 'opensDialog',
@@ -201,6 +227,10 @@ export function extractJavaNavigationEdges(opts: JavaNavigationExtractOptions): 
   });
 
   scanRe(DIALOGS_RE, (m, chain) => {
+    const method = m[1]!;
+    if (NON_VIEW_DIALOGS_METHODS.has(method)) {
+      return;
+    }
     pushEdge(edges, {
       kind: 'opensDialog',
       fromViewId,
@@ -212,8 +242,9 @@ export function extractJavaNavigationEdges(opts: JavaNavigationExtractOptions): 
   });
 
   scanRe(UI_NAVIGATE_RE, (m, chain) => {
+    const routeLiteral = chain.match(/navigate\s*\(\s*"([^"]+)"/s)?.[1];
+    const navClass = chain.match(/navigate\s*\(\s*([A-Za-z_][\w.]*)\s*\.class/s);
     const routeMatch = chain.match(/RouteParameter\s*\(\s*"[^"]+"\s*,\s*([^)]+)\)/);
-    const navClass = chain.match(/navigate\s*\(\s*([A-Za-z_][\w.]*)\s*\.class/);
     let target: ReturnType<typeof resolveTarget> = { confidence: 'unknown' };
     if (navClass?.[1]) {
       const fqn = resolveJavaTypeName(navClass[1], ctx);
@@ -222,6 +253,13 @@ export function extractJavaNavigationEdges(opts: JavaNavigationExtractOptions): 
         target = { toViewId: view.viewId, targetClassFqn: fqn, confidence: 'explicit' };
       } else {
         target = { targetClassFqn: fqn, confidence: 'explicit' };
+      }
+    } else if (routeLiteral) {
+      const view = index.viewForRoute(routeLiteral);
+      if (view) {
+        target = { toViewId: view.viewId, confidence: 'explicit' };
+      } else {
+        target = { targetExpression: routeLiteral, confidence: 'unknown' };
       }
     } else if (routeMatch) {
       target = { targetExpression: routeMatch[1]?.trim(), confidence: 'unknown' };
