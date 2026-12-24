@@ -345,13 +345,25 @@ function isExcludedFromMenuCheck(view: ViewFact, workspaceRoot: string): boolean
   return false;
 }
 
+export function isLogicalNavigationView(view: ViewFact): boolean {
+  if (!view.viewId || view.viewId.startsWith('descriptor:') || view.viewId.startsWith('controller:')) {
+    return false;
+  }
+  return Boolean(view.controllerFqn);
+}
+
 function logicalNavViews(views: ViewFact[]): ViewFact[] {
-  return views.filter((v) => {
-    if (!v.viewId || v.viewId.startsWith('descriptor:') || v.viewId.startsWith('controller:')) {
-      return false;
-    }
-    return Boolean(v.controllerFqn);
-  });
+  return views.filter(isLogicalNavigationView);
+}
+
+/** Same expectation used for `view-missing-menu-item` checks (exported for TableLens-lite). */
+export function viewMenuEntryExpectation(
+  view: ViewFact,
+  model: ProjectScanResult,
+  workspaceRoot: string,
+  isIgnored: PathIgnoreFn,
+): 'required' | 'excluded' | 'unknown' {
+  return expectMenuEntry(view, model, workspaceRoot, isIgnored);
 }
 
 function menuItemFileIgnored(item: { provenance: { file: string } }, isIgnored: PathIgnoreFn): boolean {
