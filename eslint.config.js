@@ -5,13 +5,7 @@ export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    ignores: [
-      '**/dist/**',
-      '**/out/**',
-      '**/node_modules/**',
-      '**/coverage/**',
-      'packages/vscode/types/**',
-    ],
+    ignores: ['**/dist/**', '**/out/**', '**/node_modules/**', '**/coverage/**'],
   },
   {
     rules: {
