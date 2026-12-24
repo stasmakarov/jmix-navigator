@@ -1,9 +1,12 @@
-/* global process */
+/* global process, console */
 import * as esbuild from 'esbuild';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(__dirname, '..');
@@ -71,11 +74,15 @@ await mkdir(path.join(packageRoot, 'types'), { recursive: true });
 await rm(path.join(packageRoot, 'types', 'api'), { recursive: true, force: true });
 await rm(path.join(outdir, 'api'), { recursive: true, force: true });
 
-const tscApi = spawnSync('npx', ['tsc', '-p', 'tsconfig.api.json'], {
+const tscBin = require.resolve('typescript/bin/tsc');
+const tscApi = spawnSync(process.execPath, [tscBin, '-p', 'tsconfig.api.json'], {
   cwd: packageRoot,
   stdio: 'inherit',
-  shell: false,
 });
+if (tscApi.error) {
+  console.error(tscApi.error);
+  process.exit(1);
+}
 if (tscApi.status !== 0) {
   process.exit(tscApi.status ?? 1);
 }
