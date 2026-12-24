@@ -10,6 +10,7 @@ import * as vscode from 'vscode';
 
 import { openAtLocation } from '../../commands/open-at-location.js';
 import type { ScanService } from '../../scan/scan-service.js';
+import { oneHopErEntityIds } from './er-entity-ids.js';
 import { handleEntitySliceMessage } from './entity-slice-messages.js';
 import {
   renderEntitySliceErrorHtml,
@@ -138,7 +139,9 @@ export class EntitySlicePanelManager implements vscode.Disposable {
       respectCursorIgnore: true,
       maxDepth: 2,
     });
-    this.erMermaid = renderEntityErMermaid(snap.result, { entityIds: [slice.entityId] });
+    this.erMermaid = renderEntityErMermaid(snap.result, {
+      entityIds: oneHopErEntityIds(slice, snap.result),
+    });
     this.sliceMermaid = renderEntitySliceMermaid(slice);
     const ent = snap.result.entities.find((e) => e.id === slice.entityId);
     const label = ent?.fqn ?? entityName;

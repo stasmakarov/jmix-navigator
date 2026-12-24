@@ -3,13 +3,17 @@ import {
   buildSchemaChronology,
   buildSemanticDiff,
   renderSemanticDiffMarkdown,
+  type SchemaChronologyResult,
 } from '@jmix-navigator/core';
 import crypto from 'node:crypto';
 import * as vscode from 'vscode';
 
 import { openAtLocation } from '../../commands/open-at-location.js';
 import type { ScanService } from '../../scan/scan-service.js';
-import { renderSchemaTimelineHtml } from './render-schema-timeline-html.js';
+import {
+  renderSchemaTimelineHtml,
+  type SchemaTimelineActiveTab,
+} from './render-schema-timeline-html.js';
 
 const VIEW_TYPE = 'jmixNavigator.schemaTimeline';
 
@@ -22,6 +26,8 @@ export class SchemaTimelinePanelManager implements vscode.Disposable {
   private headRef = DEFAULT_HEAD;
   private gitMarkdown: string | undefined;
   private gitError: string | undefined;
+  private lastChronology: SchemaChronologyResult | undefined;
+  private activeTab: SchemaTimelineActiveTab = 'schema';
   private readonly disposables: vscode.Disposable[] = [];
 
   constructor(
@@ -115,7 +121,8 @@ export class SchemaTimelinePanelManager implements vscode.Disposable {
     const headErr = this.validateRef(headRef);
     if (baseErr || headErr) {
       this.gitError = [baseErr, headErr].filter(Boolean).join('; ');
-      this.render();
+      this.activeTab = 'changes';
+      this.paintHtml();
       return;
     }
     this.baseRef = baseRef;
@@ -124,7 +131,8 @@ export class SchemaTimelinePanelManager implements vscode.Disposable {
     const snap = this.scanService.getSnapshot();
     if (!root || !snap.result) {
       this.gitError = 'Scan not ready.';
-      this.render();
+      this.activeTab = 'changes';
+      this.paintHtml();
       return;
     }
     try {
@@ -139,7 +147,8 @@ export class SchemaTimelinePanelManager implements vscode.Disposable {
       this.gitError = err instanceof Error ? err.message : String(err);
       this.gitMarkdown = undefined;
     }
-    this.render();
+    this.activeTab = 'changes';
+    this.paintHtml();
   }
 
   private async reloadChronology(_force = false): Promise<void> {
@@ -148,31 +157,34 @@ export class SchemaTimelinePanelManager implements vscode.Disposable {
     if (!this.panel) {
       return;
     }
-    const nonce = crypto.randomBytes(16).toString('base64');
     if (!root || !snap.result) {
-      this.panel.webview.html = renderSchemaTimelineHtml({
-        nonce,
-        notice: 'Scan not ready.',
-        baseRef: this.baseRef,
-        headRef: this.headRef,
-      });
+      this.lastChronology = undefined;
+      this.paintHtml('Scan not ready.');
       return;
     }
-    const chronology = await buildSchemaChronology(root, snap.result, {
+    this.lastChronology = await buildSchemaChronology(root, snap.result, {
       respectCursorIgnore: true,
     });
+    this.paintHtml();
+  }
+
+  private paintHtml(notice?: string): void {
+    if (!this.panel) {
+      return;
+    }
+    const nonce = crypto.randomBytes(16).toString('base64');
     this.panel.webview.html = renderSchemaTimelineHtml({
       nonce,
-      chronology,
+      chronology: this.lastChronology,
       gitMarkdown: this.gitMarkdown,
       gitError: this.gitError,
       baseRef: this.baseRef,
       headRef: this.headRef,
+      notice,
+      activeTab: this.activeTab,
     });
-    this.panel.title = `Schema Timeline (${chronology.tables.length} tables)`;
-  }
-
-  private render(): void {
-    void this.reloadChronology();
+    if (this.lastChronology) {
+      this.panel.title = `Schema Timeline (${this.lastChronology.tables.length} tables)`;
+    }
   }
 }

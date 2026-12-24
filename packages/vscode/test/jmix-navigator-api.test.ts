@@ -8,6 +8,8 @@ import { listFocusCandidatesFromScan } from '../src/api/list-focus-candidates.js
 import type { ScanService } from '../src/scan/scan-service.js';
 import { renderUiNavigationHtml } from '../src/phase4/ui-navigation/render-ui-navigation-html.js';
 import { renderTableLensHtml } from '../src/phase4/table-lens/render-table-lens-html.js';
+import { renderSchemaTimelineHtml } from '../src/phase4/schema-timeline/render-schema-timeline-html.js';
+import { oneHopErEntityIds } from '../src/phase4/entity-slice/er-entity-ids.js';
 import { escapeHtml, cspMetaContent } from '../src/webview/html-utils.js';
 
 const E2E_ROOT = path.resolve(
@@ -64,6 +66,27 @@ describe('JmixNavigatorApi', () => {
     expect(candidates.some((c) => c.kind === 'entity')).toBe(true);
     expect(candidates.some((c) => c.kind === 'changeset')).toBe(true);
   });
+
+  it('every listFocusCandidates id resolves with getFocusGraph on jmix-composite-e2e', async () => {
+    const scan = await scanProject(E2E_ROOT);
+    const { api } = createJmixNavigatorApi(mockScanService(scan, E2E_ROOT), '0.1.0', {
+      openUiNavigationMap: async () => undefined,
+      openEntitySlice: async () => undefined,
+      openTableLens: async () => undefined,
+      openSchemaTimeline: async () => undefined,
+    });
+    const candidates = await api.listFocusCandidates();
+    expect(candidates.length).toBeGreaterThan(0);
+    const descriptorLeak = candidates.filter((c) => c.id.includes('descriptor:'));
+    expect(descriptorLeak).toEqual([]);
+    for (const candidate of candidates) {
+      const graph = await api.getFocusGraph(candidate.id, { depth: 1 });
+      expect(
+        graph,
+        `expected focus graph for ${candidate.kind} ${candidate.id}`,
+      ).toBeDefined();
+    }
+  });
 });
 
 describe('Phase 4 webview HTML', () => {
@@ -87,6 +110,24 @@ describe('Phase 4 webview HTML', () => {
     expect(html).not.toContain('<img onerror');
   });
 
+  it('renderSchemaTimelineHtml marks Git changes tab active when activeTab is changes', async () => {
+    const scan = await scanProject(E2E_ROOT);
+    const { buildSchemaChronology } = await import('@jmix-navigator/core');
+    const chronology = await buildSchemaChronology(E2E_ROOT, scan);
+    const html = renderSchemaTimelineHtml({
+      nonce: 'n',
+      chronology,
+      baseRef: 'HEAD~1',
+      headRef: 'HEAD',
+      activeTab: 'changes',
+      gitMarkdown: '# diff',
+    });
+    expect(html).toContain('data-tab-kind="changes"');
+    expect(html).toContain('id="tab-git" class="tab-panel active"');
+    expect(html).toContain('id="tab-schema" class="tab-panel"');
+    expect(html).not.toMatch(/id="tab-schema" class="tab-panel active"/);
+  });
+
   it('renderTableLensHtml embeds metrics payload', async () => {
     const scan = await scanProject(E2E_ROOT);
     const { buildTableLensMetrics } = await import('@jmix-navigator/core');
@@ -102,6 +143,24 @@ describe('Phase 4 webview HTML', () => {
   });
 });
 
+describe('entity slice ER neighbors', () => {
+  it('oneHopErEntityIds includes related entities for Ticket', async () => {
+    const scan = await scanProject(E2E_ROOT);
+    const ticket = scan.entities.find((e) => e.fqn.endsWith('.Ticket'));
+    expect(ticket).toBeDefined();
+    const { buildEntitySliceByModule, renderEntityErMermaid } = await import('@jmix-navigator/core');
+    const sliceResult = buildEntitySliceByModule(scan, ticket!.entityName || ticket!.fqn);
+    expect(sliceResult.status).toBe('ok');
+    if (sliceResult.status !== 'ok') {
+      return;
+    }
+    const ids = oneHopErEntityIds(sliceResult.slice, scan);
+    expect(ids.length).toBeGreaterThan(1);
+    const mermaid = renderEntityErMermaid(scan, { entityIds: ids });
+    expect(mermaid).toMatch(/\|\|--o\{|\}o--\|\||\}o--o\{/);
+  });
+});
+
 describe('Phase 4 command registration', () => {
   it('package.json declares Phase 4 commands', async () => {
     const pkg = await import('../package.json', { assert: { type: 'json' } });
@@ -111,5 +170,12 @@ describe('Phase 4 command registration', () => {
     expect(ids).toContain('jmixNavigator.openTableLens');
     expect(ids).toContain('jmixNavigator.openSchemaTimeline');
     expect(ids).toContain('jmixNavigator.searchBusinessTerms');
+  });
+
+  it('package.json exports compiled api types', async () => {
+    const pkg = await import('../package.json', { assert: { type: 'json' } });
+    const apiExport = pkg.default.exports['./api'];
+    expect(apiExport.types).toBe('./types/api/index.d.ts');
+    expect(apiExport.default).toBe('./types/api/index.js');
   });
 });

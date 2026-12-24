@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src/api",
+    "outDir": "types/api",
+    "declaration": true,
+    "declarationMap": true,
+    "noEmit": false,
+    "types": ["node", "vscode"]
+  },
+  "include": ["src/api/index.ts", "src/api/types.ts", "src/api/list-focus-candidates.ts"]
+}

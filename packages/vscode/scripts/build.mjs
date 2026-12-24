@@ -1,5 +1,6 @@
 /* global process */
 import * as esbuild from 'esbuild';
+import { spawnSync } from 'node:child_process';
 import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -65,3 +66,16 @@ await esbuild.build({
     '@jmix-navigator/core': coreDist,
   },
 });
+
+await mkdir(path.join(packageRoot, 'types'), { recursive: true });
+await rm(path.join(packageRoot, 'types', 'api'), { recursive: true, force: true });
+await rm(path.join(outdir, 'api'), { recursive: true, force: true });
+
+const tscApi = spawnSync('npx', ['tsc', '-p', 'tsconfig.api.json'], {
+  cwd: packageRoot,
+  stdio: 'inherit',
+  shell: false,
+});
+if (tscApi.status !== 0) {
+  process.exit(tscApi.status ?? 1);
+}

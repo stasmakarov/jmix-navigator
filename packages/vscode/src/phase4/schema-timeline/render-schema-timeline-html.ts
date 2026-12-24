@@ -2,6 +2,8 @@ import type { SchemaChronologyResult } from '@jmix-navigator/core';
 
 import { cspMetaContent, escapeHtml, jsonForScript } from '../../webview/html-utils.js';
 
+export type SchemaTimelineActiveTab = 'schema' | 'changes';
+
 export interface RenderSchemaTimelineHtmlOptions {
   nonce: string;
   chronology?: SchemaChronologyResult;
@@ -10,13 +12,15 @@ export interface RenderSchemaTimelineHtmlOptions {
   baseRef: string;
   headRef: string;
   notice?: string;
+  /** Which tab is visible on first paint (`changes` = Git Changes). */
+  activeTab?: SchemaTimelineActiveTab;
 }
 
 function locLink(file: string, line: number): string {
   return `<a href="#" class="loc-link" data-file="${escapeHtml(file)}" data-line="${String(line)}">${escapeHtml(file)}:${line}</a>`;
 }
 
-function renderChronology(ch: SchemaChronologyResult): string {
+function renderChronology(ch: SchemaChronologyResult, schemaActive: boolean): string {
   const tableFilter = `<label>Table filter <input type="search" id="table-filter" placeholder="table name…" /></label>`;
   const tables = ch.tables
     .map((t) => {
@@ -38,7 +42,7 @@ function renderChronology(ch: SchemaChronologyResult): string {
     )
     .join('');
   return `
-<section id="tab-schema" class="tab-panel active">
+<section id="tab-schema" class="tab-panel${schemaActive ? ' active' : ''}">
   <h2>Schema timeline</h2>
   ${ch.partial ? `<p class="notice">Partial chronology: ${escapeHtml(ch.partialReasons.join(', '))}</p>` : ''}
   <div class="toolbar">${tableFilter}</div>
@@ -49,9 +53,15 @@ function renderChronology(ch: SchemaChronologyResult): string {
 </section>`;
 }
 
-function renderGitTab(markdown: string | undefined, error: string | undefined, baseRef: string, headRef: string): string {
+function renderGitTab(
+  markdown: string | undefined,
+  error: string | undefined,
+  baseRef: string,
+  headRef: string,
+  gitActive: boolean,
+): string {
   return `
-<section id="tab-git" class="tab-panel">
+<section id="tab-git" class="tab-panel${gitActive ? ' active' : ''}" data-tab-panel="changes">
   <h2>Git semantic diff</h2>
   <form id="git-form" class="toolbar">
     <label>Base ref <input name="baseRef" id="base-ref" value="${escapeHtml(baseRef)}" /></label>
@@ -65,7 +75,10 @@ function renderGitTab(markdown: string | undefined, error: string | undefined, b
 }
 
 export function renderSchemaTimelineHtml(options: RenderSchemaTimelineHtmlOptions): string {
-  const { nonce, chronology, gitMarkdown, gitError, baseRef, headRef, notice } = options;
+  const { nonce, chronology, gitMarkdown, gitError, baseRef, headRef, notice, activeTab = 'schema' } =
+    options;
+  const schemaActive = activeTab === 'schema';
+  const gitActive = activeTab === 'changes';
 
   if (!chronology) {
     return `<!DOCTYPE html>
@@ -103,11 +116,11 @@ input { background: var(--vscode-input-background); color: var(--vscode-input-fo
 <h1>Schema timeline &amp; git changes</h1>
 ${notice ? `<p class="notice">${escapeHtml(notice)}</p>` : ''}
 <nav class="tabs">
-  <button type="button" class="tab-btn active" data-tab="tab-schema">Schema timeline</button>
-  <button type="button" class="tab-btn" data-tab="tab-git">Git changes</button>
+  <button type="button" class="tab-btn${schemaActive ? ' active' : ''}" data-tab="tab-schema">Schema timeline</button>
+  <button type="button" class="tab-btn${gitActive ? ' active' : ''}" data-tab="tab-git" data-tab-kind="changes">Git changes</button>
 </nav>
-${renderChronology(chronology)}
-${renderGitTab(gitMarkdown, gitError, baseRef, headRef)}
+${renderChronology(chronology, schemaActive)}
+${renderGitTab(gitMarkdown, gitError, baseRef, headRef, gitActive)}
 <script type="application/json" id="schema-meta">${jsonForScript(payload)}</script>
 <script nonce="${nonce}">
 (function() {

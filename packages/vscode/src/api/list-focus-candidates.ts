@@ -1,12 +1,4 @@
-import {
-  beanNodeId,
-  changesetNodeId,
-  entityNodeId,
-  moduleNodeId,
-  roleNodeId,
-  viewNodeId,
-  type ProjectScanResult,
-} from '@jmix-navigator/core';
+import { moduleNodeId, type ProjectScanResult } from '@jmix-navigator/core';
 
 function isWildcardRoleHidden(scan: ProjectScanResult, roleId: string): boolean {
   for (const p of scan.roleEntityPolicies) {
@@ -32,12 +24,22 @@ function isWildcardRoleHidden(scan: ProjectScanResult, roleId: string): boolean 
   return false;
 }
 
+/** Matches {@link buildProjectGraph} / focus-graph view indexing (skips synthetic descriptor ids). */
+function isFocusGraphView(view: ProjectScanResult['views'][number]): boolean {
+  return Boolean(
+    view.viewId && !view.viewId.startsWith('descriptor:') && !view.viewId.startsWith('controller:'),
+  );
+}
+
 export interface FocusCandidate {
   id: string;
   label: string;
   kind: string;
 }
 
+/**
+ * Lists focus targets using the same stable node ids as `buildFocusGraph` / `buildFocusAdjacency`.
+ */
 export function listFocusCandidatesFromScan(scan: ProjectScanResult): FocusCandidate[] {
   const out: FocusCandidate[] = [];
 
@@ -51,15 +53,15 @@ export function listFocusCandidatesFromScan(scan: ProjectScanResult): FocusCandi
 
   for (const e of [...scan.entities].sort((a, b) => a.fqn.localeCompare(b.fqn))) {
     out.push({
-      id: entityNodeId(e.fqn),
+      id: e.id,
       label: e.entityName || e.fqn,
       kind: 'entity',
     });
   }
 
-  for (const v of [...scan.views].sort((a, b) => a.viewId.localeCompare(b.viewId))) {
+  for (const v of [...scan.views].filter(isFocusGraphView).sort((a, b) => a.viewId.localeCompare(b.viewId))) {
     out.push({
-      id: viewNodeId(v.viewId),
+      id: v.id,
       label: v.viewId,
       kind: 'view',
     });
@@ -70,7 +72,7 @@ export function listFocusCandidatesFromScan(scan: ProjectScanResult): FocusCandi
       continue;
     }
     out.push({
-      id: roleNodeId(r.fqn),
+      id: r.id,
       label: r.code || r.fqn,
       kind: 'role',
     });
@@ -78,7 +80,7 @@ export function listFocusCandidatesFromScan(scan: ProjectScanResult): FocusCandi
 
   for (const b of [...scan.beans].sort((a, c) => a.fqn.localeCompare(c.fqn))) {
     out.push({
-      id: beanNodeId(b.fqn),
+      id: b.id,
       label: b.fqn,
       kind: 'service',
     });
@@ -89,7 +91,7 @@ export function listFocusCandidatesFromScan(scan: ProjectScanResult): FocusCandi
     return file !== 0 ? file : a.changesetId.localeCompare(b.changesetId);
   })) {
     out.push({
-      id: changesetNodeId(cs.file, cs.changesetId, cs.author),
+      id: cs.id,
       label: `${cs.changesetId} (${cs.author})`,
       kind: 'changeset',
     });

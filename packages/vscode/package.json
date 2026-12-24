@@ -73,7 +73,11 @@
     "onCommand:jmixNavigator.searchBusinessTerms"
   ],
   "exports": {
-    "./api": "./src/api/index.ts"
+    ".": "./dist/extension.js",
+    "./api": {
+      "types": "./types/api/index.d.ts",
+      "default": "./types/api/index.js"
+    }
   },
   "main": "./dist/extension.js",
   "capabilities": {
