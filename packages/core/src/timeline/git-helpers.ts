@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
@@ -33,17 +34,30 @@ export async function gitExec(
   }
 }
 
-/** Reject refs that could be interpreted as CLI flags (flag injection). */
+/** Reject refs that could be interpreted as CLI flags or shell/git metacharacters. */
+function refHasWhitespaceOrControlChars(ref: string): boolean {
+  for (let i = 0; i < ref.length; i++) {
+    const code = ref.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) {
+      return true;
+    }
+    if (ref[i] === ' ' || ref[i] === '\t') {
+      return true;
+    }
+  }
+  return /\s/.test(ref);
+}
+
 export function assertValidGitRef(ref: string): void {
+  if (refHasWhitespaceOrControlChars(ref)) {
+    throw new Error(`invalid git ref (whitespace or control characters): ${ref}`);
+  }
   const trimmed = ref.trim();
   if (!trimmed) {
     throw new Error('git ref must be non-empty');
   }
   if (trimmed.startsWith('-')) {
     throw new Error(`invalid git ref (leading '-'): ${trimmed}`);
-  }
-  if (trimmed.includes('\0')) {
-    throw new Error('invalid git ref (NUL byte)');
   }
 }
 
@@ -97,13 +111,7 @@ export async function withGitArchiveDirectory<T>(
   fn: (extractedRoot: string) => Promise<T>,
 ): Promise<T> {
   const root = path.resolve(workspaceRoot);
-  const tempParent = path.join(root, '.jmix-navigator-tmp');
-  await mkdir(tempParent, { recursive: true });
-  const tempDir = path.join(
-    tempParent,
-    `archive-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-  );
-  await mkdir(tempDir, { recursive: true });
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), 'jmix-nav-diff-'));
   try {
     await extractGitArchiveToDirectory(root, ref, tempDir);
     return await fn(tempDir);

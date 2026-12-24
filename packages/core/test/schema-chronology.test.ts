@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import type { ProjectScanResult } from '../src/model/project.js';
 import {
   buildLiquibaseExecutionOrder,
   buildSchemaChronology,
@@ -22,7 +23,7 @@ function buildMiniModel(
   workspaceRoot: string,
   rootFile: string,
   extraFiles: string[],
-): Awaited<ReturnType<typeof scanProject>> {
+): ProjectScanResult {
   const liquibaseChangelogs = [];
   const liquibaseChangesets = [];
   const liquibaseOperations = [];
@@ -195,6 +196,111 @@ describe('Liquibase execution order', () => {
       const chronology = await buildSchemaChronology(tmp, model, { includeGitDates: true });
       expect(chronology.orderedChangesets[0]?.git?.dateSource).toBe('none');
       expect(chronology.orderedChangesets[0]?.git?.commitDate).toBeUndefined();
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('resolves classpath-absolute includeAll under src/main/resources recursively', async () => {
+    const tmp = mkdtempSync(path.join(os.tmpdir(), 'jn-chrono-cp-'));
+    try {
+      const rootFile = 'src/main/resources/online/acme/liquibase/changelog.xml';
+      writeXml(
+        tmp,
+        rootFile,
+        `<?xml version="1.0"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog">
+  <includeAll path="/online/acme/liquibase/changelog"/>
+</databaseChangeLog>`,
+      );
+      writeXml(
+        tmp,
+        'src/main/resources/online/acme/liquibase/changelog/010-init.xml',
+        `<?xml version="1.0"?><databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog">
+  <changeSet id="init" author="a"><createTable tableName="A"><column name="ID" type="INT"/></createTable></changeSet>
+</databaseChangeLog>`,
+      );
+      writeXml(
+        tmp,
+        'src/main/resources/online/acme/liquibase/changelog/2026/020-more.xml',
+        `<?xml version="1.0"?><databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog">
+  <changeSet id="more" author="b"><addColumn tableName="A"><column name="X" type="INT"/></addColumn></changeSet>
+</databaseChangeLog>`,
+      );
+      const extra = [
+        'src/main/resources/online/acme/liquibase/changelog/010-init.xml',
+        'src/main/resources/online/acme/liquibase/changelog/2026/020-more.xml',
+      ];
+      const model = buildMiniModel(tmp, rootFile, extra);
+      const order = await buildLiquibaseExecutionOrder(tmp, model);
+      expect(order.changesets.map((c) => c.changesetId)).toEqual(['init', 'more']);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects include paths that escape the workspace', async () => {
+    const tmp = mkdtempSync(path.join(os.tmpdir(), 'jn-chrono-escape-'));
+    const ws = path.join(tmp, 'ws');
+    try {
+      mkdirSync(path.join(tmp, 'outside'), { recursive: true });
+      writeXml(
+        tmp,
+        'outside/leaked.xml',
+        `<?xml version="1.0"?><databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog">
+  <changeSet id="leak" author="x"><createTable tableName="LEAK"><column name="ID" type="INT"/></createTable></changeSet>
+</databaseChangeLog>`,
+      );
+      writeXml(
+        ws,
+        'db/root.xml',
+        `<?xml version="1.0"?><databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog">
+  <include file="../../../outside/leaked.xml" relativeToChangelogFile="true"/>
+  <changeSet id="safe" author="s"><createTable tableName="SAFE"><column name="ID" type="INT"/></createTable></changeSet>
+</databaseChangeLog>`,
+      );
+      const model = buildMiniModel(ws, 'db/root.xml', []);
+      const order = await buildLiquibaseExecutionOrder(ws, model);
+      expect(order.changesets.map((c) => c.changesetId)).toEqual(['safe']);
+      expect(order.partialReasons).toEqual(
+        expect.arrayContaining([expect.stringMatching(/^outside-workspace-include:/)]),
+      );
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('skips duplicate includes and ignores cursorignored changelog files', async () => {
+    const tmp = mkdtempSync(path.join(os.tmpdir(), 'jn-chrono-dedupe-'));
+    try {
+      writeFileSync(path.join(tmp, '.cursorignore'), 'secret/**\n', 'utf8');
+      writeXml(
+        tmp,
+        'db/root.xml',
+        `<?xml version="1.0"?><databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog">
+  <include file="dup.xml" relativeToChangelogFile="true"/>
+  <include file="dup.xml" relativeToChangelogFile="true"/>
+  <changeSet id="root" author="r"><createTable tableName="R"><column name="ID" type="INT"/></createTable></changeSet>
+</databaseChangeLog>`,
+      );
+      writeXml(
+        tmp,
+        'db/dup.xml',
+        `<?xml version="1.0"?><databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog">
+  <changeSet id="dup" author="d"><createTable tableName="D"><column name="ID" type="INT"/></createTable></changeSet>
+</databaseChangeLog>`,
+      );
+      writeXml(
+        tmp,
+        'secret/hidden.xml',
+        `<?xml version="1.0"?><databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog">
+  <changeSet id="hidden" author="h"><createTable tableName="H"><column name="ID" type="INT"/></createTable></changeSet>
+</databaseChangeLog>`,
+      );
+      const model = buildMiniModel(tmp, 'db/root.xml', ['db/dup.xml', 'secret/hidden.xml']);
+      const order = await buildLiquibaseExecutionOrder(tmp, model);
+      expect(order.changesets.map((c) => c.changesetId)).toEqual(['dup', 'root']);
+      expect(order.changesets.filter((c) => c.changesetId === 'dup')).toHaveLength(1);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

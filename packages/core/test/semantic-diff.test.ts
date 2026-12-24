@@ -31,6 +31,11 @@ describe('buildSemanticDiff', () => {
     expect(() => assertValidGitRef('-n')).toThrow(/leading '-'/);
   });
 
+  it('rejects git refs with whitespace or control characters', () => {
+    expect(() => assertValidGitRef('main\n')).toThrow(/whitespace or control/);
+    expect(() => assertValidGitRef('ref with space')).toThrow(/whitespace or control/);
+  });
+
   it('detects added, removed, and modified semantic nodes between commits', async () => {
     const tmp = mkdtempSync(path.join(os.tmpdir(), 'jn-semantic-diff-'));
     try {
@@ -166,6 +171,48 @@ public class WorkingTreeService {}
       const diff = await buildSemanticDiff(tmp, { baseRef: 'HEAD', currentModel: current });
       expect(diff.headRef).toBe('WORKING_TREE');
       expect(diff.summary.services.added).toBeGreaterThanOrEqual(1);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it('excludes cursorignored entities from semantic diff', async () => {
+    const tmp = mkdtempSync(path.join(os.tmpdir(), 'jn-semantic-ignore-'));
+    try {
+      cpSync(FIXTURE, tmp, { recursive: true });
+      writeFileSync(path.join(tmp, '.cursorignore'), 'secret/**\n', 'utf8');
+      initGitRepo(tmp);
+      const run = (args: string[]) => execFileSync('git', args, { cwd: tmp, encoding: 'utf8' });
+      run(['add', '.']);
+      run(['commit', '-m', 'base']);
+
+      mkdirSync(path.join(tmp, 'core/src/main/java/secret'), { recursive: true });
+      writeFileSync(
+        path.join(tmp, 'core/src/main/java/secret/SecretEntity.java'),
+        `package secret;
+
+import io.jmix.core.metamodel.annotation.JmixEntity;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.util.UUID;
+
+@JmixEntity
+@Entity
+@Table(name = "SECRET_TBL")
+public class SecretEntity {
+    @Id
+    private UUID id;
+}
+`,
+        'utf8',
+      );
+      run(['add', 'core/src/main/java/secret/SecretEntity.java']);
+      run(['commit', '-m', 'add secret entity']);
+
+      const diff = await buildSemanticDiff(tmp, { baseRef: 'HEAD~1', headRef: 'HEAD' });
+      const secretAdded = diff.entities.added.some((e) => e.fqn === 'secret.SecretEntity');
+      expect(secretAdded).toBe(false);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

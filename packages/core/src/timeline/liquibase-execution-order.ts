@@ -1,12 +1,19 @@
-import { readdir } from 'node:fs/promises';
+import fs from 'node:fs';
 import path from 'node:path';
 import { SaxesParser } from 'saxes';
 
+import type { CursorIgnoreRules } from '../context/cursorignore.js';
+import { isPathIgnored, loadCursorIgnoreRules } from '../context/cursorignore.js';
 import { readTextFileOrNull } from '../discovery/read-text.js';
 import { changesetNodeId } from '../model/index.js';
 import type { LiquibaseOperationFact, ProjectScanResult } from '../model/index.js';
 import { isFrameworkLiquibaseInclude } from '../scanner/liquibase-includes.js';
 import { flattenXmlAttributes, localNameFromQName } from '../scanner/xml/saxes-common.js';
+import {
+  buildIncludePathCandidates,
+  collectModuleResourceRoots,
+  ensureInsideWorkspace,
+} from './liquibase-include-paths.js';
 
 const STRUCTURAL_OP_TAGS = new Set([
   'createTable',
@@ -44,6 +51,10 @@ export interface LiquibaseExecutionOrderResult {
   partialReasons: string[];
 }
 
+export interface BuildLiquibaseExecutionOrderOptions {
+  respectCursorIgnore?: boolean;
+}
+
 type ChangelogDirective =
   | { kind: 'include'; path: string; relativeToChangelogFile: boolean }
   | { kind: 'includeAll'; path: string; relativeToChangelogFile: boolean }
@@ -57,14 +68,6 @@ type ChangelogDirective =
       hasOpaqueSql: boolean;
       operations: string[];
     };
-
-function posixRelative(fromFile: string, includePath: string, relativeToChangelog: boolean): string {
-  const normalized = includePath.replace(/\\/g, '/').replace(/^\/+/, '');
-  if (relativeToChangelog) {
-    return path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), normalized));
-  }
-  return path.posix.normalize(normalized);
-}
 
 function mapOpKind(rawTag: string): string {
   if (rawTag === 'sql') {
@@ -192,44 +195,153 @@ function parseChangelogDirectives(
   return directives;
 }
 
-async function listIncludeAllFiles(
-  workspaceRoot: string,
-  changelogFile: string,
-  includePath: string,
-  relativeToChangelog: boolean,
-): Promise<string[]> {
-  const relDir = posixRelative(changelogFile, includePath, relativeToChangelog);
-  const absDir = path.join(workspaceRoot, relDir);
-  let entries;
-  try {
-    entries = await readdir(absDir, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  return entries
-    .filter((e) => e.isFile() && e.name.toLowerCase().endsWith('.xml'))
-    .map((e) => path.posix.join(relDir, e.name.replace(/\\/g, '/')))
-    .sort((a, b) => a.localeCompare(b));
-}
-
 interface WalkState {
   workspaceRoot: string;
+  resourceRoots: string[];
   partialReasons: Set<string>;
   visiting: Set<string>;
   visitedFile: Set<string>;
   changesets: LiquibaseExecutionChangeset[];
   orderCounter: number;
   opKindsByFactId: Map<string, string[]>;
+  cursorRules?: CursorIgnoreRules;
+}
+
+function recordOutsideWorkspace(state: WalkState, rawPath: string): void {
+  state.partialReasons.add(`outside-workspace-include:${rawPath}`);
+}
+
+function resolveReadableRepoPath(
+  state: WalkState,
+  rawPath: string,
+  changelogFile: string,
+  relativeToChangelogFile: boolean,
+  kind: 'file' | 'directory',
+): string | undefined {
+  if (isFrameworkLiquibaseInclude(rawPath)) {
+    return undefined;
+  }
+  const candidates = buildIncludePathCandidates(
+    rawPath,
+    changelogFile,
+    relativeToChangelogFile,
+    state.resourceRoots,
+  );
+  let sawOutside = false;
+  for (const candidate of candidates) {
+    const inside = ensureInsideWorkspace(state.workspaceRoot, candidate);
+    if (!inside.ok) {
+      sawOutside = true;
+      continue;
+    }
+    const canonical = inside.canonical;
+    if (state.cursorRules && isPathIgnored(canonical, state.cursorRules)) {
+      continue;
+    }
+    const abs = path.join(state.workspaceRoot, canonical);
+    try {
+      const stat = fs.lstatSync(abs);
+      if (stat.isSymbolicLink()) {
+        continue;
+      }
+      if (kind === 'file' && stat.isFile()) {
+        return canonical;
+      }
+      if (kind === 'directory' && stat.isDirectory()) {
+        return canonical;
+      }
+      if (kind === 'file' && stat.isDirectory()) {
+        const withXml = path.posix.join(canonical, 'changelog.xml');
+        const insideXml = ensureInsideWorkspace(state.workspaceRoot, withXml);
+        if (insideXml.ok) {
+          const absXml = path.join(state.workspaceRoot, insideXml.canonical);
+          if (fs.existsSync(absXml) && fs.lstatSync(absXml).isFile()) {
+            return insideXml.canonical;
+          }
+        }
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+  if (sawOutside) {
+    recordOutsideWorkspace(state, rawPath);
+  }
+  return undefined;
+}
+
+function listIncludeAllFilesRecursive(state: WalkState, relDir: string, rawPath: string): string[] {
+  const inside = ensureInsideWorkspace(state.workspaceRoot, relDir);
+  if (!inside.ok) {
+    recordOutsideWorkspace(state, rawPath);
+    return [];
+  }
+  const dir = inside.canonical;
+  if (state.cursorRules && isPathIgnored(dir, state.cursorRules)) {
+    return [];
+  }
+
+  const out: string[] = [];
+  const stack = [dir];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    if (state.cursorRules && isPathIgnored(current, state.cursorRules)) {
+      continue;
+    }
+    const abs = path.join(state.workspaceRoot, current);
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(abs, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) {
+        continue;
+      }
+      const childRel = path.posix.join(current, entry.name.replace(/\\/g, '/'));
+      const childInside = ensureInsideWorkspace(state.workspaceRoot, childRel);
+      if (!childInside.ok) {
+        recordOutsideWorkspace(state, rawPath);
+        continue;
+      }
+      const child = childInside.canonical;
+      if (state.cursorRules && isPathIgnored(child, state.cursorRules)) {
+        continue;
+      }
+      if (entry.isDirectory()) {
+        stack.push(child);
+      } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.xml')) {
+        out.push(child);
+      }
+    }
+  }
+  return out.sort((a, b) => a.localeCompare(b));
 }
 
 async function walkChangelogFile(changelogFile: string, state: WalkState): Promise<void> {
   const key = changelogFile.replace(/\\/g, '/');
+
+  if (state.visitedFile.has(key)) {
+    return;
+  }
   if (state.visiting.has(key)) {
     state.partialReasons.add(`include-cycle:${key}`);
     return;
   }
 
-  const abs = path.join(state.workspaceRoot, key);
+  if (state.cursorRules && isPathIgnored(key, state.cursorRules)) {
+    return;
+  }
+
+  const inside = ensureInsideWorkspace(state.workspaceRoot, key);
+  if (!inside.ok) {
+    state.partialReasons.add(`outside-workspace-include:${key}`);
+    return;
+  }
+
+  const abs = path.join(state.workspaceRoot, inside.canonical);
   const text = await readTextFileOrNull(abs);
   if (text === null) {
     state.partialReasons.add(`missing-changelog:${key}`);
@@ -241,14 +353,25 @@ async function walkChangelogFile(changelogFile: string, state: WalkState): Promi
 
   for (const directive of directives) {
     if (directive.kind === 'include') {
-      const target = posixRelative(key, directive.path, directive.relativeToChangelogFile);
-      if (isFrameworkLiquibaseInclude(directive.path) || target.startsWith('io/jmix/')) {
-        continue;
-      }
-      const absTarget = path.join(state.workspaceRoot, target);
-      const exists = await readTextFileOrNull(absTarget);
-      if (exists === null) {
-        state.partialReasons.add(`unresolved-include:${directive.path}`);
+      const target =
+        resolveReadableRepoPath(
+          state,
+          directive.path,
+          key,
+          directive.relativeToChangelogFile,
+          'file',
+        ) ??
+        resolveReadableRepoPath(
+          state,
+          `${directive.path.replace(/\\/g, '/').replace(/\/+$/, '')}.xml`,
+          key,
+          directive.relativeToChangelogFile,
+          'file',
+        );
+      if (!target) {
+        if (!state.partialReasons.has(`outside-workspace-include:${directive.path}`)) {
+          state.partialReasons.add(`unresolved-include:${directive.path}`);
+        }
         continue;
       }
       await walkChangelogFile(target, state);
@@ -256,12 +379,20 @@ async function walkChangelogFile(changelogFile: string, state: WalkState): Promi
     }
 
     if (directive.kind === 'includeAll') {
-      const files = await listIncludeAllFiles(
-        state.workspaceRoot,
-        key,
+      const dir = resolveReadableRepoPath(
+        state,
         directive.path,
+        key,
         directive.relativeToChangelogFile,
+        'directory',
       );
+      if (!dir) {
+        if (!state.partialReasons.has(`outside-workspace-include:${directive.path}`)) {
+          state.partialReasons.add(`unresolved-include:${directive.path}`);
+        }
+        continue;
+      }
+      const files = listIncludeAllFilesRecursive(state, dir, directive.path);
       if (files.length === 0) {
         state.partialReasons.add(`empty-include-all:${directive.path}`);
       }
@@ -316,18 +447,50 @@ function buildOpKindsByFactId(operations: LiquibaseOperationFact[]): Map<string,
   return map;
 }
 
-function resolveRootChangelogs(model: ProjectScanResult): string[] {
+function resolveIncludeTargetForGraph(
+  rawPath: string,
+  changelogFile: string,
+  relativeToChangelogFile: boolean,
+  resourceRoots: string[],
+  workspaceRoot: string,
+): string | undefined {
+  const candidates = buildIncludePathCandidates(
+    rawPath,
+    changelogFile,
+    relativeToChangelogFile,
+    resourceRoots,
+  );
+  for (const c of candidates) {
+    const inside = ensureInsideWorkspace(workspaceRoot, c);
+    if (!inside.ok) {
+      continue;
+    }
+    if (fs.existsSync(path.join(workspaceRoot, inside.canonical))) {
+      return inside.canonical;
+    }
+  }
+  return undefined;
+}
+
+function resolveRootChangelogs(model: ProjectScanResult, workspaceRoot: string): string[] {
+  const resourceRoots = collectModuleResourceRoots(model);
   const allFiles = new Set(model.liquibaseChangelogs.map((c) => c.file.replace(/\\/g, '/')));
   const included = new Set<string>();
 
   for (const cl of model.liquibaseChangelogs) {
+    const changelogFile = cl.file.replace(/\\/g, '/');
     for (const inc of cl.includes) {
-      const target = posixRelative(
-        cl.file.replace(/\\/g, '/'),
+      if (isFrameworkLiquibaseInclude(inc.path)) {
+        continue;
+      }
+      const target = resolveIncludeTargetForGraph(
         inc.path,
+        changelogFile,
         inc.relativeToChangelogFile === true,
+        resourceRoots,
+        workspaceRoot,
       );
-      if (!isFrameworkLiquibaseInclude(inc.path)) {
+      if (target) {
         included.add(target);
       }
     }
@@ -351,20 +514,24 @@ function resolveRootChangelogs(model: ProjectScanResult): string[] {
 export async function buildLiquibaseExecutionOrder(
   workspaceRoot: string,
   model: ProjectScanResult,
+  options: BuildLiquibaseExecutionOrderOptions = {},
 ): Promise<LiquibaseExecutionOrderResult> {
   const root = path.resolve(workspaceRoot);
+  const respectCursorIgnore = options.respectCursorIgnore !== false;
   const partialReasons = new Set<string>();
   const state: WalkState = {
     workspaceRoot: root,
+    resourceRoots: collectModuleResourceRoots(model),
     partialReasons,
     visiting: new Set(),
     visitedFile: new Set(),
     changesets: [],
     orderCounter: 0,
     opKindsByFactId: buildOpKindsByFactId(model.liquibaseOperations),
+    cursorRules: respectCursorIgnore ? loadCursorIgnoreRules(root) : undefined,
   };
 
-  const roots = resolveRootChangelogs(model);
+  const roots = resolveRootChangelogs(model, root);
   if (roots.length === 0 && model.liquibaseChangelogs.length > 0) {
     for (const cl of [...model.liquibaseChangelogs].sort((a, b) => a.file.localeCompare(b.file))) {
       await walkChangelogFile(cl.file.replace(/\\/g, '/'), state);

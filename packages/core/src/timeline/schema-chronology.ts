@@ -40,6 +40,7 @@ export interface BuildSchemaChronologyOptions {
   /** Use last commit touching the changeset signature when git dates are enabled. */
   gitDateMode?: 'first' | 'last';
   timeoutMs?: number;
+  respectCursorIgnore?: boolean;
 }
 
 function changesetPartialReasons(cs: LiquibaseExecutionChangeset): string[] {
@@ -171,7 +172,9 @@ export async function buildSchemaChronology(
   options: BuildSchemaChronologyOptions = {},
 ): Promise<SchemaChronologyResult> {
   const root = path.resolve(projectRoot);
-  const execution = await buildLiquibaseExecutionOrder(root, model);
+  const execution = await buildLiquibaseExecutionOrder(root, model, {
+    respectCursorIgnore: options.respectCursorIgnore,
+  });
   const globalPartialReasons = new Set<string>(execution.partialReasons);
   const renameForward = new Map<string, string>();
   const tables = new Map<string, { display: string; changesets: SchemaChronologyChangesetEntry[] }>();

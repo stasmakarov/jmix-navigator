@@ -19,6 +19,10 @@ import type {
 } from '../model/index.js';
 import { SCHEMA_VERSION } from '../model/schema.js';
 import {
+  filterScanResultForCursorIgnore,
+  loadProjectCursorIgnoreRules,
+} from './filter-scan-cursorignore.js';
+import {
   assertValidGitRef,
   resolveGitCommit,
   withGitArchiveDirectory,
@@ -66,6 +70,19 @@ export interface BuildSemanticDiffOptions {
   headRef?: string;
   currentModel?: ProjectScanResult;
   timeoutMs?: number;
+  respectCursorIgnore?: boolean;
+}
+
+async function scanProjectWithCursorIgnore(
+  scanRoot: string,
+  respectCursorIgnore: boolean,
+): Promise<ProjectScanResult> {
+  const scan = await scanProject(scanRoot);
+  if (!respectCursorIgnore) {
+    return scan;
+  }
+  const rules = loadProjectCursorIgnoreRules(scanRoot);
+  return filterScanResultForCursorIgnore(scan, rules);
 }
 
 function indexById<T extends { id: string }>(items: T[]): Map<string, T> {
@@ -331,13 +348,13 @@ export async function buildSemanticDiff(
   options: BuildSemanticDiffOptions,
 ): Promise<SemanticDiffResult> {
   const root = path.resolve(projectRoot);
+  assertValidGitRef(options.baseRef);
   const baseRef = options.baseRef.trim();
   const useWorkingTreeHead = options.headRef === undefined;
-  const headRefInput = (options.headRef ?? 'HEAD').trim();
-  assertValidGitRef(baseRef);
   if (!useWorkingTreeHead) {
-    assertValidGitRef(headRefInput);
+    assertValidGitRef(options.headRef!);
   }
+  const headRefInput = (options.headRef ?? 'HEAD').trim();
 
   const baseCommit = await resolveGitCommit(root, baseRef, options.timeoutMs);
   const headCommit = await resolveGitCommit(
@@ -346,10 +363,24 @@ export async function buildSemanticDiff(
     options.timeoutMs,
   );
 
-  const baseModel = await withGitArchiveDirectory(root, baseRef, (dir) => scanProject(dir));
-  const headModel = useWorkingTreeHead
-    ? (options.currentModel ?? (await scanProject(root)))
-    : await withGitArchiveDirectory(root, headRefInput, (dir) => scanProject(dir));
+  const respectCursorIgnore = options.respectCursorIgnore !== false;
+
+  const baseModel = await withGitArchiveDirectory(root, baseRef, (dir) =>
+    scanProjectWithCursorIgnore(dir, respectCursorIgnore),
+  );
+  let headModel: ProjectScanResult;
+  if (useWorkingTreeHead) {
+    headModel = options.currentModel
+      ? filterScanResultForCursorIgnore(
+          options.currentModel,
+          respectCursorIgnore ? loadProjectCursorIgnoreRules(root) : undefined,
+        )
+      : await scanProjectWithCursorIgnore(root, respectCursorIgnore);
+  } else {
+    headModel = await withGitArchiveDirectory(root, headRefInput, (dir) =>
+      scanProjectWithCursorIgnore(dir, respectCursorIgnore),
+    );
+  }
 
   const baseEntities = indexById(baseModel.entities);
   const headEntities = indexById(headModel.entities);
@@ -555,6 +586,21 @@ export function renderSemanticDiffMarkdown(diff: SemanticDiffResult): string {
       ...diff.roles.modified.map((r) => `- modified ${r.id}: ${r.changes.join(', ')}`),
     ],
   );
+
+  if (
+    diff.menuItems.added.length > 0 ||
+    diff.menuItems.removed.length > 0 ||
+    diff.menuItems.modified.length > 0
+  ) {
+    section(
+      'Menu items',
+      [
+        ...diff.menuItems.added.map((m) => `- added ${m.id}`),
+        ...diff.menuItems.removed.map((m) => `- removed ${m.id}`),
+        ...diff.menuItems.modified.map((m) => `- modified ${m.id}: ${m.changes.join(', ')}`),
+      ],
+    );
+  }
 
   section(
     'Liquibase changesets',
