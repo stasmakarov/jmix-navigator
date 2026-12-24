@@ -21,6 +21,8 @@ describe('verifyVsixEntries', () => {
       'extension/package.json',
       'extension/dist/extension.js',
       'extension/dist/mcp-server/cli.js',
+      'extension/dist/webview/tablelens.js',
+      'extension/dist/webview/tablelens.css',
       'extension/readme.md',
       'extension/changelog.md',
       'extension/LICENSE.txt',

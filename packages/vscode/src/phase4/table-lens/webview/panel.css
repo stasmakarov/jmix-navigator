@@ -1,0 +1,132 @@
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+}
+
+.tl-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.45rem 0.65rem;
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+.tl-panel-title {
+  font-size: 1.05em;
+  margin: 0;
+  font-weight: 600;
+}
+
+.tl-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  margin: 0;
+  font-size: 0.85em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.tl-summary dt {
+  font-weight: 600;
+  color: var(--vscode-foreground);
+  margin: 0;
+}
+
+.tl-summary dd {
+  margin: 0 0.35rem 0 0;
+}
+
+.tl-refresh {
+  margin-left: auto;
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  border: none;
+  padding: 0.3rem 0.65rem;
+  cursor: pointer;
+}
+
+.tl-layout {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 3.25rem);
+}
+
+.tl-host {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.tl-inspector {
+  border-top: 1px solid var(--vscode-panel-border);
+  padding: 0.5rem 0.65rem 0.75rem;
+  font-size: 0.9em;
+}
+
+.tl-inspector.hidden {
+  display: none;
+}
+
+.tl-inspector h2 {
+  font-size: 0.95em;
+  margin: 0 0 0.35rem;
+}
+
+.tl-inspector-meta {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem 0.75rem;
+  margin: 0 0 0.35rem;
+}
+
+.tl-inspector-meta dt {
+  font-weight: 600;
+  color: var(--vscode-descriptionForeground);
+}
+
+.tl-inspector-meta dd {
+  margin: 0;
+}
+
+.tl-anomaly-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.5rem;
+  font-size: 0.85em;
+}
+
+.tl-anomaly-list li {
+  margin: 0.15rem 0;
+  color: var(--vscode-inputValidation-warningForeground);
+}
+
+.tl-open-source {
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  border: none;
+  padding: 0.25rem 0.55rem;
+  cursor: pointer;
+}
+
+.tl-open-source.hidden {
+  display: none;
+}
+
+.tl-root,
+.tl-root[data-tl-theme] {
+  --tl-bg: var(--vscode-editor-background);
+  --tl-fg: var(--vscode-foreground);
+  --tl-border: var(--vscode-panel-border);
+  --tl-header-bg: var(--vscode-editorGroupHeader-tabsBackground, var(--vscode-sideBar-background));
+  --tl-row-hover: var(--vscode-list-hoverBackground);
+  --tl-row-selected: var(--vscode-list-activeSelectionBackground);
+  --tl-bar-track: var(--vscode-progressBar-background, var(--vscode-panel-border));
+  --tl-bar-fill: var(--vscode-charts-blue);
+  --tl-accent: var(--vscode-focusBorder, var(--vscode-textLink-foreground));
+  --tl-font-family: var(--vscode-font-family);
+}

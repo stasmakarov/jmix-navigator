@@ -9,3 +9,8 @@ Companion extension (separate license)
 The optional VS Code companion package `packages/vscode-startree` (`jmix-navigator-startree`, publisher `stasmakarov`) is **not** Apache-2.0. It is licensed under the **PolyForm Small Business License 1.0.0** and depends on vendored `@digitilius/poincare` (also PolyForm Small Business). See `packages/vscode-startree/LICENSE`, `packages/vscode-startree/NOTICE`, and `packages/vscode-startree/THIRD_PARTY_LICENSES`.
 
 The Apache-2.0 packages (`packages/core`, `packages/cli`, `packages/mcp-server`, `packages/vscode`) do not depend on Poincaré or other PolyForm-licensed runtime libraries.
+
+Third-party components in Apache-2.0 packages
+----------------------------------------------
+
+`packages/vscode` vendors **@digitilius/tablelens** 0.1.0 (commit `b164b177a906a0c880aae098c21f2d3532838188`, Apache-2.0) for the TableLens metrics webview. See `packages/vscode/vendor/tablelens.sha256` and the upstream repository https://github.com/digitilius/tablelens .

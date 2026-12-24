@@ -13,6 +13,17 @@ export function jsonForScript(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c');
 }
 
-export function cspMetaContent(nonce: string): string {
-  return `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';`;
+export function cspMetaContent(nonce: string): string;
+export function cspMetaContent(cspSource: string, nonce: string): string;
+export function cspMetaContent(a: string, b?: string): string {
+  if (b === undefined) {
+    return `default-src 'none'; style-src 'nonce-${a}'; script-src 'nonce-${a}';`;
+  }
+  return [
+    `default-src 'none'`,
+    `style-src ${a} 'nonce-${b}'`,
+    `script-src ${a} 'nonce-${b}'`,
+    `img-src ${a} data:`,
+    `font-src ${a}`,
+  ].join('; ');
 }
