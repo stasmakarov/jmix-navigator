@@ -65,8 +65,16 @@
     "onCommand:jmixNavigator.generateArchConfigDraft",
     "onCommand:jmixNavigator.exportCursorRulesMap",
     "onCommand:jmixNavigator.openRestructuringPlan",
-    "onCommand:jmixNavigator.openServiceContext"
+    "onCommand:jmixNavigator.openServiceContext",
+    "onCommand:jmixNavigator.openUiNavigationMap",
+    "onCommand:jmixNavigator.openEntitySlice",
+    "onCommand:jmixNavigator.openTableLens",
+    "onCommand:jmixNavigator.openSchemaTimeline",
+    "onCommand:jmixNavigator.searchBusinessTerms"
   ],
+  "exports": {
+    "./api": "./src/api/index.ts"
+  },
   "main": "./dist/extension.js",
   "capabilities": {
     "untrustedWorkspaces": {
@@ -222,6 +230,31 @@
       {
         "command": "jmixNavigator.openServiceContext",
         "title": "Jmix: Open service context"
+      },
+      {
+        "command": "jmixNavigator.openUiNavigationMap",
+        "title": "Jmix Navigator: Open UI Navigation Map",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "jmixNavigator.openEntitySlice",
+        "title": "Jmix Navigator: Open Entity Slice & ER",
+        "icon": "$(symbol-class)"
+      },
+      {
+        "command": "jmixNavigator.openTableLens",
+        "title": "Jmix Navigator: Open TableLens Metrics",
+        "icon": "$(table)"
+      },
+      {
+        "command": "jmixNavigator.openSchemaTimeline",
+        "title": "Jmix Navigator: Open Schema Timeline & Git Changes",
+        "icon": "$(history)"
+      },
+      {
+        "command": "jmixNavigator.searchBusinessTerms",
+        "title": "Jmix Navigator: Search Business Terms (ThingFinder)",
+        "icon": "$(search)"
       }
     ],
     "mcpServerDefinitionProviders": [
@@ -335,6 +368,21 @@
           "group": "navigation@3"
         },
         {
+          "command": "jmixNavigator.openUiNavigationMap",
+          "when": "view == jmixNavigator.projectTree",
+          "group": "navigation@2"
+        },
+        {
+          "command": "jmixNavigator.openTableLens",
+          "when": "view == jmixNavigator.projectTree",
+          "group": "navigation@2"
+        },
+        {
+          "command": "jmixNavigator.openSchemaTimeline",
+          "when": "view == jmixNavigator.projectTree",
+          "group": "navigation@2"
+        },
+        {
           "command": "jmixNavigator.tasks.refresh",
           "when": "view == jmixNavigator.tasksTree",
           "group": "navigation"
@@ -363,6 +411,11 @@
         },
         {
           "command": "jmixNavigator.openEntityCard",
+          "when": "view == jmixNavigator.projectTree && viewItem == jmixEntity",
+          "group": "jmix@1"
+        },
+        {
+          "command": "jmixNavigator.openEntitySlice",
           "when": "view == jmixNavigator.projectTree && viewItem == jmixEntity",
           "group": "jmix@1"
         },

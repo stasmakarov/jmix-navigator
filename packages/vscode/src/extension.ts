@@ -45,6 +45,8 @@ import {
 } from './modules/module-map-export.js';
 import { registerArchCommands } from './arch/register-arch-commands.js';
 import { JmixDiagnosticsPublisher } from './diagnostics/jmix-diagnostics-publisher.js';
+import { registerPhase4Visualizations } from './phase4/register-phase4.js';
+import type { JmixNavigatorApi } from './api/types.js';
 
 const TREE_VIEW_ID = 'jmixNavigator.projectTree';
 
@@ -150,6 +152,14 @@ async function toggleTreeMode(): Promise<void> {
   await syncTreeModeContext(next);
   const snap = scanService.getSnapshot();
   treeProvider?.setTreeMode(next, snap);
+}
+
+async function pickEntityNameFromScan(result: ProjectScanResult): Promise<string | undefined> {
+  const entity = await pickEntity(result);
+  if (!entity) {
+    return undefined;
+  }
+  return entity.entityName || entity.fqn;
 }
 
 async function pickEntity(result: ProjectScanResult): Promise<EntityFact | undefined> {
@@ -288,7 +298,7 @@ async function openAtLocationWithHistory(args: OpenAtLocationArgs): Promise<void
   }
 }
 
-export function activate(context: vscode.ExtensionContext): void {
+export function activate(context: vscode.ExtensionContext): JmixNavigatorApi {
   const initialMode = readTreeMode();
   void syncTreeModeContext(initialMode);
 
@@ -381,6 +391,22 @@ export function activate(context: vscode.ExtensionContext): void {
     extensionUri: context.extensionUri,
   });
   disposables.push(...archCommands.disposables);
+
+  const phase4 = registerPhase4Visualizations(
+    context,
+    scanService,
+    context.extension?.packageJSON?.version ?? '0.1.0',
+    async () => {
+      const snap = scanService.getSnapshot();
+      if (!snap.result) {
+        void vscode.window.showWarningMessage('Jmix Navigator: scan not ready.');
+        return undefined;
+      }
+      return pickEntityNameFromScan(snap.result);
+    },
+  );
+  disposables.push(...phase4.disposables);
+
   disposables.push(
     treeProvider,
     scanService,
@@ -693,6 +719,8 @@ ${preview}`,
   for (const d of disposables) {
     context.subscriptions.push(d);
   }
+
+  return phase4.api;
 }
 
 export function deactivate(): void {
@@ -716,3 +744,5 @@ export function deactivate(): void {
 
 /** Re-export for unit tests of line clamping without loading the extension host. */
 export { editorLineFromOneBased };
+
+export type { JmixNavigatorApi } from './api/types.js';
