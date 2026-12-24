@@ -219,9 +219,10 @@ describe('module map source hygiene', () => {
   });
 
   it('respects .cursorignore when respectCursorIgnore is true', async () => {
-    const ignoreFile = path.join(MM3A_ROOT, '.cursorignore');
+    const workspace = copyMm3aWorkspace();
+    const ignoreFile = path.join(workspace, '.cursorignore');
     const ignoredJava = path.join(
-      MM3A_ROOT,
+      workspace,
       'mm3-app-primary/app-core/src/main/java/com/mm3a/primary/layer/IgnoredLeak.java',
     );
     writeFileSync(ignoreFile, '**/IgnoredLeak.java\n', 'utf8');
@@ -234,8 +235,8 @@ public class IgnoredLeak extends StandardListView { }
       'utf8',
     );
     try {
-      const withIgnore = await analyzeModuleMap(MM3A_ROOT, { respectCursorIgnore: true });
-      const without = await analyzeModuleMap(MM3A_ROOT, { respectCursorIgnore: false });
+      const withIgnore = await analyzeModuleMap(workspace, { respectCursorIgnore: true });
+      const without = await analyzeModuleMap(workspace, { respectCursorIgnore: false });
       const ignoredFindings = withIgnore.findings.filter((f) =>
         f.evidence.some((e) => e.file.includes('IgnoredLeak.java')),
       );
@@ -245,14 +246,7 @@ public class IgnoredLeak extends StandardListView { }
       expect(ignoredFindings.length).toBe(0);
       expect(directFindings.length).toBeGreaterThan(0);
     } finally {
-      try {
-        await import('node:fs/promises').then(async (fs) => {
-          await fs.unlink(ignoreFile);
-          await fs.unlink(ignoredJava);
-        });
-      } catch {
-        // ignore
-      }
+      rmSync(workspace, { recursive: true, force: true });
     }
   });
 
