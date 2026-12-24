@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -249,11 +249,69 @@ describe('Phase 4 CLI projections', () => {
         const { io, stderr } = captureIo(tmp);
         const code = await runCli(['--root', tmp, 'changes', '-n'], io);
         expect(code).toBe(2);
-        expect(stderr()).toMatch(/leading/i);
+        const err = stderr();
+        expect(err).toMatch(/leading/i);
+        expect(err.match(/^Error:/gm)?.length).toBe(1);
       } finally {
         rmSync(tmp, { recursive: true, force: true });
       }
     });
+
+    it('serializes entity attribute/relation deltas in JSON output', async () => {
+      const tmp = mkdtempSync(path.join(os.tmpdir(), 'jn-cli-changes-deltas-'));
+      try {
+        cpSync(MINI_ROOT, tmp, { recursive: true });
+        initGitRepo(tmp);
+        const run = (args: string[]) => execFileSync('git', args, { cwd: tmp, encoding: 'utf8' });
+
+        const customerPath = path.join(tmp, 'core/src/main/java/com/fixture/entity/Customer.java');
+        const customerSrc = readFileSync(customerPath, 'utf8');
+        writeFileSync(
+          customerPath,
+          customerSrc.replace(
+            'private String note;',
+            'private String note;\n\n    @Column(name = "EXTRA_REF")\n    private String extraRef;',
+          ),
+          'utf8',
+        );
+        run(['add', customerPath]);
+        run(['commit', '-m', 'add attribute']);
+
+        const assertDeltas = (raw: string) => {
+          const envelope = JSON.parse(raw) as {
+            ok: boolean;
+            data: {
+              entities: {
+                deltas: Record<
+                  string,
+                  { attributesAdded: string[]; relationsAdded: string[] }
+                >;
+              };
+            };
+          };
+          expect(envelope.ok).toBe(true);
+          const deltaEntries = Object.values(envelope.data.entities.deltas);
+          expect(deltaEntries.length).toBeGreaterThan(0);
+          const withAttrChange = deltaEntries.some((d) => d.attributesAdded.length > 0);
+          expect(withAttrChange).toBe(true);
+        };
+
+        const { io: io1, stdout: out1 } = captureIo(tmp);
+        expect(await runCli(['--root', tmp, '--json', 'changes', 'HEAD~1', 'HEAD'], io1)).toBe(0);
+        assertDeltas(out1());
+
+        const { io: io2, stdout: out2 } = captureIo(tmp);
+        expect(
+          await runCli(
+            ['--root', tmp, 'changes', 'HEAD~1', 'HEAD', '--format', 'json'],
+            io2,
+          ),
+        ).toBe(0);
+        assertDeltas(out2());
+      } finally {
+        rmSync(tmp, { recursive: true, force: true });
+      }
+    }, 120_000);
 
     it('produces semantic diff markdown in temp git repo', async () => {
       const tmp = mkdtempSync(path.join(os.tmpdir(), 'jn-cli-changes-'));

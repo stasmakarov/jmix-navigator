@@ -7,6 +7,7 @@ import {
 } from '@jmix-navigator/core';
 
 import { parseChangesArgs } from '../changes/parse-changes-args.js';
+import { semanticDiffForJson } from '../changes/serialize-semantic-diff.js';
 import { buildEnvelope } from '../envelope.js';
 import type { CliIo } from '../io.js';
 import type { OutputFormat } from '../parse-argv.js';
@@ -94,7 +95,7 @@ export async function runChangesCommand(
     }
     if (message.includes('leading')) {
       io.stderr(`Error: ${message}\n`);
-      return { exitCode: 2, truncated: false, usageMessage: message };
+      return { exitCode: 2, truncated: false };
     }
     io.stderr(`Error: semantic diff failed: ${message}\n`);
     return { exitCode: 3, truncated: false };
@@ -109,7 +110,7 @@ export async function runChangesCommand(
       truncated: false,
       ok: true,
       error: null,
-      data: diff,
+      data: semanticDiffForJson(diff),
     });
     io.stdout(`${JSON.stringify(envelope, null, 2)}\n`);
     return { exitCode: 0, truncated: false };
