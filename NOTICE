@@ -1,0 +1,11 @@
+Jmix Navigator monorepo
+========================
+
+Most packages in this repository are licensed under Apache License 2.0. See each package's `LICENSE` file and `package.json` `"license"` field.
+
+Companion extension (separate license)
+----------------------------------------
+
+The optional VS Code companion package `packages/vscode-startree` (`jmix-navigator-startree`, publisher `stasmakarov`) is **not** Apache-2.0. It is licensed under the **PolyForm Small Business License 1.0.0** and depends on vendored `@digitilius/poincare` (also PolyForm Small Business). See `packages/vscode-startree/LICENSE`, `packages/vscode-startree/NOTICE`, and `packages/vscode-startree/THIRD_PARTY_LICENSES`.
+
+The Apache-2.0 packages (`packages/core`, `packages/cli`, `packages/mcp-server`, `packages/vscode`) do not depend on Poincaré or other PolyForm-licensed runtime libraries.

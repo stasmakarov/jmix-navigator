@@ -1,0 +1,115 @@
+body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+.toolbar button {
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+  border: none;
+  padding: 0.2rem 0.5rem;
+  cursor: pointer;
+}
+
+.toolbar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.breadcrumb {
+  flex: 1;
+  min-width: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.control select {
+  margin-left: 0.25rem;
+}
+
+.kind-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.kind-pills button {
+  font-size: 0.85em;
+  border-radius: 999px;
+  padding: 0.15rem 0.5rem;
+}
+
+.kind-pills button.active {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+
+.layout {
+  display: flex;
+  height: calc(100vh - 3rem);
+}
+
+.graph-host {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+
+.inspector {
+  width: 16rem;
+  max-width: 35vw;
+  border-left: 1px solid var(--vscode-panel-border);
+  padding: 0.5rem 0.75rem;
+  overflow: auto;
+}
+
+.inspector.hidden {
+  display: none;
+}
+
+.inspector dl {
+  margin: 0 0 0.75rem;
+}
+
+.inspector dt {
+  font-weight: 600;
+  margin-top: 0.35rem;
+}
+
+.inspector dd {
+  margin: 0;
+  word-break: break-word;
+}
+
+.inspector-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.inspector-actions button {
+  width: 100%;
+}
+
+.notice {
+  padding: 0.5rem;
+  color: var(--vscode-descriptionForeground);
+}
+
+.hidden {
+  display: none;
+}

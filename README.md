@@ -6,6 +6,10 @@
 
 **Статус:** проектирование. Следующий шаг — пре-MVP (см. [ROADMAP](docs/ROADMAP.md)).
 
+## StarTree companion (optional)
+
+The hyperbolic focus-graph companion [`packages/vscode-startree`](packages/vscode-startree) (`stasmakarov.jmix-navigator-startree`) is licensed separately under **PolyForm Small Business License 1.0.0** and connects to the main Apache-2.0 extension via `JmixNavigatorApi` (`jmix-navigator/api`). See root [NOTICE](NOTICE).
+
 ## Headless CLI (Phase 2)
 
 Команда `jmix-navigator` (пакет `@jmix-navigator/cli`): `summary`, `find`, `context`, `check`, `map`, отладочный `scan`. Сборка: `npm run build`, запуск: `node packages/cli/dist/cli.js` или `npm run scan -- <path>` для полного скана.
