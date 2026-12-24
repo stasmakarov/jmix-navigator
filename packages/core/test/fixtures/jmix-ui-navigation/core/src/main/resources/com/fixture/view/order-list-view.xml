@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<view xmlns="http://jmix.io/schema/flowui/view"
+      title="msg://orderListView.title">
+    <data>
+        <collection id="ordersDc"
+                    class="com.fixture.entity.Order">
+            <fetchPlan extends="_base"/>
+            <loader id="ordersDl"/>
+        </collection>
+    </data>
+    <layout>
+        <dataGrid id="ordersTable" dataContainer="ordersDc" width="100%">
+            <actions>
+                <action id="create" type="list_create"/>
+                <action id="edit" type="list_edit"/>
+                <action id="createDialog" type="list_create">
+                    <properties>
+                        <property name="openMode" value="DIALOG"/>
+                    </properties>
+                </action>
+            </actions>
+            <columns>
+                <column property="number" renderer="detailLinkRenderer"/>
+            </columns>
+        </dataGrid>
+        <button id="openDraftBtn" view="Draft.detail" text="Open draft"/>
+    </layout>
+</view>

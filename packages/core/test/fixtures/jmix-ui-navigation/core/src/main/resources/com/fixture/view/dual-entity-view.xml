@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<view xmlns="http://jmix.io/schema/flowui/view"
+      title="Orders and users">
+    <data>
+        <collection id="ordersDc" class="com.fixture.entity.Order">
+            <fetchPlan extends="_base"/>
+            <loader id="ordersDl"/>
+        </collection>
+        <collection id="usersDc" class="com.fixture.entity.User">
+            <fetchPlan extends="_base"/>
+            <loader id="usersDl"/>
+        </collection>
+    </data>
+    <layout/>
+</view>
