@@ -128,18 +128,19 @@ describe('Phase 4 webview HTML', () => {
     expect(html).not.toMatch(/id="tab-schema" class="tab-panel active"/);
   });
 
-  it('renderTableLensHtml embeds metrics payload', async () => {
-    const scan = await scanProject(E2E_ROOT);
-    const { buildTableLensMetrics } = await import('@jmix-navigator/core');
-    const metrics = buildTableLensMetrics(E2E_ROOT, scan);
-    const { buildTableLensWebviewRows } = await import(
-      '../src/phase4/table-lens/build-table-lens-webview-rows.js'
-    );
-    const rows = buildTableLensWebviewRows(metrics, scan, false);
-    const html = renderTableLensHtml({ nonce: 'n', metrics, rows });
+  it('renderTableLensHtml loads bundled TableLens shell with strict CSP', () => {
+    const html = renderTableLensHtml({
+      nonce: 'n',
+      cspSource: 'https://file+.vscode-resource.vscode-cdn.net',
+      scriptUri: 'https://file+.vscode-resource.vscode-cdn.net/dist/webview/tablelens.js',
+      styleUri: 'https://file+.vscode-resource.vscode-cdn.net/dist/webview/tablelens.css',
+    });
     expect(html).toContain('TableLens metrics');
-    expect(html).toContain('kind-filter');
-    expect(html).toContain('default-src \'none\'');
+    expect(html).toContain('tablelens.js');
+    expect(html).toContain('tablelens.css');
+    expect(html).toContain('default-src &#39;none&#39;');
+    expect(html).toContain('https://file+.vscode-resource.vscode-cdn.net');
+    expect(html).toContain('&#39;nonce-n&#39;');
   });
 });
 

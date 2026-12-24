@@ -2,7 +2,8 @@
 import * as esbuild from 'esbuild';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdir, rm } from 'node:fs/promises';
+import { readFile, mkdir, rm, writeFile, readdir } from 'node:fs/promises';
+import { statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,6 +14,7 @@ const packageRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(packageRoot, '../..');
 const coreDist = path.join(repoRoot, 'packages/core/dist/index.js');
 const outdir = path.join(packageRoot, 'dist');
+const webviewOut = path.join(outdir, 'webview');
 
 await mkdir(outdir, { recursive: true });
 
@@ -20,10 +22,17 @@ await mkdir(outdir, { recursive: true });
 const production =
   process.env.NODE_ENV === 'production' || process.argv.includes('--production');
 
+await mkdir(webviewOut, { recursive: true });
+
 if (production) {
   // Drop stale source maps from earlier dev builds so they are not packaged.
   await rm(path.join(outdir, 'extension.js.map'), { force: true });
   await rm(path.join(outdir, 'mcp-server', 'cli.js.map'), { force: true });
+  for (const name of await readdir(webviewOut).catch(() => [])) {
+    if (name.endsWith('.map')) {
+      await rm(path.join(webviewOut, name), { force: true });
+    }
+  }
 }
 
 await esbuild.build({
@@ -86,3 +95,33 @@ if (tscApi.error) {
 if (tscApi.status !== 0) {
   process.exit(tscApi.status ?? 1);
 }
+
+await esbuild.build({
+  entryPoints: [path.join(packageRoot, 'src/phase4/table-lens/webview/main.ts')],
+  bundle: true,
+  outfile: path.join(webviewOut, 'tablelens.js'),
+  format: 'iife',
+  platform: 'browser',
+  sourcemap: !production,
+  minify: production,
+  target: 'es2022',
+});
+
+const tablelensCssCandidates = [
+  path.join(packageRoot, 'node_modules', '@digitilius', 'tablelens', 'dist', 'style.css'),
+  path.join(repoRoot, 'node_modules', '@digitilius', 'tablelens', 'dist', 'style.css'),
+];
+const tablelensCssPath =
+  tablelensCssCandidates.find((p) => {
+    try {
+      return statSync(p).isFile();
+    } catch {
+      return false;
+    }
+  }) ?? tablelensCssCandidates[0];
+const tablelensCss = await readFile(tablelensCssPath, 'utf8');
+const panelCss = await readFile(
+  path.join(packageRoot, 'src/phase4/table-lens/webview/panel.css'),
+  'utf8',
+);
+await writeFile(path.join(webviewOut, 'tablelens.css'), `${tablelensCss}\n${panelCss}`, 'utf8');

@@ -4,6 +4,10 @@ All notable changes to the **Jmix Navigator** VS Code extension are documented h
 
 ## [Unreleased]
 
+### TableLens metrics webview
+
+- **TableLens metrics** panel uses vendored **@digitilius/tablelens** (Apache-2.0) for focus+context browsing of entity/view/role/module metrics, with live rescan updates, VS Code theme integration, and source navigation
+
 ### Messages editor
 
 - **Jmix Navigator: Edit Messages** — table of one logical message bundle across locales, with filter, “only missing”, add, and confirmed delete

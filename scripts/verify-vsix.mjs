@@ -679,6 +679,7 @@ const FORBIDDEN_PATTERNS = [
   /\/src\//,
   /\/test\//,
   /\/scripts\//,
+  /\/vendor\//,
   /node_modules/,
   /tsconfig\.json$/,
   /vitest\.config/,
@@ -719,6 +720,12 @@ export function verifyVsixEntries(entryNames) {
   }
   if (!hasEntry(normalized, 'dist/mcp-server/cli.js')) {
     errors.push('missing required entry: extension/dist/mcp-server/cli.js');
+  }
+  if (!hasEntry(normalized, 'dist/webview/tablelens.js')) {
+    errors.push('missing required entry: extension/dist/webview/tablelens.js');
+  }
+  if (!hasEntry(normalized, 'dist/webview/tablelens.css')) {
+    errors.push('missing required entry: extension/dist/webview/tablelens.css');
   }
   if (!hasEntry(normalized, 'readme.md')) {
     errors.push('missing required entry: extension/README.md (readme.md)');
