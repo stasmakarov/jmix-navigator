@@ -1,0 +1,8 @@
+dist/
+types/
+*.vsix
+src/**/*.js
+src/**/*.js.map
+src/**/*.d.ts
+!src/types/vscode.cursor.d.ts
+src/**/*.d.ts.map
