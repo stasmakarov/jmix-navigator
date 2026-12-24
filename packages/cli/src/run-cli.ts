@@ -10,6 +10,13 @@ import { runScanCommand } from './commands/scan.js';
 import { runServicesCommand } from './commands/services.js';
 import { runSummaryCommand } from './commands/summary.js';
 import { runTasksCommand } from './commands/tasks.js';
+import { runNavCommand } from './commands/nav.js';
+import { runSliceCommand } from './commands/slice.js';
+import { runFocusCommand } from './commands/focus.js';
+import { runTablelensCommand } from './commands/tablelens.js';
+import { runTermsCommand } from './commands/terms.js';
+import { runTimelineCommand } from './commands/timeline.js';
+import { runChangesCommand } from './commands/changes.js';
 import { defaultIo, type CliIo } from './io.js';
 import { ArgvUsageError, parseArgv } from './parse-argv.js';
 import { printUsage } from './usage.js';
@@ -187,6 +194,118 @@ export async function runCli(argv: string[], io: CliIo = defaultIo): Promise<num
     }
     case 'services': {
       const result = await runServicesCommand(
+        {
+          workspaceRoot: root,
+          format: parsed.format,
+          maxChars: parsed.maxChars,
+          commandArgs: parsed.commandArgs,
+        },
+        io,
+      );
+      if (result.exitCode === 2 && result.usageMessage) {
+        io.stderr(`Error: ${result.usageMessage}\n`);
+        printUsage(io);
+      }
+      return result.exitCode;
+    }
+    case 'nav': {
+      const result = await runNavCommand(
+        {
+          workspaceRoot: root,
+          format: parsed.format,
+          maxChars: parsed.maxChars,
+          commandArgs: parsed.commandArgs,
+        },
+        io,
+      );
+      if (result.exitCode === 2 && result.usageMessage) {
+        io.stderr(`Error: ${result.usageMessage}\n`);
+        printUsage(io);
+      }
+      return result.exitCode;
+    }
+    case 'slice': {
+      const result = await runSliceCommand(
+        {
+          workspaceRoot: root,
+          format: parsed.format,
+          maxChars: parsed.maxChars,
+          commandArgs: parsed.commandArgs,
+        },
+        io,
+      );
+      if (result.exitCode === 2 && result.usageMessage) {
+        io.stderr(`Error: ${result.usageMessage}\n`);
+        printUsage(io);
+      }
+      return result.exitCode;
+    }
+    case 'focus': {
+      const result = await runFocusCommand(
+        {
+          workspaceRoot: root,
+          format: parsed.format,
+          maxChars: parsed.maxChars,
+          commandArgs: parsed.commandArgs,
+        },
+        io,
+      );
+      if (result.exitCode === 2 && result.usageMessage) {
+        io.stderr(`Error: ${result.usageMessage}\n`);
+        printUsage(io);
+      }
+      return result.exitCode;
+    }
+    case 'tablelens': {
+      const result = await runTablelensCommand(
+        {
+          workspaceRoot: root,
+          format: parsed.format,
+          maxChars: parsed.maxChars,
+          commandArgs: parsed.commandArgs,
+        },
+        io,
+      );
+      if (result.exitCode === 2 && result.usageMessage) {
+        io.stderr(`Error: ${result.usageMessage}\n`);
+        printUsage(io);
+      }
+      return result.exitCode;
+    }
+    case 'terms': {
+      const result = await runTermsCommand(
+        {
+          workspaceRoot: root,
+          format: parsed.format,
+          maxChars: parsed.maxChars,
+          commandArgs: parsed.commandArgs,
+        },
+        io,
+      );
+      if (result.exitCode === 2 && result.usageMessage) {
+        io.stderr(`Error: ${result.usageMessage}\n`);
+        printUsage(io);
+      }
+      return result.exitCode;
+    }
+    case 'timeline': {
+      const result = await runTimelineCommand(
+        {
+          workspaceRoot: root,
+          format: parsed.format,
+          maxChars: parsed.maxChars,
+          commandArgs: parsed.commandArgs,
+        },
+        io,
+      );
+      if (result.exitCode === 2 && result.usageMessage) {
+        io.stderr(`Error: ${result.usageMessage}\n`);
+        printUsage(io);
+      }
+      return result.exitCode;
+    }
+    case 'changes': {
+      const result = await runChangesCommand(
         {
           workspaceRoot: root,
           format: parsed.format,
