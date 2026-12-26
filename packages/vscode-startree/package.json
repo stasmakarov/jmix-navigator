@@ -1,7 +1,7 @@
 {
   "name": "jmix-navigator-startree",
   "displayName": "Jmix Navigator StarTree",
-  "description": "Hyperbolic focus-graph explorer for Jmix Navigator (companion extension)",
+  "description": "Hyperbolic focus-graph explorer for Jmix Navigator (companion extension). Independent community tool, not affiliated with Haulmont / Jmix.",
   "version": "0.1.0",
   "publisher": "stasmakarov",
   "license": "PolyForm-Small-Business-1.0.0",

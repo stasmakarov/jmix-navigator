@@ -4,6 +4,8 @@
 
 Расширение для Cursor / VS Code: навигатор по проекту на Jmix 3.x — аналог панели Jmix Studio, но без генерации кода. Код пишет агент Cursor, навигатор даёт ему и человеку факты о проекте: дерево сущностей, экранов, ролей, Liquibase, messages и меню, карточку сущности, проверки консистентности, контекст для чата, MCP и CLI.
 
+> Independent community tool, not affiliated with, endorsed by, or sponsored by Haulmont or Jmix. Jmix is a trademark of Haulmont.
+
 **Статус:** проектирование. Следующий шаг — пре-MVP (см. [ROADMAP](docs/ROADMAP.md)).
 
 ## StarTree companion (optional)

@@ -4,6 +4,8 @@ Companion [VS Code](https://code.visualstudio.com/) extension for [Jmix Navigato
 
 **Requires** the main `stasmakarov.jmix-navigator` extension (Apache-2.0). StarTree connects through the published `JmixNavigatorApi` (`jmix-navigator/api`).
 
+> Independent community tool, not affiliated with, endorsed by, or sponsored by Haulmont or Jmix. Jmix is a trademark of Haulmont.
+
 ## License
 
 PolyForm Small Business License 1.0.0 — see [LICENSE](./LICENSE). This package is **not** Apache-2.0; the core monorepo packages remain Apache-2.0 only.
