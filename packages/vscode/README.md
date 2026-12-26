@@ -2,6 +2,8 @@
 
 VS Code / Cursor extension for **Jmix 3.x** projects: a project tree and fact index without code generation—useful for humans and for AI context in the editor.
 
+> Independent community tool, not affiliated with, endorsed by, or sponsored by Haulmont or Jmix. Jmix is a trademark of Haulmont.
+
 ## Features
 
 - **Project tree** with seven domain groups (entities, views, enums, roles, Liquibase, messages, menu) plus **Project Properties** at the root

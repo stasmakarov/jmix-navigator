@@ -1,7 +1,7 @@
 {
   "name": "jmix-navigator",
   "displayName": "Jmix Navigator",
-  "description": "Project tree and facts for Jmix 3.x in VS Code / Cursor",
+  "description": "Project tree and facts for Jmix 3.x in VS Code / Cursor. Independent community tool, not affiliated with Haulmont / Jmix.",
   "version": "0.1.0",
   "publisher": "stasmakarov",
   "license": "Apache-2.0",
